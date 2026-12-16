@@ -63,11 +63,11 @@ export default function ActivityViewerPage() {
   const recentHours = recentHoursByClaim[claimId] ?? [];
   const visibleHours = [...recentHours, ...(data?.hours ?? []).filter((row) => !recentHours.some((recent) => recent.id === row.id))];
 
-  return <main className="min-h-screen bg-muted/50 px-3 py-4 sm:px-6 sm:py-10">
-    <div ref={workspaceRef} className="mx-auto w-full max-w-[760px] rounded-xl border-2 border-border bg-background p-5 shadow-sm sm:p-8">
+  return <main className="min-h-screen bg-sunrise-50 px-3 py-4 sm:px-6 sm:py-10">
+    <div ref={workspaceRef} className="mx-auto w-full max-w-[760px] rounded-xl border border-border bg-background p-5 shadow-sm sm:p-8">
       <div className="mb-7 flex items-center justify-between gap-4">
-        <button type="button" onClick={closeWorkspace} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 ${typography.button} hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary`}><X className="h-4 w-4" />Close</button>
-        <button type="button" onClick={() => { manualRefreshRef.current = true; setLoadError(""); void refresh(); }} disabled={loading || refreshing} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 ${typography.button} hover:bg-muted disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary`}><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</button>
+        <button type="button" onClick={closeWorkspace} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-input bg-background px-4 ${typography.button} hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary`}><X className="h-4 w-4" />Close</button>
+        <button type="button" onClick={() => { manualRefreshRef.current = true; setLoadError(""); void refresh(); }} disabled={loading || refreshing} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-input bg-background px-4 ${typography.button} hover:bg-muted disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary`}><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</button>
       </div>
       {loadError && <p role="alert" className="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-foreground">{loadError}</p>}
       <ActivityBody key={claimId} claim={data?.claim || cachedClaim} hours={visibleHours} loading={(loading || sessionStatus === "loading") && !cachedClaim} onSubmitted={handleSubmitted} />

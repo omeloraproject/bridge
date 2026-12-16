@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { useId } from "react";
-import { BarChart3, BookOpen, ClipboardList, Clock, ExternalLink, FileText, Globe, PlusCircle, UserCog, Zap } from "lucide-react";
+import { Users, BookOpen, ClipboardList, Clock, ExternalLink, FileText, Globe, PlusCircle, UserCog, Zap } from "lucide-react";
 import { volunteerQuickLinks } from "@/data/session";
-import { textColor, typography } from "@/styles/typography";
+import { LinkCard, SectionLabel } from "@omelora/sunrise";
 
 function DiscordIcon({ className }: { className?: string }) {
   const maskId = useId();
@@ -33,29 +33,21 @@ const LEADER_LINKS = [
   { href: "/review-applications", title: "Review Applications", description: "Approve or reject volunteer applications", Icon: FileText },
   { href: "/review-hours", title: "Review Hours", description: "Approve or reject hours requests", Icon: Clock },
   { href: "/create-activity", title: "Create Activity", description: "Create a volunteer activity", Icon: PlusCircle },
-  { href: "/insights", title: "Impact & Members", description: "View volunteer participation and hours", Icon: BarChart3 },
+  { href: "/volunteers", title: "Volunteers", description: "Manage volunteer participation and hours", Icon: Users },
+  { href: "https://fundraise.omelora.org", title: "Fundraising", description: "Open the fundraising portal", Icon: ExternalLink },
   { href: "/profile", title: "Update My Profile", description: "Keep your information up to date", Icon: UserCog },
 ];
-
-const cardClass = "group flex items-center gap-5 rounded-xl border-2 border-border bg-background p-5 transition-[border-color,background-color,opacity] hover:border-[#9A9A9A] hover:bg-muted/50 sm:p-6";
 
 export function QuickLinks({ leader }: { leader: boolean }) {
   return (
     <section className="flex flex-col gap-3">
-      <h3 className={`px-1 uppercase ${typography.status} ${textColor.secondary}`}>{leader ? "Director actions" : "Quick Links"}</h3>
+      <SectionLabel className="px-1">{leader ? "Director actions" : "Quick Links"}</SectionLabel>
       {leader
         ? LEADER_LINKS.map(({ href, title, description, Icon }) => (
-            <Link key={href} href={href} className={cardClass}>
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="h-5 w-5 text-foreground" /></div>
-              <div className="min-w-0 flex-1"><p className={`${typography.cardTitle} ${textColor.primary}`}>{title}</p><p className={`mt-0.5 ${typography.metadata} ${textColor.secondary}`}>{description}</p></div>
-            </Link>
+            <LinkCard key={href} href={href} link={Link} title={title} description={description} icon={<Icon className="h-5 w-5" />} />
           ))
         : volunteerQuickLinks.map((item) => (
-            <a key={item.title} href={item.href} target="_blank" rel="noopener noreferrer" className={cardClass}>
-              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${volunteerIconColors[item.icon]}`}><VolunteerIcon icon={item.icon} /></div>
-              <div className="min-w-0 flex-1"><p className={`${typography.cardTitle} ${textColor.primary}`}>{item.title}</p><p className={`mt-0.5 ${typography.metadata} ${textColor.secondary}`}>{item.description}</p></div>
-              <ExternalLink className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
-            </a>
+            <LinkCard key={item.title} href={item.href} external title={item.title} description={item.description} icon={<VolunteerIcon icon={item.icon} />} iconClassName={volunteerIconColors[item.icon]} />
           ))}
     </section>
   );

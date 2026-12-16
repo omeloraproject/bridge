@@ -29,7 +29,7 @@ const checkbox = name => ({ name, type: "checkbox", options: { icon: "check", co
 const desired = {
   Activities: [checkbox("Creates Project"), number("Project Capacity"), number("Project Minimum Quantity"), text("Project Category"), url("Project Guide URL"), link("Created By", "People")],
   Projects: [text("Action Model"), text("Project Key"), text("Action State"), link("Linked Volunteer", "People"),
-    text("Volunteer Record ID"), text("Activity Record ID"), link("Linked Signup", "Claims"), link("Linked Center", "Partnerships"),
+    text("Volunteer Record ID"), text("Activity Record ID"), link("Linked Signup", "Sign Ups"), link("Linked Center", "Partnerships"),
     text("Action Category"), text("Center Location"), text("Project Deadline"), number("Minimum Quantity"), number("Submitted Quantity"),
     number("Verified Items"), { name: "Project Requested Hours", type: "number", options: { precision: 2 } }, long("Project Work"), text("Delivery Method"), text("Tracking Reference"), long("Center Confirmation"),
     long("Reflection"), { name: "Item Photos", type: "multipleAttachments" }, { name: "Delivery Photos", type: "multipleAttachments" },

@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@omelora/sunrise";
+import { Button, PageHeader, ReviewPage } from "@omelora/sunrise";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import { ProfileForm } from "@/components/profile/ProfileForm";
 import { profileDraft, type Profile, type ProfileDraft } from "@/components/profile/types";
 import { useToast } from "@/components/ToastProvider";
 import { useCachedResource } from "@/lib/useCachedResource";
-import { textColor, typography } from "@/styles/typography";
+import { typography } from "@/styles/typography";
 
 const EMPTY_PROFILE: Profile = {
   id: "", role: null, firstName: "", lastName: "", email: "", discord: "",
@@ -71,19 +71,18 @@ export default function ProfilePage() {
   const showSkeleton = sessionStatus === "loading" || (loading && !data);
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-8 px-6 py-10 sm:px-10 sm:py-14">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className={`${typography.pageTitle} ${textColor.primary}`}>My Profile</h1>
+    <ReviewPage width="sm">
+      <PageHeader title="My Profile" actions={
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" className={typography.buttonSecondary} onClick={() => void refresh()} disabled={refreshing || showSkeleton}>
             Refresh <RefreshCw className={`ml-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
           </Button>
           {!editing ? <Button type="button" variant="outline" size="sm" className={typography.buttonSecondary} onClick={startEdit} disabled={showSkeleton}>Edit</Button> : null}
         </div>
-      </header>
-      {showSkeleton ? <div className="rounded-xl border-2 border-border bg-background p-6 text-sm text-muted-foreground">Loading your profile…</div> : editing ? (
+      } />
+      {showSkeleton ? <div className="rounded-xl border border-border bg-background p-6 text-sm text-muted-foreground">Loading your profile…</div> : editing ? (
         <ProfileForm profile={profile} draft={draft} saving={saving} onChange={changeDraft} onSave={() => void save()} onCancel={() => setEditing(false)} />
       ) : <ProfileCard profile={profile} />}
-    </div>
+    </ReviewPage>
   );
 }

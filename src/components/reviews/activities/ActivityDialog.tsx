@@ -20,7 +20,7 @@ export function ActivityDialog({ activity, onClose, onDiscord, onStatusChange }:
       <Button type="button" variant="destructive" size="sm" className="gap-1.5" onClick={() => onStatusChange("Closed")}>
         <XCircle className="h-4 w-4" /> Reject
       </Button>
-      <Button type="button" variant="primary" size="sm" className="gap-1.5 !bg-[#0584C5] !text-[#E2F4FE] hover:!opacity-90" onClick={() => onStatusChange("Active")}>
+      <Button type="button" variant="primary" size="sm" className="gap-1.5" onClick={() => onStatusChange("Active")}>
         <CheckCircle className="h-4 w-4" /> Approve
       </Button>
     </div>
@@ -50,7 +50,7 @@ export function ActivityDialog({ activity, onClose, onDiscord, onStatusChange }:
       </div>
       {activity.description ? (
         <section className="mt-6 border-t border-border pt-4">
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Description</p>
+          <p className="mb-1.5 text-sm text-muted-foreground">Description</p>
           <p className="whitespace-pre-wrap text-sm text-foreground">{activity.description}</p>
         </section>
       ) : null}

@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Paperclip, XCircle } from "lucide-react";
-import { Button } from "@omelora/sunrise";
+import { Button, DataCell, DataRow, DataTable, EmptyState, TableSkeleton } from "@omelora/sunrise";
 import type { HoursRequest } from "@/lib/airtable";
 import { HoursStatus } from "./HoursStatus";
 
@@ -15,44 +15,20 @@ type HoursTableProps = {
 
 export function HoursTable({ loading, rows, onOpen }: HoursTableProps) {
   if (loading) {
-    return (
-      <div className="space-y-3 rounded-lg border border-border p-4">
-        {Array.from({ length: 5 }, (_, index) => (
-          <div key={index} className="h-12 animate-pulse rounded-md bg-muted/60" />
-        ))}
-      </div>
-    );
+    return <TableSkeleton />;
   }
 
   if (rows.length === 0) {
     return (
-      <p className="py-8 text-center text-muted-foreground">
-        No hours requests found.
-      </p>
+      <EmptyState>No hours requests found.</EmptyState>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border bg-muted/40 text-left">
-            <th className="px-4 py-3 font-medium text-muted-foreground">Volunteer</th>
-            <th className="hidden px-4 py-3 font-medium text-muted-foreground sm:table-cell">Activity</th>
-            <th className="px-4 py-3 font-medium text-muted-foreground">Hours</th>
-            <th className="hidden px-4 py-3 font-medium text-muted-foreground md:table-cell">Date</th>
-            <th className="hidden px-4 py-3 font-medium text-muted-foreground lg:table-cell">Track</th>
-            <th className="px-4 py-3 font-medium text-muted-foreground">Status</th>
-            <th className="px-4 py-3 font-medium text-muted-foreground">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+    <DataTable headers={["Volunteer", { label: "Activity", hideBelow: "sm" }, "Hours", { label: "Date", hideBelow: "md" }, { label: "Track", hideBelow: "lg" }, "Status", "Actions"]}>
           {rows.map((row) => (
-            <tr
-              key={row.id}
-              className="border-b border-border transition-colors last:border-0 hover:bg-muted/30"
-            >
-              <td className="whitespace-nowrap px-4 py-3 font-medium text-foreground">
+            <DataRow key={row.id}>
+              <DataCell className="whitespace-nowrap font-medium">
                 <button
                   type="button"
                   className="flex items-center gap-1.5 text-left hover:underline"
@@ -65,15 +41,15 @@ export function HoursTable({ loading, rows, onOpen }: HoursTableProps) {
                     <Paperclip className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={`${row.submissions.length} submission(s)`} />
                   ) : null}
                 </button>
-              </td>
-              <td className="hidden max-w-[220px] truncate px-4 py-3 text-muted-foreground sm:table-cell">
+              </DataCell>
+              <DataCell hideBelow="sm" muted className="max-w-[220px] truncate">
                 {truncateUrl(row.activityName)}
-              </td>
-              <td className="px-4 py-3 text-foreground">{row.hoursRequested ?? "—"}</td>
-              <td className="hidden whitespace-nowrap px-4 py-3 text-muted-foreground md:table-cell">{row.dateLabel || "—"}</td>
-              <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{row.track || "—"}</td>
-              <td className="px-4 py-3"><HoursStatus status={row.status} /></td>
-              <td className="px-4 py-3">
+              </DataCell>
+              <DataCell>{row.hoursRequested ?? "—"}</DataCell>
+              <DataCell hideBelow="md" muted className="whitespace-nowrap">{row.dateLabel || "—"}</DataCell>
+              <DataCell hideBelow="lg" muted>{row.track || "—"}</DataCell>
+              <DataCell><HoursStatus status={row.status} /></DataCell>
+              <DataCell>
                 {row.status === "Submitted" ? (
                   <div className="flex items-center gap-2">
                     <Button type="button" variant="primary" size="sm" className="gap-1.5" onClick={() => onOpen(row.id, "approve")}>
@@ -84,13 +60,11 @@ export function HoursTable({ loading, rows, onOpen }: HoursTableProps) {
                     </Button>
                   </div>
                 ) : (
-                  <span className="text-xs text-muted-foreground">—</span>
+                  <span className="text-sm text-muted-foreground">—</span>
                 )}
-              </td>
-            </tr>
+              </DataCell>
+            </DataRow>
           ))}
-        </tbody>
-      </table>
-    </div>
+    </DataTable>
   );
 }

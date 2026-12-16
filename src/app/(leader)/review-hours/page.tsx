@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@omelora/sunrise";
+import { Button, PageHeader, ReviewPage } from "@omelora/sunrise";
 import { useToast } from "@/components/ToastProvider";
 import { HoursDialog } from "@/components/reviews/hours/HoursDialog";
 import { HoursTable } from "@/components/reviews/hours/HoursTable";
@@ -122,28 +122,21 @@ export default function ReviewHoursPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col">
-      <header className="px-6 pb-2 pt-10 sm:px-8 sm:pt-14">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal text-[#3F3F3F]">Review Hours</h1>
-            <p className="mt-1 text-[#747474]">Approve or reject volunteer hours requests</p>
-          </div>
+    <ReviewPage>
+      <PageHeader title="Review Hours" actions={
           <Button type="button" variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing || loading}>
             Refresh <RefreshCw className={`ml-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
           </Button>
-        </div>
-      </header>
-
-      <main className="px-6 py-5 sm:px-8">
+      } />
+      <div>
         <ReviewToolbar options={STATUS_OPTIONS} value={status} onValueChange={setStatus} search={search} onSearchChange={setSearch} searchLabel="search-hours" />
         <HoursTable loading={loading} rows={pageRows} onOpen={openDialog} />
         {!loading && pageRows.length > 0 ? <ReviewPager page={safePage} pageCount={pageCount} onPageChange={setPage} /> : null}
-      </main>
+      </div>
 
       {selected ? (
         <HoursDialog row={selected} decision={decision} hours={hours} onHoursChange={setHours} onDecisionChange={setDecision} onConfirm={confirmReview} onClose={closeDialog} />
       ) : null}
-    </div>
+    </ReviewPage>
   );
 }
