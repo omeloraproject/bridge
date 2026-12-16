@@ -59,7 +59,7 @@ function mapClaimRecord(record: {
 function isMissingClaimsTableError(error: unknown): boolean {
   return (
     error instanceof Error &&
-    error.message.includes("Airtable Claims list failed (404)")
+    error.message.includes("Airtable Sign Ups list failed (404)")
   );
 }
 
@@ -71,13 +71,13 @@ export async function fetchClaimsForPerson(personId: string): Promise<Claim[]> {
   try {
     // Match the source-of-truth link on Claims. Airtable reverse-link field
     // names on People can vary between bases and may be absent during setup.
-    const records = await cachedRecords<ClaimFields>("Claims");
+    const records = await cachedRecords<ClaimFields>("Sign Ups");
     return records.map(mapClaimRecord).filter((claim) => claim.personId === id);
   } catch (error) {
     // Deploying the app before the additive table is created must not hide
     // existing sign-ups. The setup script creates this table before backfill.
     if (isMissingClaimsTableError(error)) {
-      console.warn("[airtable] Claims table is not installed; using legacy sign-ups");
+      console.warn("[airtable] Sign Ups table is not installed; using legacy sign-ups");
       return [];
     }
     throw error;

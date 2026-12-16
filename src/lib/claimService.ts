@@ -32,7 +32,7 @@ export async function claimActivity(personId: string, activityId: string): Promi
   return withProjectLock(`activity:${activityId}`, async () => {
     const [activity, claimRecords] = await Promise.all([
       getRecord<Record<string, unknown>>("Activities", activityId),
-      listAllRecords<ClaimFields>("Claims"),
+      listAllRecords<ClaimFields>("Sign Ups"),
     ]);
     if (!activity) throw new ClaimError("This activity no longer exists.", 404);
 
@@ -48,22 +48,20 @@ export async function claimActivity(personId: string, activityId: string): Promi
     if (!SIGNUP_STATUSES.has(status)) throw new ClaimError("This activity isn't open for signups.");
 
     // People who hold a Claim (any status) are counted by their Claims only.
-    const claimants = new Set(forActivity.flatMap((record) => asStringArray(record.fields["Linked Person"])));
     const occupying = new Set(
       forActivity.filter((record) => isOccupying(record.fields.Status)).flatMap((record) => asStringArray(record.fields["Linked Person"]))
     );
-    const legacyOnly = asStringArray(activity.fields["Linked Sign Ups"]).filter((id) => !claimants.has(id));
-    const filled = occupying.size + new Set(legacyOnly).size;
-    const max = activity.fields["Slots Max"] ?? activity.fields["Slots Total"];
+    const filled = occupying.size;
+    const max = activity.fields["Slots Max"];
     const capacity = typeof max === "number" && max > 0 ? max : null;
     if (status === "full" || (capacity !== null && filled >= capacity)) throw new ClaimError("This activity is full.");
 
     const cancelled = mine.find((record) => !isOccupying(record.fields.Status));
     if (cancelled) {
-      await updateRecord("Claims", cancelled.id, { Status: "Claimed" });
+      await updateRecord("Sign Ups", cancelled.id, { Status: "Claimed" });
       return { claimId: cancelled.id, created: false };
     }
-    const created = await createRecord("Claims", {
+    const created = await createRecord("Sign Ups", {
       "Linked Person": [personId],
       "Linked Activity": [activityId],
       Status: "Claimed",

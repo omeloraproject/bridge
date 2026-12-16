@@ -8,7 +8,7 @@ import { MAX_PROOF_FILE_BYTES, MAX_PROOF_FILES } from "@/lib/activityCompletion"
 import { textColor, typography } from "@/styles/typography";
 
 type Draft = { batchId: string; letters: string[]; completedDate: string; notes: string; photoPermissions: boolean };
-const field = "mt-2 block min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const field = "mt-2 block min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 const localToday = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -18,11 +18,11 @@ const instructionUrl = /https?:\/\/[^\s]+/g;
 
 function Instructions({ value }: { value: string }) {
   const steps = value.split(/\r?\n/).map((step) => step.trim().replace(/^[-•\d.)\s]+/, "")).filter(Boolean);
-  return <details className="mt-5 rounded-xl bg-muted/50 px-5 py-4" open>
+  return <details className="mt-5 rounded-xl border border-border px-5 py-4" open>
     <summary className={`${typography.cardTitle} cursor-pointer text-foreground`}>Instructions</summary>
     <ol className={`mt-3 list-decimal space-y-2 pl-5 ${typography.bodySmall} text-foreground`}>{steps.map((step, index) => {
       const urls = step.match(instructionUrl) ?? [];
-      return <li key={index} className="[overflow-wrap:anywhere]">{step.split(instructionUrl).map((part, partIndex) => <span key={partIndex}>{part}{urls[partIndex] && <a href={urls[partIndex]} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-primary">{urls[partIndex]}</a>}</span>)}</li>;
+      return <li key={index} className="[overflow-wrap:anywhere]">{step.split(instructionUrl).map((part, partIndex) => <span key={partIndex}>{part}{urls[partIndex] && <a href={urls[partIndex]} target="_blank" rel="noreferrer" className="text-link underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-primary">{urls[partIndex]}</a>}</span>)}</li>;
     })}</ol>
   </details>;
 }
@@ -62,7 +62,7 @@ export function ActivityBody({ claim, hours, loading, onSubmitted }: { claim?: C
     if (ready && personId) localStorage.setItem(storageKey, JSON.stringify(draft));
   }, [draft, ready, personId, storageKey]);
 
-  if (!claim || !activity) return <p className="rounded-xl border-2 border-border p-6">{loading ? "Loading your activity…" : "This activity is unavailable."}</p>;
+  if (!claim || !activity) return <p className="rounded-xl border border-border p-6">{loading ? "Loading your activity…" : "This activity is unavailable."}</p>;
   const mode = activity.completionWorkflow;
   const draftHours = hours.find((row) => row.status === "Draft" && row.workReference === `BridgeBatch:${claim.id}:${draft.batchId}`);
   const completedLetters = draft.letters.filter((letter) => letter.trim()).length;
@@ -118,7 +118,7 @@ export function ActivityBody({ claim, hours, loading, onSubmitted }: { claim?: C
   return <div className="text-foreground"><header><h1 className={typography.pageTitle}>{activity.name}</h1>{activity.description && <p className={`mt-3 ${typography.body} text-foreground`}>{activity.description}</p>}</header>
     <div className={`mt-5 flex flex-wrap gap-x-5 gap-y-2 border-y border-border py-3 ${typography.metadata} ${textColor.secondary}`}><span className="inline-flex items-center gap-1.5"><Tag className="h-4 w-4" />{activity.track || "General"}</span><span className="inline-flex items-center gap-1.5"><Clock3 className="h-4 w-4" />{mode === "Letters" ? "3 letters = 1 hour" : `${activity.hoursValue} hours per submission`}</span><span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" />{activity.endDate ? `Due ${activity.endDate.slice(0, 10)}` : "No deadline"}</span></div>
     {activity.fields.Instructions?.trim() && <Instructions value={activity.fields.Instructions} />}
-    <section className="mt-6 rounded-xl border-2 border-border bg-background p-5 sm:p-7"><div className="border-b border-border pb-5"><h2 className={typography.sectionTitle}>{mode === "Letters" ? "Write your letters" : "Submit proof pictures"}</h2><p className={`mt-2 ${typography.bodySmall} ${textColor.secondary}`}>{mode === "Letters" ? "Write each letter here. Submit complete groups of three; you can return to write another batch." : "Upload clear pictures of the work you completed. The hours value comes from this activity."}</p></div>
+    <section className="mt-6 rounded-xl border border-border bg-background p-5 sm:p-7"><div className="border-b border-border pb-5"><h2 className={typography.sectionTitle}>{mode === "Letters" ? "Write your letters" : "Submit proof pictures"}</h2><p className={`mt-2 ${typography.bodySmall} ${textColor.secondary}`}>{mode === "Letters" ? "Write each letter here. Submit complete groups of three; you can return to write another batch." : "Upload clear pictures of the work you completed. The hours value comes from this activity."}</p></div>
       {hours.some((row) => row.status === "Submitted") && <div className="mt-5 flex items-start gap-3 rounded-lg bg-amber-700 p-4 text-white"><Clock3 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><p className={typography.bodySmall}>{mode === "Letters" ? "Your letters are waiting for review. You're welcome to keep writing and send more letters whenever you're ready." : "Your volunteer work is waiting for review. If you've completed more work, you can share new photos below."}</p></div>}
       {mode === "Photo proof" && activity.hoursValue === 0 && <p className="mt-5 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">This activity is currently set to 0 hours. Your pictures can still be reviewed, but the request will be for 0 hours unless a director adjusts the award.</p>}
       <div className="mt-6 space-y-5">

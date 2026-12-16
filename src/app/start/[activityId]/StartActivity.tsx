@@ -52,14 +52,14 @@ export function StartActivity({ activityId, activity }: Props) {
             )}
             {activity.description && <p className={`${typography.body} mt-4 ${textColor.primary}`}>{activity.description}</p>}
             {closed ? (
-              <p className={`${typography.bodySmall} mt-6 rounded-lg bg-muted p-4 ${textColor.primary}`}>This activity isn&apos;t open for signups right now.</p>
+              <p className={`${typography.bodySmall} mt-6 rounded-lg bg-primary-soft p-4 ${textColor.primary}`}>This activity isn&apos;t open for signups right now.</p>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={signUp}
                   disabled={state === "saving"}
-                  className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-bridge-action text-base font-semibold text-white transition-colors hover:bg-bridge-action-hover disabled:opacity-70"
+                  className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-70"
                 >
                   {state === "saving" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
                   {state === "saving" ? "Signing you up…" : "Sign up and start"}

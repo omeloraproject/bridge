@@ -14,6 +14,9 @@ export interface ActivityFields {
   "Submission Format"?: string;
   "Completion Workflow"?: string;
   "Slots Total"?: number;
+  "Slots Max"?: number;
+  "Linked Projects"?: string[];
+  "Contribution Target"?: number;
   "Slots Filled"?: number;
   "Start Date"?: string;
   "End Date"?: string;
@@ -92,8 +95,8 @@ export function mapActivityRecord(record: {
         ? record.fields["Hours Value"]
         : 0,
     submissionTarget:
-      typeof record.fields["Submission Target"] === "number" && record.fields["Submission Target"] > 0
-        ? record.fields["Submission Target"]
+      typeof record.fields["Contribution Target"] === "number" && record.fields["Contribution Target"] > 0
+        ? record.fields["Contribution Target"]
         : null,
     submissionFormat: normalizeSubmissionFormat(record.fields["Submission Format"]),
     completionWorkflow: record.fields["Completion Workflow"] === "Letters" ||
@@ -101,8 +104,8 @@ export function mapActivityRecord(record: {
         (record.fields.Category === "Letters" || record.fields["Project Category"] === "Letters" || /\bletter(?:s| writing)?\b/i.test(record.fields["Activity Name"] || "")))
       ? "Letters" : "Photo proof",
     slotsTotal:
-      typeof record.fields["Slots Total"] === "number"
-        ? record.fields["Slots Total"]
+      typeof record.fields["Slots Max"] === "number"
+        ? record.fields["Slots Max"]
         : 0,
     slotsFilled:
       typeof record.fields["Slots Filled"] === "number"

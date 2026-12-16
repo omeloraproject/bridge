@@ -14,12 +14,12 @@ function formatDate(value?: string) {
 }
 
 function Field({ label, value }: { label: string; value?: string }) {
-  return <div><p className="mb-1 text-xs font-medium text-muted-foreground">{label}</p><p className="text-sm text-foreground">{value || "—"}</p></div>;
+  return <div><p className="mb-1 text-sm text-muted-foreground">{label}</p><p className="text-sm font-medium text-foreground">{value || "—"}</p></div>;
 }
 
 export function ProfileCard({ profile }: { profile: Profile }) {
   return (
-    <div className="flex flex-col gap-5 rounded-xl border-2 border-border bg-background p-6">
+    <div className="flex flex-col gap-5 rounded-xl border border-border bg-background p-6">
       <div className="grid grid-cols-2 gap-5"><Field label="First Name" value={profile.firstName} /><Field label="Last Name" value={profile.lastName} /></div>
       <Field label="Email" value={profile.email} />
       <Field label="Discord" value={profile.discord} />

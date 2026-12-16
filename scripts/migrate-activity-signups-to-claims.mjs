@@ -19,7 +19,7 @@ dotenv.config({ quiet: true });
 
 const API_URL = "https://api.airtable.com/v0";
 const ACTIVITIES_TABLE = "Activities";
-const CLAIMS_TABLE = "Claims";
+const CLAIMS_TABLE = "Sign Ups";
 const LEGACY_SIGNUP_FIELD = "Linked Sign Ups";
 const CLAIM_PERSON_FIELD = "Linked Person";
 const CLAIM_ACTIVITY_FIELD = "Linked Activity";

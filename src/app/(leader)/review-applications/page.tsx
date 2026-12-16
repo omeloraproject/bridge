@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { Button } from "@omelora/sunrise";
+import { Button, PageHeader, ReviewPage } from "@omelora/sunrise";
 import { useToast } from "@/components/ToastProvider";
 import type { ReviewDecision } from "@/components/ReviewConfirmPanel";
 import { ApplicationDialog } from "@/components/reviews/applications/ApplicationDialog";
@@ -114,28 +114,21 @@ export default function ReviewApplicationsPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col">
-      <header className="px-6 pb-2 pt-10 sm:px-8 sm:pt-14">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal text-[#3F3F3F]">Review Applications</h1>
-            <p className="mt-1 text-[#747474]">Approve or reject membership applications</p>
-          </div>
+    <ReviewPage>
+      <PageHeader title="Review Applications" actions={
           <Button type="button" variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing || loading}>
             Refresh <RefreshCw className={`ml-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
           </Button>
-        </div>
-      </header>
-
-      <main className="px-6 py-5 sm:px-8">
+      } />
+      <div>
         <ReviewToolbar options={STATUS_OPTIONS} value={status} onValueChange={setStatus} search={search} onSearchChange={setSearch} searchLabel="search-applications" />
         <ApplicationsTable loading={loading} rows={pageRows} onOpen={openDialog} />
         {!loading && pageRows.length > 0 ? <ReviewPager page={safePage} pageCount={pageCount} onPageChange={setPage} /> : null}
-      </main>
+      </div>
 
       {selected ? (
         <ApplicationDialog application={selected} decision={decision} replyOpen={replyOpen} reply={reply} onDecisionChange={setDecision} onReplyOpenChange={setReplyOpen} onReplyChange={setReply} onConfirm={confirmReview} onClose={closeDialog} />
       ) : null}
-    </div>
+    </ReviewPage>
   );
 }
