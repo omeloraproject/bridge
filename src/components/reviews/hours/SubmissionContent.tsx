@@ -9,7 +9,7 @@ export function SubmissionContent({ content }: { content: string }) {
   return (
     <div className="mt-2 space-y-1.5">
       {url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-sm font-medium text-link hover:underline">
           <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           <span className="break-all">{label}</span>
         </a>

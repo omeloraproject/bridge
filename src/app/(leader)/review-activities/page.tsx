@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@omelora/sunrise";
+import { Button, PageHeader, ReviewPage, SegmentedControl, buttonClasses } from "@omelora/sunrise";
 import { useToast } from "@/components/ToastProvider";
 import { ActivitiesTable } from "@/components/reviews/activities/ActivitiesTable";
 import { ActivityDialog } from "@/components/reviews/activities/ActivityDialog";
@@ -71,37 +71,24 @@ export default function ReviewActivitiesPage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col">
-      <header className="px-6 pb-2 pt-10 sm:px-8 sm:pt-14">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal text-[#3F3F3F]">Review Activities</h1>
-            <p className="mt-1 text-[#747474]">Approve, reject, and manage volunteer activities</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/create-activity"><Button type="button" variant="primary" size="sm">Create Activity</Button></Link>
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing || loading}>
-              Refresh <RefreshCw className={`ml-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-            </Button>
-          </div>
+    <ReviewPage>
+      <PageHeader wrap title="Review Activities" actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/create-activity" className={buttonClasses({ size: "sm" })}>Create Activity</Link>
+          <Button type="button" variant="outline" size="sm" onClick={() => void handleRefresh()} disabled={refreshing || loading}>
+            Refresh <RefreshCw className={`ml-1.5 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+          </Button>
         </div>
-      </header>
-
-      <main className="px-6 py-5 sm:px-8">
-        <div className="mb-5 flex rounded-lg bg-muted p-1 sm:w-80">
-          {TABS.map((status) => (
-            <button key={status} type="button" onClick={() => setTab(status)} className={`flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${tab === status ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
-              {status}
-            </button>
-          ))}
-        </div>
+      } />
+      <div>
+        <SegmentedControl className="mb-5 sm:w-80" options={TABS.map((value) => ({ value, label: value }))} value={tab} onValueChange={(value) => setTab(value as ReviewActivityStatus)} />
         <ActivitiesTable loading={loading} rows={filtered} emptyStatus={tab} onOpen={setSelectedId} onStatusChange={(id, status) => void handleStatusChange(id, status)} />
-      </main>
+      </div>
 
       {selected ? (
         <ActivityDialog activity={selected} onClose={() => setSelectedId(null)} onDiscord={() => setDiscordActivity(selected)} onStatusChange={(status) => void handleStatusChange(selected.id, status)} />
       ) : null}
       {discordActivity ? <DiscordDialog activity={discordActivity} onClose={() => setDiscordActivity(null)} /> : null}
-    </div>
+    </ReviewPage>
   );
 }

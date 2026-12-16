@@ -45,9 +45,9 @@ export async function startProject(personId: string, activityId: string) {
         "Minimum Quantity": minimumQuantity(String(f.Category || "Other"), Number(f["Project Minimum Quantity"]) || undefined),
       });
     }
-    const claim = await reserveRecord("Claims", "Signup Key", key);
+    const claim = await reserveRecord("Sign Ups", "Signup Key", key);
     if (asStringArray(claim.fields["Linked Person"]).some(id => id !== personId)) throw new ProjectError("Signup identity mismatch.");
-    if (!asStringArray(claim.fields["Linked Project"]).includes(reservation.id)) await updateRecord("Claims", claim.id, {
+    if (!asStringArray(claim.fields["Linked Project"]).includes(reservation.id)) await updateRecord("Sign Ups", claim.id, {
       "Linked Person": [personId], "Linked Activity": [activityId], "Linked Project": [reservation.id],
       Status: "Claimed", "Claimed Date": new Date().toISOString(),
     });
