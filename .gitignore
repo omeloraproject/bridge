@@ -45,3 +45,4 @@ prisma/dev.db-journal
 
 # Private Airtable migration snapshots (contain volunteer data)
 /.migration-backups/
+.env*

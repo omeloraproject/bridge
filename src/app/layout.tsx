@@ -9,6 +9,7 @@ import "./globals.css";
 const inter = Inter({
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
@@ -26,8 +27,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${inter.className} antialiased`}>
+    <html lang="en" className={inter.variable}>
+      <body className="antialiased">
         {process.env.NODE_ENV === "development" && (
           <Script
             src="https://unpkg.com/react-scan@0.5.7/dist/auto.global.js"
@@ -36,7 +37,7 @@ export default function RootLayout({
           />
         )}
         <NextTopLoader
-          color="#09b5ff"
+          color="#1aa1ff"
           height={3}
           showSpinner={false}
           crawl

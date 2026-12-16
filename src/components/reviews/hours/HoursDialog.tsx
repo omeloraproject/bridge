@@ -27,12 +27,12 @@ function Submissions({ row }: { row: HoursRequest }) {
 
   return (
     <section className="mt-6 border-t border-border pt-4">
-      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground">
         <FileText className="h-3.5 w-3.5" /> Submissions ({row.submissions.length})
       </p>
       <div className="space-y-2">
         {row.submissions.map((submission) => (
-          <article key={submission.id} className="rounded-xl border border-border bg-muted/20 p-4">
+          <article key={submission.id} className="rounded-xl border border-border bg-background p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <p className="text-sm font-semibold text-foreground">{submission.activityName || "Submission"}</p>
               {submission.category ? <Badge variant="outline">{submission.category}</Badge> : null}
@@ -42,7 +42,7 @@ function Submissions({ row }: { row: HoursRequest }) {
               {submission.submittedDate ? <span className="text-sm text-muted-foreground">{submission.submittedDate}</span> : null}
             </div>
             {submission.files.map((file) => (
-              <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+              <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center gap-1.5 text-sm font-medium text-link hover:underline">
                 <Paperclip className="h-3.5 w-3.5 shrink-0" />
                 <span className="break-all">{file.filename}</span>
               </a>
@@ -63,8 +63,8 @@ function LinkedActivity({ row }: { row: HoursRequest }) {
   if (!activity) return null;
 
   return (
-    <section className="mt-6 rounded-xl border border-border bg-muted/30 p-4">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Linked Activity</p>
+    <section className="mt-6 rounded-xl border border-border bg-background p-4">
+      <p className="mb-2 text-sm text-muted-foreground">Linked Activity</p>
       <p className="font-semibold text-foreground">{activity.name}</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {[activity.track, activity.hoursValue ? `${activity.hoursValue} hrs` : null].filter(Boolean).join(" · ")}
@@ -124,9 +124,9 @@ export function HoursDialog({
                 value={hours}
                 onChange={(event) => onHoursChange(event.target.value)}
                 aria-label="Hours to award"
-                className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#09b5ff]"
+                className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {row.linkedActivity?.hoursValue
                   ? `Activity value: ${row.linkedActivity.hoursValue} · Requested: ${row.requestedHours ?? "—"}`
                   : `Requested: ${row.requestedHours ?? "—"}`}
@@ -145,13 +145,13 @@ export function HoursDialog({
         <DetailField label="Photo Permissions" value={yesNo(row.photoPermissions)} />
         <DetailField label="Proof">
           {row.proofUrl ? (
-            <a href={row.proofUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+            <a href={row.proofUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-link hover:underline">
               View Proof Link <ExternalLink className="h-3.5 w-3.5" />
             </a>
           ) : (
             <p className="text-sm text-muted-foreground">{row.submissions.length ? "See linked submissions below" : "No proof provided"}</p>
           )}
-          {row.proofFiles.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex flex-col gap-1 rounded-lg border border-border p-2 text-sm font-medium text-primary hover:underline"><img src={file.url} alt={file.filename} className="h-24 w-24 rounded-md object-cover" /><span className="max-w-24 truncate">{file.filename}</span></a>)}
+          {row.proofFiles.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex flex-col gap-1 rounded-lg border border-border p-2 text-sm font-medium text-link hover:underline"><img src={file.url} alt={file.filename} className="h-24 w-24 rounded-md object-cover" /><span className="max-w-24 truncate">{file.filename}</span></a>)}
         </DetailField>
         {row.description ? <DetailField label="Description" value={row.description} /> : null}
       </div>
@@ -159,7 +159,7 @@ export function HoursDialog({
 
       {row.activitySubmission ? (
         <section className="mt-6 border-t border-border pt-4">
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Activity Submission</p>
+          <p className="mb-1.5 text-sm text-muted-foreground">Activity Submission</p>
           <p className="break-all text-sm text-foreground">{row.activitySubmission}</p>
         </section>
       ) : null}

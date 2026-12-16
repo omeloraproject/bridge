@@ -81,7 +81,7 @@ export function ReviewConfirmPanel({
               key={rating}
               type="button"
               onClick={() => onConfirm(rating, note.trim())}
-              className="rounded-md border border-border bg-background px-4 py-3.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-foreground/30 hover:bg-muted/40"
+              className="rounded-md border border-border bg-background px-4 py-3.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-input hover:bg-muted"
             >
               {rating}
             </button>

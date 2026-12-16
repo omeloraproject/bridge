@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AudiencePanel, RecipientsPanel, ResultsPanel, SendPanel } from "@/components/roundup/RoundupPanels";
 import type { Audience, Recipient, RunSummary } from "@/components/roundup/types";
+import { PageHeader, ReviewPage } from "@omelora/sunrise";
 import { useToast } from "@/components/ToastProvider";
 
 export default function RoundupPage() {
@@ -56,12 +57,12 @@ export default function RoundupPage() {
   const busy = loading || running;
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-10 sm:px-10 sm:py-14">
-      <header><h1 className="text-3xl font-semibold tracking-normal text-[#3F3F3F] sm:text-4xl">Volunteer Roundup</h1><p className="mt-2 text-sm text-muted-foreground">Re-sends the welcome email leading with the corrected Discord invite.</p></header>
+    <ReviewPage width="md">
+      <PageHeader title="Volunteer Roundup" />
       <AudiencePanel audience={audience} busy={busy} loading={loading} onAudience={chooseAudience} onPreview={() => void preview()} />
       {recipients ? <RecipientsPanel recipients={recipients} busy={busy} running={running} onDryRun={() => void run(true)} /> : null}
       {recipients?.length ? <SendPanel count={recipients.length} confirm={confirm} busy={busy} running={running} onConfirm={setConfirm} onSend={() => void run(false)} /> : null}
       {summary ? <ResultsPanel summary={summary} /> : null}
-    </div>
+    </ReviewPage>
   );
 }

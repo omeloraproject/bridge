@@ -1,0 +1,19 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import { DataCell, DataRow, DataTable, Notice, PageHeader, ReviewPage, SearchInput, SectionCard, SectionTitle, SegmentedControl, StatCard, StatusBadge, TableSkeleton } from "@omelora/sunrise";
+import { AppShell } from "@/components/AppShell";
+type Hour = { id: string; activity: string; hours: number | null; status: string; date: string };
+type Member = { id: string; name: string; role: string; status: string; country: string; active: boolean; approvedHours: number; pending: number; hours: Hour[] };
+type Data = { cutoff: string; generatedAt: string; metrics: { totalVolunteers: number; activeVolunteers: number; approvedHours: number }; members: Member[] };
+export default function VolunteersPage() {
+  const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [query, setQuery] = useState(""), [selected, setSelected] = useState<string>("");
+  useEffect(() => { fetch("/api/admin/volunteers").then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error); setData(b); }).catch(e => setError(e.message)); }, []);
+  const [filter, setFilter] = useState("All");
+  const members = useMemo(() => data?.members.filter(m => (filter === "All" || (filter === "Active" ? m.active : !m.active)) && `${m.name} ${m.role} ${m.country}`.toLowerCase().includes(query.toLowerCase())) ?? [], [data, query, filter]);
+  const member = data?.members.find(m => m.id === selected) || null;
+  return <AppShell><ReviewPage><PageHeader title="Volunteers" />{error && <Notice tone="error">{error}</Notice>}{!data ? !error && <TableSkeleton /> : <><section className="grid gap-4 sm:grid-cols-3">
+      <StatCard label="Total members" value={data.metrics.totalVolunteers} />
+      <StatCard label="Active members" value={data.metrics.activeVolunteers} hint={`Approved work since ${data.cutoff}`} />
+      <StatCard label="Approved hours" value={data.metrics.approvedHours.toFixed(1)} />
+    </section><section className="grid gap-6 lg:grid-cols-[1fr_1.25fr]"><SectionCard className="min-w-0"><SectionTitle>Volunteer directory</SectionTitle><div className="mt-4"><SearchInput aria-label="Search volunteers" placeholder="Search name, role, or country" value={query} onChange={e => setQuery(e.target.value)} /></div><SegmentedControl className="mt-4" options={["All", "Active", "Inactive"].map(value => ({ value, label: value }))} value={filter} onValueChange={setFilter} /><div className="mt-4 max-h-[32rem] space-y-2 overflow-auto">{members.map(m => <button key={m.id} onClick={() => setSelected(m.id)} className={`w-full rounded-xl border p-3 text-left ${selected === m.id ? "border-primary bg-primary-soft" : "border-input hover:bg-muted"}`}><span className="block font-medium">{m.name}</span><span className="text-sm text-muted-foreground">{m.role} · {m.approvedHours.toFixed(2)} approved hours {m.active ? "· Active" : ""}</span></button>)}</div></SectionCard><SectionCard className="min-w-0">{member ? <><SectionTitle>{member.name}</SectionTitle><p className="mt-1 text-sm text-muted-foreground">{member.role} · {member.country || "Country not recorded"} · {member.status}</p><div className="mt-4 grid grid-cols-2 gap-3"><StatCard label="Approved hours" value={member.approvedHours.toFixed(2)} /><StatCard label="Pending requests" value={member.pending} /></div><div className="mt-5"><DataTable headers={["Activity", "Hours", "Status", "Date"]}>{member.hours.map(h => <DataRow key={h.id}><DataCell>{h.activity}</DataCell><DataCell>{h.hours ?? "—"}</DataCell><DataCell><StatusBadge status={h.status} /></DataCell><DataCell muted className="whitespace-nowrap">{h.date?.slice(0,10)}</DataCell></DataRow>)}</DataTable></div></> : <p className="text-muted-foreground">Choose a member to view their hours history.</p>}</SectionCard></section></>}</ReviewPage></AppShell>;
+}

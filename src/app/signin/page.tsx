@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
-import { Button, Card, CardContent, Input } from "@omelora/sunrise";
-
-const LOGO_URL =
-  "https://images.fillout.com/orgid-737092/flowpublicid-uti4bix9xv/widgetid-default/s679vNSfbFqQ99wz8NMNkJ/pasted-image-1783539610152-r5ns4yw4.png";
+import { AuthCard, Button, Input } from "@omelora/sunrise";
 
 const APPLY_URL = "https://form.fillout.com/t/2VfsyEfiduus";
 
@@ -116,26 +113,7 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-sunrise-50 px-4 py-10 sm:px-6">
-      <Card
-        variant="elevated"
-        className="w-full max-w-[440px] border border-border shadow-lg"
-      >
-        <CardContent className="flex flex-col gap-6 p-2 sm:p-4">
-          <div className="flex flex-col items-center gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={LOGO_URL}
-              alt="Omelora"
-              className="h-14 w-14 rounded-2xl object-cover shadow-sm"
-            />
-            <h1 className="text-center text-2xl font-semibold tracking-tight text-foreground sm:text-[1.65rem]">
-              {status === "sent"
-                ? "Check your email"
-                : "Sign in to Omelora Bridge"}
-            </h1>
-          </div>
-
+    <AuthCard title={status === "sent" ? "Check your email" : "Sign in to Omelora Bridge"}>
           {status === "sent" ? (
             <div className="flex flex-col gap-5 text-center">
               <p className="text-sm leading-relaxed text-muted-foreground">
@@ -175,7 +153,7 @@ export default function SignInPage() {
 
                   <div className="flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
-                    <span className="shrink-0 text-xs text-muted-foreground">
+                    <span className="shrink-0 text-sm text-muted-foreground">
                       or use email
                     </span>
                     <div className="h-px flex-1 bg-border" />
@@ -214,7 +192,7 @@ export default function SignInPage() {
             </>
           )}
 
-          <p className="text-center text-xs leading-relaxed text-muted-foreground">
+          <p className="text-center text-sm leading-relaxed text-muted-foreground">
             Only approved Omelora members can sign in.
             <br />
             Not signed up yet?{" "}
@@ -222,14 +200,12 @@ export default function SignInPage() {
               href={APPLY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-primary underline underline-offset-2 hover:opacity-80"
+              className="font-medium text-link underline underline-offset-2 hover:opacity-80"
             >
               Apply here
             </a>
             .
           </p>
-        </CardContent>
-      </Card>
-    </div>
+    </AuthCard>
   );
 }
