@@ -3,6 +3,10 @@ import { asStringArray, cachedRecords, createRecord, updateRecord } from "./clie
 // ——— Activities ———
 
 export interface ActivityFields {
+  "Application Credit"?: boolean;
+  "Opportunity Source"?: string;
+  "Linked Partnerships"?: string[];
+  "Application URL"?: string;
   "Activity Name"?: string;
   Track?: string;
   Type?: string;
@@ -36,10 +40,6 @@ export interface ActivityFields {
   Category?: string;
   "Project Category"?: string;
   "Project Guide URL"?: string;
-  "Creates Project"?: boolean;
-  "Project Capacity"?: number;
-  "Project Minimum Quantity"?: number;
-  "Linked Service Center"?: string[];
   "Created By"?: string[];
 }
 
@@ -57,7 +57,7 @@ export interface Activity {
   hoursValue: number;
   submissionTarget: number | null;
   submissionFormat: SubmissionFormat | null;
-  completionWorkflow: "Letters" | "Photo proof";
+  completionWorkflow: "Letters" | "Photo proof" | "Service evidence";
   slotsTotal: number;
   slotsFilled: number;
   languages: string[];
@@ -70,10 +70,6 @@ export interface Activity {
   externalProjectId: string | null;
   externalProjectUrl: string | null;
   category: string | null;
-  createsProject: boolean;
-  projectCapacity: number;
-  projectMinimumQuantity: number | null;
-  centerId: string | null;
   guideUrl: string | null;
 }
 
@@ -99,8 +95,10 @@ export function mapActivityRecord(record: {
         ? record.fields["Contribution Target"]
         : null,
     submissionFormat: normalizeSubmissionFormat(record.fields["Submission Format"]),
-    completionWorkflow: record.fields["Completion Workflow"] === "Letters" ||
-      (record.fields["Completion Workflow"] !== "Photo proof" &&
+    completionWorkflow: record.fields["Completion Workflow"]?.trim().toLowerCase() === "service evidence"
+      ? "Service evidence"
+      : record.fields["Completion Workflow"]?.trim().toLowerCase() === "letters" ||
+      (record.fields["Completion Workflow"]?.trim().toLowerCase() !== "photo proof" &&
         (record.fields.Category === "Letters" || record.fields["Project Category"] === "Letters" || /\bletter(?:s| writing)?\b/i.test(record.fields["Activity Name"] || "")))
       ? "Letters" : "Photo proof",
     slotsTotal:
@@ -121,10 +119,6 @@ export function mapActivityRecord(record: {
     externalProjectId: record.fields["External Project ID"]?.trim() || null,
     externalProjectUrl: record.fields["External Project URL"]?.trim() || null,
     category: record.fields["Project Category"]?.trim() || record.fields.Category?.trim() || null,
-    createsProject: record.fields["Creates Project"] === true,
-    projectCapacity: typeof record.fields["Project Capacity"] === "number" ? record.fields["Project Capacity"] : 5,
-    projectMinimumQuantity: typeof record.fields["Project Minimum Quantity"] === "number" ? record.fields["Project Minimum Quantity"] : null,
-    centerId: asStringArray(record.fields["Linked Service Center"])[0] ?? null,
     guideUrl: record.fields["Project Guide URL"]?.trim() || null,
   };
 }
