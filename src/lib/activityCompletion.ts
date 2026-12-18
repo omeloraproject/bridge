@@ -1,4 +1,16 @@
 export const LETTERS_PER_HOUR = 3;
+
+export function validRequestedHours(value: unknown): boolean {
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const hours = Number(value);
+  return Number.isFinite(hours) && hours > 0 && hours <= 1000;
+}
+
+export function validProofType(type: string, service: boolean): boolean {
+  return ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"].includes(type)
+    || (service && type === "application/pdf");
+}
+
 export const MAX_LETTERS_PER_BATCH = 30;
 export const MAX_PROOF_FILES = 10;
 export const MAX_PROOF_FILE_BYTES = 10 * 1024 * 1024;
