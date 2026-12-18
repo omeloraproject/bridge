@@ -93,7 +93,7 @@ export function ApplicationDialog({
           {replyOpen ? (
             <div className="mt-3 space-y-2">
               <label htmlFor="application-reply" className="text-sm font-medium text-muted-foreground">Reply to applicant</label>
-              <textarea id="application-reply" value={reply} onChange={(event) => onReplyChange(event.target.value)} placeholder="Type your reply..." rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              <textarea id="application-reply" value={reply} onChange={(event) => onReplyChange(event.target.value)} placeholder="Type your reply..." rows={4} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring" />
               <p className="text-sm text-muted-foreground">Sent to the applicant with your decision.</p>
             </div>
           ) : null}

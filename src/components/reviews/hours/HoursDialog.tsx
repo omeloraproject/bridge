@@ -124,7 +124,7 @@ export function HoursDialog({
                 value={hours}
                 onChange={(event) => onHoursChange(event.target.value)}
                 aria-label="Hours to award"
-                className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               />
               <p className="mt-1 text-sm text-muted-foreground">
                 {row.linkedActivity?.hoursValue
