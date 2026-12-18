@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createProjectActivity } from "@/lib/airtable/activities";
-import { asStringArray, getRecord, listAllRecords } from "@/lib/airtable/client";
+import { getRecord, listAllRecords } from "@/lib/airtable/client";
 import { refreshActivitiesCache } from "@/lib/activitiesCache";
 import { PROJECT_ACTIVITY_TEMPLATES, type ProjectActivityCategory } from "@/lib/activityTemplates";
 import { requireAdminDirector } from "@/lib/directorAuth";
@@ -14,34 +14,25 @@ export async function GET() {
   }
 
   try {
-    const [partners, projects] = await Promise.all([
-      listAllRecords<Record<string, unknown>>("tblq49ch2857Y1mGv"),
-      listAllRecords<Record<string, unknown>>("tbl8zopFSkXIzDKpQ"),
-    ]);
-
-    const accepted = new Map(
-      partners
-        .filter(r => asStringArray(r.fields.Status).includes("Accepted"))
-        .map(r => [r.id, r.fields])
-    );
-
-    const options = projects.flatMap(project => {
-      const centers = asStringArray(project.fields["Linked Center"])
-        .map(id => accepted.get(id))
-        .filter(Boolean);
-
-      if (!centers.length) return [];
-
-      return [{
+    const projects = await listAllRecords<Record<string, unknown>>("tbl8zopFSkXIzDKpQ");
+    const options = projects
+      .filter(project => !project.fields["Action Model"])
+      .map(project => ({
         id: project.id,
         name: String(project.fields["Project Name"] || "Project"),
-        location: centers.map(c => String(c?.Name || "")).join(", "),
+        location: "",
         country: "",
-      }];
-    });
+      }));
+
+    const partnerships = await listAllRecords<Record<string, unknown>>("Partnerships");
+    const partners = partnerships.map(partner => ({
+      id: partner.id,
+      name: String(partner.fields["Name"] || "Unnamed partnership"),
+    })).sort((a, b) => a.name.localeCompare(b.name));
 
     return NextResponse.json({
       centers: options,
+      partners,
       categories: Object.keys(PROJECT_ACTIVITY_TEMPLATES),
     });
   } catch (error) {
@@ -58,16 +49,54 @@ export async function POST(request: Request) {
   try {
     const input = await request.json() as Record<string, unknown>;
     const read = (key: string, max: number, required = true) => {
-      const value = input[key];
+      const value = input[key] ?? (required ? undefined : "");
       if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new Error(`Check ${key}.`);
       return value.trim();
     };
     const name = read("name", 200), track = read("track", 30), category = read("category", 50) as ProjectActivityCategory;
     const description = read("description", 5000), instructions = read("instructions", 15000), projectId = read("projectId", 50, false);
-    const startDate = read("startDate", 10), endDate = read("endDate", 10);
+    const startDate = read("startDate", 10), endDate = read("endDate", 10, false);
+    const source = read("source", 30, false) || (projectId ? "Project" : "Internal");
+    const partnerId = read("partnerId", 50, false);
+    const applicationUrl = read("applicationUrl", 2000, false);
+    const applicationCredit = input.applicationCredit === true;
+
+    if (!["Project", "Partnership", "Internal"].includes(source)) {
+      throw new Error("Choose a valid opportunity source.");
+    }
+
+    if (source === "Project" && !projectId) {
+      throw new Error("Choose a linked project.");
+    }
+
+    if (source === "Partnership" && !partnerId) {
+      throw new Error("Choose a linked partnership.");
+    }
+
+    if (partnerId) {
+      if (!/^rec[a-zA-Z0-9]+$/.test(partnerId)) {
+        throw new Error("Choose a valid partnership.");
+      }
+      const partner = await getRecord<Record<string, unknown>>("Partnerships", partnerId);
+      if (!partner) throw new Error("Choose an existing partnership.");
+    }
+
+    if (applicationUrl) {
+      let url: URL;
+      try { url = new URL(applicationUrl); }
+      catch { throw new Error("Enter a valid application URL."); }
+      if (!["https:", "http:"].includes(url.protocol)) {
+        throw new Error("Application links must use HTTP or HTTPS.");
+      }
+    }
+
+    if (applicationCredit && (source !== "Partnership" || category !== "Service evidence" || !applicationUrl)) {
+      throw new Error("Application credit requires a partnership, service evidence, and an application URL.");
+    }
+
     const template = PROJECT_ACTIVITY_TEMPLATES[category];
     if (!template || !["Education", "Fundraising", "Programs"].includes(track)) throw new Error("Choose a valid activity type and track.");
-    if ((projectId && !/^rec[a-zA-Z0-9]+$/.test(projectId)) || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) throw new Error("Check the project and activity dates.");
+    if ((projectId && !/^rec[a-zA-Z0-9]+$/.test(projectId)) || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || (endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate))) throw new Error("Check the project and activity dates.");
     if (projectId) {
       const project = await getRecord<Record<string, unknown>>(
         "tbl8zopFSkXIzDKpQ", projectId
@@ -75,31 +104,26 @@ export async function POST(request: Request) {
 
       if (!project) throw new Error("Choose an existing project.");
 
-      const partnerIds = asStringArray(project.fields["Linked Center"]);
-      const partners = await Promise.all(
-        partnerIds.map(id =>
-          getRecord<Record<string, unknown>>("tblq49ch2857Y1mGv", id)
-        )
-      );
-
-      if (!partners.some(p =>
-        p && asStringArray(p.fields.Status).includes("Accepted")
-      )) {
-        throw new Error("Choose a project linked to an accepted partner.");
+      if (project.fields["Action Model"]) {
+        throw new Error("Choose a current project.");
       }
-
     }
+
     const capacity = input.capacity, hoursValue = input.hoursValue;
     if (!Number.isSafeInteger(capacity) || Number(capacity) < 1 || Number(capacity) > 1000) throw new Error("Capacity must be a whole number between 1 and 1,000.");
     if (typeof hoursValue !== "number" || !Number.isFinite(hoursValue) || hoursValue < 0 || hoursValue > 1000) throw new Error("Check the activity hours value.");
     const activity = await createProjectActivity({
       "Activity Name": name,
+      "Opportunity Source": source,
+      "Application Credit": applicationCredit,
+      ...(partnerId ? { "Linked Partnerships": [partnerId] } : {}),
+      ...(applicationUrl ? { "Application URL": applicationUrl } : {}),
       Track: track,
       Type: template.type,
       Category: ["Letters", "Care Kits", "School Kits"].includes(category)
         ? category : "Other",
       "Completion Workflow": category === "Letters"
-        ? "Letters" : "Photo proof",
+        ? "Letters" : category === "Service evidence" ? "Service Evidence" : "Photo Proof",
       Description: description,
       Instructions: [
         instructions,
@@ -108,7 +132,7 @@ export async function POST(request: Request) {
       "Hours Value": hoursValue,
       "Slots Max": capacity as number,
       "Start Date": startDate,
-      "End Date": endDate,
+      ...(endDate ? { "End Date": endDate } : {}),
       Status: "Submitted",
       ...(projectId ? { "Linked Projects": [projectId] } : {}),
     });
