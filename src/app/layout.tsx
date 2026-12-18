@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, DM_Sans, Sora } from "next/font/google";
 import Script from "next/script";
 import NextTopLoader from "nextjs-toploader";
 import { AuthSessionProvider } from "@/components/AuthSessionProvider";
@@ -11,6 +11,9 @@ const inter = Inter({
   display: "swap",
   variable: "--font-inter",
 });
+// Marketing fonts, so Bridge matches omelora.org: DM Sans headings, Sora body.
+const dmSans = DM_Sans({ subsets: ["latin"], display: "swap", variable: "--font-dm-sans" });
+const sora = Sora({ subsets: ["latin"], display: "swap", variable: "--font-sora" });
 
 export const metadata: Metadata = {
   title: {
@@ -27,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={`${inter.variable} ${dmSans.variable} ${sora.variable}`}>
       <body className="antialiased">
         {process.env.NODE_ENV === "development" && (
           <Script
