@@ -87,6 +87,7 @@ export async function createWorkHours(input: {
   requestedHours?: number;
   completedDate?: string;
   workType?: string;
+  creditType?: "Application" | "Training" | "Volunteer Work";
   photoPermissions?: boolean;
 }): Promise<HoursRequest> {
   if (!input.claim.activityId || input.claim.activityId !== input.activity.id) throw new Error("Work must belong to the claimed activity");
@@ -105,7 +106,9 @@ export async function createWorkHours(input: {
     "Linked Activity": [input.activity.id],
     "Linked Submissions": input.submissionIds ?? [],
     "Work Reference": input.reference,
-    "Activity Details": input.notes || `Completed ${input.activity.name}`,
+    "Activity Details": input.workType === "Service Evidence"
+      ? `Service evidence: ${input.notes || input.activity.name}`
+      : input.notes || `Completed ${input.activity.name}`,
     "Requested Hours": requestedHours,
     "Calculated Hours": input.requestedHours != null ? requestedHours : input.activity.hoursValue,
     Hours: requestedHours,
@@ -118,6 +121,7 @@ export async function createWorkHours(input: {
     "Photo Permissions": input.photoPermissions ?? false,
   };
   if (!input.claim.isLegacySignUp) fields["Linked Claim"] = [input.claim.id];
+  if (input.creditType) fields["Credit Type"] = input.creditType;
   if (input.quantity != null) fields.Quantity = input.quantity;
   if (input.proofLink) fields["Proof Link"] = input.proofLink;
   if (input.verifiedHours != null) fields["Verified Hours"] = input.verifiedHours;

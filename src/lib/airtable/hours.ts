@@ -7,6 +7,8 @@ import { fetchAllActivities, mapActivityRecord, type Activity, type ActivityFiel
 export type HoursStatus = "Submitted" | "Approved" | "Rejected" | string;
 
 export interface HoursFields {
+  "Credit Type"?: "Application" | "Training" | "Volunteer Work";
+  "Evidence Fingerprints"?: string;
   "Linked Person"?: string[];
   "Linked Activity"?: string[];
   "Linked Claim"?: string[];
@@ -230,7 +232,9 @@ export function mapHoursRecord(
     reviewedAt: record.fields["Reviewed Date"] || record.fields["Review Date"] || null,
     platform: record.fields.Platform || linkedActivity?.platform || null,
     workType: record.fields["Work Type"]?.trim() || (record.fields["Work Reference"]?.startsWith("BridgeBatch:")
-      ? (asStringArray(record.fields["Linked Submissions"]).length > 0 ? "Letter Writing" : "Photo Proof")
+      ? (asStringArray(record.fields["Linked Submissions"]).length > 0
+          ? "Letter Writing"
+          : details?.startsWith("Service evidence:") ? "Service Evidence" : "Photo Proof")
       : null),
     startDate,
     endDate,
@@ -386,7 +390,15 @@ export async function updateHoursStatus(
   if (current.fields["Requested Hours"] == null && typeof current.fields.Hours === "number") {
     fields["Requested Hours"] = current.fields.Hours;
   }
-  if (typeof options.hours === "number") fields["Hours"] = options.hours;
+  if (status === "Approved" && current.fields["Credit Type"] === "Application") {
+    const award = options.hours ?? current.fields.Hours ?? 1;
+    if (!Number.isFinite(award) || award < 0 || award > 1) {
+      throw new Error("Application credit cannot exceed one hour.");
+    }
+    fields["Hours"] = award;
+  } else if (typeof options.hours === "number") {
+    fields["Hours"] = options.hours;
+  }
 
   // "Review Rating" / "Rejection Reason" / "Review Note" aren't fields on the
   // Hours table — Airtable rejects the whole PATCH if they're sent. Fold the
