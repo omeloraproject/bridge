@@ -15,8 +15,8 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Omelora Bridge",
-    template: "%s - Omelora",
+    default: "Home - Bridge",
+    template: "%s - Bridge",
   },
   description:
     "Track your hours, claim activities, and manage your chapter — all in one place.",
