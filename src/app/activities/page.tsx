@@ -37,7 +37,7 @@ export default function ActivitiesPage() {
               My Activities
             </h1>
             <p className={`mt-2 ${typography.body} ${textColor.secondary}`}>
-              Your claimed volunteer work, all in one place.
+
             </p>
           </div>
           <button
@@ -74,7 +74,7 @@ export default function ActivitiesPage() {
               />
               {completed.length > 0 && <ActivityGroup
                 title="Completed"
-                description="Activities with approved work. You can open one to submit another batch."
+                description=""
                 claims={completed}
                 empty=""
               />}
