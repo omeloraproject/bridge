@@ -17,7 +17,7 @@ export interface AppUser {
 }
 
 export const HOURS_REQUEST_FORM_URL = "https://form.fillout.com/t/eL6dML97A7us";
-export const CLAIM_ACTIVITIES_URL = "https://activities.omelora.org";
+export const CLAIM_ACTIVITIES_URL = "https://omelora.org/activities";
 export const SUBMIT_WORK_FORM_URL =
   "https://form.fillout.com/t/3E1RS4nnPtus?activity_id=recK2gHSUgOMgvAZJ";
 
