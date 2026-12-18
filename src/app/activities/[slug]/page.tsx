@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { RefreshCw, X } from "lucide-react";
+import { PartnerProgressPanel } from "@/components/activity/PartnerProgress";
+import { isPartnership } from "@/lib/partnerProgress";
 import { ActivityBody } from "@/components/activity/ActivityBody";
 import type { ClaimedActivity, HoursRequest } from "@/lib/airtable";
 import { clearResourceCache, getCachedResource, useCachedResource } from "@/lib/useCachedResource";
@@ -60,6 +62,15 @@ export default function ActivityViewerPage() {
       clearResourceCache(`dashboard:volunteer:${personId}`);
     }
   };
+  const visibleClaim = data?.claim || cachedClaim;
+  const handleProgressUpdated = (fields: Record<string, string>) => {
+    setData(previous => previous
+      ? { ...previous, claim: { ...previous.claim, fields: { ...previous.claim.fields, ...fields } } }
+      : visibleClaim ? { claim: { ...visibleClaim, fields: { ...visibleClaim.fields, ...fields } }, hours: [] } : previous);
+    clearResourceCache("my-activities");
+    const personId = session?.user?.personId;
+    if (personId) clearResourceCache(`dashboard:volunteer:${personId}`);
+  };
   const recentHours = recentHoursByClaim[claimId] ?? [];
   const visibleHours = [...recentHours, ...(data?.hours ?? []).filter((row) => !recentHours.some((recent) => recent.id === row.id))];
 
@@ -70,7 +81,10 @@ export default function ActivityViewerPage() {
         <button type="button" onClick={() => { manualRefreshRef.current = true; setLoadError(""); void refresh(); }} disabled={loading || refreshing} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border border-input bg-background px-4 ${typography.button} hover:bg-muted disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary`}><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Refresh</button>
       </div>
       {loadError && <p role="alert" className="mb-5 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-foreground">{loadError}</p>}
-      <ActivityBody key={claimId} claim={data?.claim || cachedClaim} hours={visibleHours} loading={(loading || sessionStatus === "loading") && !cachedClaim} onSubmitted={handleSubmitted} />
+      <ActivityBody key={claimId} claim={data?.claim || cachedClaim} hours={visibleHours} loading={(loading || sessionStatus === "loading") && !cachedClaim} onSubmitted={handleSubmitted}
+        progressPanel={visibleClaim?.activity && isPartnership(visibleClaim.activity.fields)
+          ? <PartnerProgressPanel claim={visibleClaim} onUpdated={handleProgressUpdated} />
+          : null} />
       {loading && cachedClaim && <p className="mt-4 text-sm text-muted-foreground" aria-live="polite">Loading your submission history…</p>}
     </div>
   </main>;
