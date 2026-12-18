@@ -3,7 +3,7 @@ import { SummaryCard, SummaryLines } from "@omelora/sunrise";
 import type { HoursSummary, PendingCounts } from "./types";
 
 function Skeleton({ rows }: { rows: number }) {
-  return <div className="space-y-2">{Array.from({ length: rows }, (_, index) => <div key={index} className="h-5 animate-pulse rounded bg-muted" />)}</div>;
+  return <div className="space-y-2">{Array.from({ length: rows }, (_, index) => <div key={index} className="h-5 animate-pulse rounded-sm bg-muted" />)}</div>;
 }
 
 export function LeaderSummary({ loading, pending }: { loading: boolean; pending: PendingCounts | null }) {

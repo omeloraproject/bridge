@@ -12,5 +12,5 @@ export function HoursTable({ loading, rows, hasRecords }: { loading: boolean; ro
   } else {
     content = <DataTable plain headers={["Dates", "Activity", "Hours", "Status"]}>{rows.map((row) => <DataRow key={row.id}><DataCell className="whitespace-nowrap">{row.dateLabel || formatDate(row.date)}</DataCell><DataCell>{row.activityName}</DataCell><DataCell>{row.hoursRequested ?? "—"}</DataCell><DataCell><StatusBadge status={row.status} /></DataCell></DataRow>)}</DataTable>;
   }
-  return <Card variant="outline" className="border !p-1.5 sm:!p-2"><CardContent className="p-0">{content}</CardContent></Card>;
+  return <Card variant="outline" className="border p-1.5! sm:p-2!"><CardContent className="p-0">{content}</CardContent></Card>;
 }

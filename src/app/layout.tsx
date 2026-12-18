@@ -4,6 +4,7 @@ import Script from "next/script";
 import NextTopLoader from "nextjs-toploader";
 import { AuthSessionProvider } from "@/components/AuthSessionProvider";
 import { ToastProvider } from "@/components/ToastProvider";
+import "@omelora/sunrise/sunrise.css";
 import "./globals.css";
 
 const inter = Inter({

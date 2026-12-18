@@ -10,7 +10,7 @@ export function ActivityList({ loading, activities }: { loading: boolean; activi
       <div className="mb-3">
         <SectionLabel>My Activities</SectionLabel>
       </div>
-      {loading ? <div className="space-y-2"><div className="h-16 animate-pulse rounded bg-muted" /><div className="h-16 animate-pulse rounded bg-muted" /></div> : inProgress.length === 0 ? (
+      {loading ? <div className="space-y-2"><div className="h-16 animate-pulse rounded-sm bg-muted" /><div className="h-16 animate-pulse rounded-sm bg-muted" /></div> : inProgress.length === 0 ? (
         <p className={`${typography.bodySmall} ${textColor.secondary}`}>You have no activities in progress right now.</p>
       ) : (
         <div className="space-y-2">{inProgress.map((item) => (
