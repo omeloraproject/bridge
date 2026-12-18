@@ -11,6 +11,9 @@ import { completionStateFromHours, hoursBelongsToClaim } from "../workReview";
  * compatibility source while the external activity board is moved over.
  */
 export interface ClaimFields {
+  "Partner Progress"?: string;
+  "Application Submitted Date"?: string;
+  "Acceptance Date"?: string;
   "Linked Person"?: string[];
   "Linked Activity"?: string[];
   Status?: string;
