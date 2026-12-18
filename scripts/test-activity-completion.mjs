@@ -7,11 +7,18 @@ import vm from "node:vm";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 function load(path, mocks = {}) {
+  mocks = {
+    ...mocks,
+    "@/lib/activityLock": {
+      withProjectLock: async (_key, action) => action(),
+    },
+  };
+
   const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(code, {
-    module, exports: module.exports, Date, Map, Set, Promise, Error, Number, RegExp, Request, Response, File,
+    module, exports: module.exports, Buffer, URL, Date, Map, Set, Promise, Error, Number, RegExp, Request, Response, File,
     console: { error() {} },
     require(name) {
       if (name in mocks) return mocks[name];
@@ -22,6 +29,10 @@ function load(path, mocks = {}) {
 }
 
 const rules = load("src/lib/activityCompletion.ts");
+const partnerRules = load("src/lib/partnerProgress.ts");
+const fingerprints = load("src/lib/evidenceFingerprints.ts", {
+  "node:crypto": require("node:crypto"),
+});
 const { hasFinalizedHoursWork } = load("src/lib/airtable/hours-work.ts", {
   "./client": {}, "./hours": {}, "../workReview": {}, "./submissions": {},
 });
@@ -42,12 +53,13 @@ const claim = {
   id: "claim", personId: "person", activityId: "activity", isLegacySignUp: false, status: "Claimed",
   activity: { id: "activity", completionWorkflow: "Letters", hoursValue: 2 },
 };
-function route({ sessionPerson = "person", claims = [claim], onReserve = () => {}, onUpdate = () => {}, onCreate = () => ({ id: "hours", status: "Submitted" }), onGetRecord = async () => null, onUpload = async () => {}, onFetchHourById = async () => null } = {}) {
+function route({ previousHours = [], sessionPerson = "person", claims = [claim], onReserve = () => {}, onUpdate = () => {}, onCreate = () => ({ id: "hours", status: "Submitted" }), onGetRecord = async () => null, onUpload = async () => {}, onFetchHourById = async () => null } = {}) {
   return load("src/app/api/person-activities/[claimId]/complete/route.ts", {
     "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
     "@/auth": { auth: async () => sessionPerson ? { user: { personId: sessionPerson } } : null },
     "@/lib/activitiesCache": { getPersonActivities: async () => claims },
     "@/lib/airtable/hours-work": {
+      serializeHoursReview: async (_key, action) => action(),
       coalesceHoursWork: async (_key, action) => action(), hasFinalizedHoursWork, createWorkHours: async (input) => onCreate(input),
     },
     "@/lib/airtable/client": {
@@ -55,8 +67,11 @@ function route({ sessionPerson = "person", claims = [claim], onReserve = () => {
       reserveRecord: async (table, field, value) => onReserve(table, field, value) ?? { id: table === "Hours" ? "hours" : `submission-${value.split(":").at(-1)}`, fields: table === "Hours" ? { Status: "Submitted", "Work Reference": value } : {} },
       updateRecord: async (table, id, fields) => { onUpdate(table, id, fields); return { id, fields }; },
       getRecord: onGetRecord,
+      listAllRecords: async () => previousHours,
     },
     "@/lib/airtable/hours": { uploadHoursProof: onUpload, fetchHoursRequestById: onFetchHourById },
+    "@/lib/evidenceFingerprints": fingerprints,
+    "@/lib/partnerProgress": partnerRules,
     "@/lib/activityCompletion": rules,
     "@/lib/hoursCache": { refreshHoursCache: async () => {} },
   });
@@ -154,11 +169,263 @@ test("new director-created activities select completion mode without creating pr
   });
   const request = new Request("http://localhost/api/admin/activities", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "Write letters", track: "Education", category: "Letters", description: "Description", instructions: "Instructions", centerId: "recABCDE", startDate: "2026-10-01", endDate: "2026-11-30", capacity: 5, hoursValue: 0 }),
+    body: JSON.stringify({ name: "Write letters", track: "Education", category: "Letters", description: "Description", instructions: "Instructions", projectId: "", startDate: "2026-10-01", endDate: "2026-11-30", capacity: 5, hoursValue: 0 }),
   });
   const response = await api.POST(request);
   assert.equal(response.status, 201);
   assert.equal(saved["Completion Workflow"], "Letters");
-  assert.equal(saved["Creates Project"], false);
+  assert.equal(saved["Opportunity Source"], "Internal");
+  assert.equal(saved["Application Credit"], false);
+  assert.equal(saved["Creates Project"], undefined);
   assert.equal(saved["Project Minimum Quantity"], undefined);
+});
+
+
+function serviceRequest({ hours = "5", start = "2020-02-20", filename = "certificate.pdf", content = "certificate", type = "application/pdf" } = {}) {
+  const form = new FormData();
+  form.set("batchId", "12345678-1234-1234-1234-123456789abc");
+  form.set("mode", "Service evidence");
+  form.set("completedDate", "2020-02-29");
+  form.set("serviceStart", start);
+  form.set("requestedHours", hours);
+  form.set("confirmation", "true");
+  form.append("proof", new File([content], filename, { type }));
+  return new Request("http://localhost/api/person-activities/claim/complete", {
+    method: "POST", body: form,
+  });
+}
+
+const serviceClaim = {
+  ...claim,
+  activity: { ...claim.activity, completionWorkflow: "Service evidence" },
+};
+
+test("service evidence accepts PDF and requests actual service hours", async () => {
+  let finalized;
+  const uploads = [];
+  const api = route({
+    claims: [serviceClaim],
+    onUpload: async input => uploads.push(input.filename),
+    onGetRecord: async () => ({ fields: {
+      Proof: uploads.map(filename => ({ filename, url: "https://example.org/proof" })),
+    } }),
+    onCreate: input => {
+      finalized = input;
+      return { id: "hours", status: "Submitted" };
+    },
+  });
+  assert.equal((await api.POST(serviceRequest(), context)).status, 200);
+  assert.equal(finalized.requestedHours, 5);
+  assert.equal(finalized.startedAt, "2020-02-20");
+  assert.equal(finalized.workType, "Service Evidence");
+  assert.equal(uploads.length, 1);
+});
+
+test("invalid service hours and periods fail before reservation", async () => {
+  let writes = 0;
+  const api = route({
+    claims: [serviceClaim],
+    onReserve: () => { writes++; },
+  });
+  for (const hours of ["0", "-1", "1001", "NaN"]) {
+    assert.equal((await api.POST(serviceRequest({ hours }), context)).status, 422);
+  }
+  assert.equal((await api.POST(serviceRequest({ start: "2020-03-01" }), context)).status, 422);
+  assert.equal(writes, 0);
+});
+
+test("renaming a certificate does not change its fingerprint", async () => {
+  const first = await fingerprints.fingerprintEvidence([
+    new File(["certificate"], "original.pdf"),
+  ]);
+  const second = await fingerprints.fingerprintEvidence([
+    new File(["certificate"], "renamed.pdf"),
+  ]);
+  assert.equal(first[0], second[0]);
+  assert.equal(fingerprints.containsDuplicateEvidence(second, first[0]), true);
+});
+
+test("previously submitted certificate is rejected across activities", async () => {
+  const hashes = await fingerprints.fingerprintEvidence([
+    new File(["certificate"], "old.pdf"),
+  ]);
+  let uploads = 0;
+  const api = route({
+    claims: [serviceClaim],
+    previousHours: [{
+      id: "previous",
+      fields: {
+        Status: "Approved",
+        "Submitted Date": "2020-02-29",
+        "Linked Person": ["person"],
+        "Linked Activity": ["other-activity"],
+        "Evidence Fingerprints": hashes.join("\\n"),
+      },
+    }],
+    onUpload: async () => { uploads++; },
+  });
+  const response = await api.POST(serviceRequest({ filename: "renamed.pdf" }), context);
+  assert.equal(response.status, 409);
+  assert.equal(uploads, 0);
+});
+
+test("closed activities cannot reserve new service batches", async () => {
+  let writes = 0;
+  const api = route({
+    claims: [{
+      ...serviceClaim,
+      activity: { ...serviceClaim.activity, status: "Closed" },
+    }],
+    onReserve: () => { writes++; },
+  });
+  assert.equal((await api.POST(serviceRequest(), context)).status, 409);
+  assert.equal(writes, 0);
+});
+
+
+test("application credit requires an eligible partnership activity", () => {
+  assert.equal(partnerRules.allowsApplicationCredit({
+    "Opportunity Source": "Partnership",
+    "Application Credit": true,
+  }), true);
+  assert.equal(partnerRules.allowsApplicationCredit({
+    "Opportunity Source": "Internal",
+    "Application Credit": true,
+  }), false);
+  assert.equal(partnerRules.allowsApplicationCredit({
+    "Opportunity Source": "Partnership",
+  }), false);
+});
+
+test("application credit is fixed at one hour", async () => {
+  const fields = {
+    "Opportunity Source": "Partnership",
+    "Application Credit": true,
+  };
+  const uploads = [];
+  let finalized;
+  const api = route({
+    claims: [{
+      ...serviceClaim,
+      activity: { ...serviceClaim.activity, fields },
+    }],
+    onGetRecord: async table => table === "Activities"
+      ? { fields }
+      : { fields: { Proof: uploads.map(filename => ({ filename })) } },
+    onUpload: async input => uploads.push(input.filename),
+    onCreate: input => {
+      finalized = input;
+      return { id: "hours", status: "Submitted" };
+    },
+  });
+  const form = await serviceRequest({ hours: "999" }).formData();
+  form.set("creditType", "Application");
+  const response = await api.POST(new Request("http://localhost/complete", {
+    method: "POST", body: form,
+  }), context);
+  assert.equal(response.status, 200);
+  assert.equal(finalized.requestedHours, 1);
+  assert.equal(finalized.creditType, "Application");
+});
+
+test("application credit cannot be repeated after registering again", async () => {
+  const fields = {
+    "Opportunity Source": "Partnership",
+    "Application Credit": true,
+  };
+  const api = route({
+    claims: [{
+      ...serviceClaim,
+      activity: { ...serviceClaim.activity, fields },
+    }],
+    onGetRecord: async () => ({ fields }),
+    previousHours: [{
+      id: "old-application",
+      fields: {
+        Status: "Approved",
+        "Credit Type": "Application",
+        "Linked Person": ["person"],
+        "Linked Activity": ["activity"],
+        "Linked Claim": ["old-signup"],
+      },
+    }],
+  });
+  const form = await serviceRequest().formData();
+  form.set("creditType", "Application");
+  const response = await api.POST(new Request("http://localhost/complete", {
+    method: "POST", body: form,
+  }), context);
+  assert.equal(response.status, 409);
+});
+
+test("partnership progress validates statuses and external links", () => {
+  assert.equal(partnerRules.isPartnerProgress("Accepted"), true);
+  assert.equal(partnerRules.isPartnerProgress("Unknown"), false);
+  assert.equal(partnerRules.applicationUrl("javascript:alert(1)"), null);
+  assert.equal(partnerRules.applicationUrl("https://example.org/apply"), "https://example.org/apply");
+});
+
+
+test("directors can create partnership activities with application credit", async () => {
+  let saved;
+  const api = load("src/app/api/admin/activities/route.ts", {
+    "next/server": {
+      NextResponse: { json: (body, options) => Response.json(body, options) },
+    },
+    "@/lib/airtable/activities": {
+      createProjectActivity: async fields => {
+        saved = fields;
+        return { id: "activity", name: fields["Activity Name"] };
+      },
+    },
+    "@/lib/airtable/client": {
+      getRecord: async () => ({ fields: { Name: "Partner" } }),
+    },
+    "@/lib/activitiesCache": { refreshActivitiesCache: async () => {} },
+    "@/lib/activityTemplates": {
+      PROJECT_ACTIVITY_TEMPLATES: {
+        "Service evidence": { type: "Submission", guideUrl: "" },
+      },
+    },
+    "@/lib/directorAuth": {
+      requireAdminDirector: async () => ({ personId: "director" }),
+    },
+  });
+
+  const body = {
+    name: "Volunteer opportunity",
+    track: "Education",
+    category: "Service evidence",
+    source: "Partnership",
+    partnerId: "recPartner",
+    applicationUrl: "https://example.org/apply",
+    applicationCredit: true,
+    description: "Description",
+    instructions: "Instructions",
+    projectId: "",
+    startDate: "2026-12-18",
+    endDate: "",
+    capacity: 100,
+    hoursValue: 0,
+  };
+
+  const submit = input => api.POST(new Request("http://localhost/api/admin/activities", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  }));
+
+  assert.equal((await submit(body)).status, 201);
+  assert.equal(saved["Opportunity Source"], "Partnership");
+  assert.equal(saved["Linked Partnerships"][0], "recPartner");
+  assert.equal(saved["Application Credit"], true);
+  assert.equal(saved["Completion Workflow"], "Service Evidence");
+  assert.equal(saved["End Date"], undefined);
+  assert.equal(saved.Status, "Submitted");
+
+  saved = undefined;
+  assert.equal((await submit({ ...body, partnerId: "" })).status, 422);
+  assert.equal((await submit({ ...body, applicationUrl: "javascript:alert(1)" })).status, 422);
+  assert.equal((await submit({ ...body, source: "Internal" })).status, 422);
+  assert.equal(saved, undefined);
 });
