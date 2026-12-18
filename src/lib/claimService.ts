@@ -1,5 +1,6 @@
 import { asStringArray, getRecord, listAllRecords, updateRecord, createRecord } from "./airtable/client";
-import { withProjectLock } from "./projectService";
+import { isPartnership } from "./partnerProgress";
+import { withProjectLock } from "./activityLock";
 
 export class ClaimError extends Error {
   constructor(message: string, readonly status = 409) {
@@ -58,13 +59,17 @@ export async function claimActivity(personId: string, activityId: string): Promi
 
     const cancelled = mine.find((record) => !isOccupying(record.fields.Status));
     if (cancelled) {
-      await updateRecord("Sign Ups", cancelled.id, { Status: "Claimed" });
+      await updateRecord("Sign Ups", cancelled.id, {
+        Status: "Claimed",
+        ...(isPartnership(activity.fields) ? { "Partner Progress": "Registered" } : {}),
+      });
       return { claimId: cancelled.id, created: false };
     }
     const created = await createRecord("Sign Ups", {
       "Linked Person": [personId],
       "Linked Activity": [activityId],
       Status: "Claimed",
+      ...(isPartnership(activity.fields) ? { "Partner Progress": "Registered" } : {}),
       "Claimed Date": new Date().toISOString(),
     });
     return { claimId: created.id, created: true };
