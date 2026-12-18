@@ -10,7 +10,7 @@ import { textColor, typography } from "@/styles/typography";
 
 type Props = {
   activityId: string;
-  activity: { name: string; description: string | null; hours: number; status: string | null } | null;
+  activity: { name: string; description: string | null; hours: number; variableHours: boolean; status: string | null } | null;
 };
 
 export function StartActivity({ activityId, activity }: Props) {
@@ -18,7 +18,7 @@ export function StartActivity({ activityId, activity }: Props) {
   const { data: session } = useSession();
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
   const [error, setError] = useState("");
-  const closed = !activity || !["open", "active", "full"].includes(activity.status?.trim().toLowerCase() ?? "");
+  const closed = !activity || !["open", "active"].includes(activity.status?.trim().toLowerCase() ?? "");
 
   const signUp = async () => {
     setState("saving");
@@ -44,10 +44,10 @@ export function StartActivity({ activityId, activity }: Props) {
           <>
             <p className={`${typography.label} ${textColor.secondary}`}>Sign up for</p>
             <h1 className={`${typography.pageTitle} mt-2 text-2xl sm:text-3xl ${textColor.primary}`}>{activity.name}</h1>
-            {activity.hours > 0 && (
+            {(activity.variableHours || activity.hours > 0) && (
               <p className={`${typography.metadata} mt-3 inline-flex items-center gap-1.5 ${textColor.secondary}`}>
                 <Clock className="h-4 w-4" aria-hidden />
-                {activity.hours} {activity.hours === 1 ? "hour" : "hours"}
+                {activity.variableHours ? "Variable service hours" : `${activity.hours} ${activity.hours === 1 ? "hour" : "hours"}`}
               </p>
             )}
             {activity.description && <p className={`${typography.body} mt-4 ${textColor.primary}`}>{activity.description}</p>}

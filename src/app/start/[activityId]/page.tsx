@@ -19,14 +19,14 @@ export default async function StartPage({ params }: { params: { activityId: stri
     fetchClaimedActivitiesForPerson(personId),
     fetchAllActivities(),
   ]);
-  const existing = claimed.find((claim) => claim.activityId === params.activityId);
+  const existing = claimed.find((claim) => claim.activityId === params.activityId && claim.status !== "Cancelled");
   if (existing) redirect(`/activities/${encodeURIComponent(existing.id)}`);
 
   const activity = activities.find((item) => item.id === params.activityId);
   return (
     <StartActivity
       activityId={params.activityId}
-      activity={activity ? { name: activity.name, description: activity.description, hours: activity.hoursValue, status: activity.status } : null}
+      activity={activity ? { name: activity.name, description: activity.description, hours: activity.hoursValue, variableHours: activity.completionWorkflow === "Service evidence", status: activity.status } : null}
     />
   );
 }
