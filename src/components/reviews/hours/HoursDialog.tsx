@@ -87,6 +87,10 @@ export function HoursDialog({
   onClose,
 }: HoursDialogProps) {
   const isSubmitted = row.status === "Submitted";
+  const application = row.fields["Credit Type"] === "Application";
+  const validApplicationAward = !application ||
+    (hours.trim() !== "" && Number.isFinite(Number(hours)) &&
+      Number(hours) >= 0 && Number(hours) <= 1);
   const footer = !isSubmitted ? null : decision ? (
     <ReviewConfirmPanel
       key={decision}
@@ -100,7 +104,7 @@ export function HoursDialog({
       <Button type="button" variant="destructive" size="lg" className="w-full gap-2" onClick={() => onDecisionChange("reject")}>
         <XCircle className="h-5 w-5" /> Reject
       </Button>
-      <Button type="button" variant="primary" size="lg" className="w-full gap-2" onClick={() => onDecisionChange("approve")}>
+      <Button type="button" variant="primary" size="lg" className="w-full gap-2" disabled={!validApplicationAward} onClick={() => onDecisionChange("approve")}>
         <CheckCircle2 className="h-5 w-5" /> Approve
       </Button>
     </div>
@@ -120,12 +124,16 @@ export function HoursDialog({
               <input
                 type="number"
                 min="0"
+                max={application ? 1 : undefined}
                 step="0.5"
                 value={hours}
                 onChange={(event) => onHoursChange(event.target.value)}
                 aria-label="Hours to award"
                 className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               />
+              {application && <p className="mt-1 text-sm text-muted-foreground">
+                Application credit: maximum one hour.
+              </p>}
               <p className="mt-1 text-sm text-muted-foreground">
                 {row.linkedActivity?.hoursValue
                   ? `Activity value: ${row.linkedActivity.hoursValue} · Requested: ${row.requestedHours ?? "—"}`
@@ -136,6 +144,9 @@ export function HoursDialog({
             <p className="text-2xl font-bold text-foreground">{row.hoursRequested ?? "—"}</p>
           )}
         </DetailField>
+        {row.fields["Credit Type"] && (
+          <DetailField label="Credit Type" value={row.fields["Credit Type"]} />
+        )}
         <DetailField label="Date" value={row.dateLabel} />
         {row.status !== "Submitted" ? <DetailField label="Originally Requested" value={row.requestedHours} /> : null}
         {row.quantity != null ? <DetailField label="Quantity" value={row.quantity} /> : null}
@@ -151,7 +162,9 @@ export function HoursDialog({
           ) : (
             <p className="text-sm text-muted-foreground">{row.submissions.length ? "See linked submissions below" : "No proof provided"}</p>
           )}
-          {row.proofFiles.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex flex-col gap-1 rounded-lg border border-border p-2 text-sm font-medium text-link hover:underline"><img src={file.url} alt={file.filename} className="h-24 w-24 rounded-md object-cover" /><span className="max-w-24 truncate">{file.filename}</span></a>)}
+          {row.proofFiles.map((file) => <a key={file.url} href={file.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex flex-col gap-1 rounded-lg border border-border p-2 text-sm font-medium text-link hover:underline">{file.filename.toLowerCase().endsWith(".pdf")
+      ? <FileText className="h-10 w-10" />
+      : <img src={file.url} alt={file.filename} className="h-24 w-24 rounded-md object-cover" />}<span className="max-w-24 truncate">{file.filename}</span></a>)}
         </DetailField>
         {row.description ? <DetailField label="Description" value={row.description} /> : null}
       </div>
