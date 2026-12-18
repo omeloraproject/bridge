@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { withProjectLock } from "@/lib/activityLock";
 import {
   getPersonById,
   fetchHoursRequestById,
-  serializeHoursReview,
   updateHoursStatus,
   type HoursRequest,
   type ReviewUpdateMeta,
@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid review notes" }, { status: 400 });
   }
 
-  return serializeHoursReview(hoursId, async () => {
+  return withProjectLock(`hours-review:${hoursId}`, async () => {
     try {
       const reviewer = await resolveReviewerIdentity(session.user);
       const row = await fetchHoursRequestById(hoursId);
@@ -108,6 +108,26 @@ export async function POST(request: NextRequest) {
           }
           if (row.requestedHours !== count / 3) return NextResponse.json({ error: "Letter hours do not match the submitted letter count." }, { status: 422 });
         }
+        if (row.workType === "Service Evidence" && !row.proofFiles.length) {
+          return NextResponse.json(
+            { error: "Service evidence is required before approval." },
+            { status: 422 }
+          );
+        }
+
+        if (row.fields["Credit Type"] === "Application") {
+          const award = body.hours == null
+            ? row.requestedHours ?? 1
+            : Number(body.hours);
+
+          if (!Number.isFinite(award) || award < 0 || award > 1) {
+            return NextResponse.json(
+              { error: "Application credit cannot exceed one hour." },
+              { status: 422 }
+            );
+          }
+        }
+
         if (row.workType === "Photo Proof" && !row.proofFiles.length) {
           return NextResponse.json({ error: "Proof pictures are required for this activity." }, { status: 422 });
         }
