@@ -9,6 +9,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 function load(path, mocks = {}, globals = {}) {
+  mocks = {
+    ...mocks,
+    "@/lib/activityLock": {
+      withProjectLock: async (_key, action) => action(),
+    },
+  };
+
   const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: {} };
@@ -328,4 +335,40 @@ test("middleware permits HMAC endpoints without exposing normal review endpoints
   assert.equal(authorized("/api/hours/external"), true);
   assert.equal(authorized("/api/contributions/external"), true);
   assert.equal(authorized("/api/hours/review"), false);
+});
+
+
+test("director cannot award more than one application hour", async () => {
+  let writes = 0;
+  const api = load("src/lib/airtable/hours.ts", {
+    "./client": {
+      ...client,
+      getRecord: async () => ({
+        id: "hours",
+        fields: {
+          Status: "Submitted",
+          Hours: 1,
+          "Requested Hours": 1,
+          "Credit Type": "Application",
+        },
+      }),
+      updateRecord: async (_, id, fields) => {
+        writes++;
+        return { id, fields };
+      },
+    },
+    "./people": {}, "./activities": {}, "./submissions": {},
+  });
+  for (const amount of [2, 100, -1, NaN, Infinity]) {
+    await assert.rejects(
+      api.updateHoursStatus("hours", "Approved", { hours: amount }),
+      /cannot exceed one hour/
+    );
+  }
+  assert.equal(writes, 0);
+  const approved = await api.updateHoursStatus(
+    "hours", "Approved", { hours: 1 }
+  );
+  assert.equal(approved.hoursRequested, 1);
+  assert.equal(writes, 1);
 });
