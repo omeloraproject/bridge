@@ -8,14 +8,16 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(
   request: Request,
-  { params }: { params: { claimId: string } }
+  { params }: { params: Promise<{ claimId: string }> }
 ) {
+  const routeParams = await params;
+
   try {
     const session = await auth();
     const personId = session?.user?.personId;
     if (!personId) return NextResponse.json({ error: "Sign in is required." }, { status: 401 });
 
-    const claimId = params.claimId.trim();
+    const claimId = routeParams.claimId.trim();
     if (!/^rec[a-zA-Z0-9]+$/.test(claimId)) {
       return NextResponse.json({ error: "Signup not found." }, { status: 404 });
     }

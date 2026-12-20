@@ -50,7 +50,7 @@ export function cachedRecords<TFields>(table: string, filterByFormula?: string):
 /** Drop the cached copies of a table after it changes. */
 export function invalidateTable(table: string) {
   try {
-    revalidateTag(tableTag(table));
+    revalidateTag(tableTag(table), { expire: 0 });
   } catch (error) {
     // Outside a Next.js request (scripts, tests) there is no cache to clear.
     if (LOG_TIMING) console.warn(`[airtable] could not invalidate ${table}:`, error instanceof Error ? error.message : error);
