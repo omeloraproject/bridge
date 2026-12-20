@@ -113,7 +113,10 @@ export default function SignInPage() {
   };
 
   return (
-    <AuthCard title={status === "sent" ? "Check your email" : "Sign in to Omelora Bridge"}>
+    <AuthCard
+      appName="Bridge"
+      description={status === "sent" ? undefined : "Find volunteer opportunities, track your service hours, and see your impact."}
+      title={status === "sent" ? "Check your email" : "Sign in to Bridge"}>
           {status === "sent" ? (
             <div className="flex flex-col gap-5 text-center">
               <p className="text-sm leading-relaxed text-muted-foreground">

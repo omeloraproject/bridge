@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 
 @config '../../tailwind.config.ts';
+@source "../../node_modules/@omelora/sunrise/src";
 
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,

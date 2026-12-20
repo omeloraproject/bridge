@@ -17,8 +17,10 @@ export const dynamic = "force-dynamic";
 /** GET /api/person-activities/:claimId — scoped to the signed-in person. */
 export async function GET(
   _request: Request,
-  { params }: { params: { claimId: string } }
+  { params }: { params: Promise<{ claimId: string }> }
 ) {
+  const routeParams = await params;
+
   try {
     const session = await auth();
     const personId = session?.user?.personId || "";
@@ -27,7 +29,7 @@ export async function GET(
       return NextResponse.json({ error: "Sign in is required" }, { status: 401 });
     }
 
-    const claimId = params.claimId.trim();
+    const claimId = routeParams.claimId.trim();
     if (!claimId) {
       return NextResponse.json({ error: "Activity claim not found" }, { status: 404 });
     }
@@ -52,8 +54,10 @@ export async function GET(
 /** POST /api/person-activities/:claimId — save an artifact or finalize work into Hours. */
 export async function POST(
   request: Request,
-  { params }: { params: { claimId: string } }
+  { params }: { params: Promise<{ claimId: string }> }
 ) {
+  const routeParams = await params;
+
   try {
     const session = await auth();
     const personId = session?.user?.personId || "";
@@ -62,7 +66,7 @@ export async function POST(
     }
 
     const claim = (await getPersonActivities(personId)).find(
-      (activity) => activity.id === params.claimId.trim()
+      (activity) => activity.id === routeParams.claimId.trim()
     );
     if (!claim) {
       return NextResponse.json({ error: "Activity claim not found" }, { status: 404 });

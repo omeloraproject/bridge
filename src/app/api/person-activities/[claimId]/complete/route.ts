@@ -16,11 +16,13 @@ export const dynamic = "force-dynamic";
 
 type CompletionBody = { creditType?: unknown; requestedHours?: unknown; serviceStart?: unknown; batchId?: unknown; mode?: unknown; letters?: unknown; completedDate?: unknown; notes?: unknown; photoPermissions?: unknown; confirmation?: unknown };
 
-export async function POST(request: Request, { params }: { params: { claimId: string } }) {
+export async function POST(request: Request, { params }: { params: Promise<{ claimId: string }> }) {
+  const routeParams = await params;
+
   const session = await auth();
   const personId = session?.user?.personId;
   if (!personId) return NextResponse.json({ error: "Sign in is required" }, { status: 401 });
-  const claim = (await getPersonActivities(personId)).find((item) => item.id === params.claimId);
+  const claim = (await getPersonActivities(personId)).find((item) => item.id === routeParams.claimId);
   if (!claim?.activity || !claim.activityId) return NextResponse.json({ error: "Activity signup not found" }, { status: 404 });
   if (claim.status === "Cancelled") return NextResponse.json({ error: "This signup has been cancelled" }, { status: 409 });
 
