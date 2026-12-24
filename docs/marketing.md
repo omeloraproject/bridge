@@ -1,6 +1,8 @@
 # Marketing
 
-`/marketing` has two tabs. **Studio** makes a graphic from words and photos. **Planner** shows what's going on Instagram and when.
+Marketing has two pages. **Studio** makes a graphic from words and photos. **Planner** shows what's going on Instagram and when.
+
+Who can open it is set at `/team/access`. See [workspaces.md](workspaces.md).
 
 Bridge doesn't post anything. A person approves each post, downloads it, and posts it.
 

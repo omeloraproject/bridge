@@ -10,6 +10,7 @@ export const seed = {
     recDirector000001: { "First Name": "Dana", "Last Name": "Director", Email: "director@example.test", "Latest Role": ["Executive Director"], Status: "Active" },
     recTrackDirector1: { "First Name": "Tara", "Last Name": "Track", Email: "track@example.test", "Latest Role": ["Track Director"], Status: "Active" },
     recChapterDirect1: { "First Name": "Chris", "Last Name": "Chapter", Email: "chapter@example.test", "Latest Role": ["Chapter Director"], Status: "Active" },
+    recMarketing00001: { "First Name": "Mara", "Last Name": "Marketing", Email: "mara@example.test", "Latest Role": ["Marketing Director"], Status: "Active" },
     recVolunteer00001: { "First Name": "Vic", "Last Name": "Volunteer", Email: "volunteer@example.test", "Latest Role": ["Volunteer"], Status: "Active" },
     recHelper00000001: { "First Name": "Amara", "Last Name": "Okafor", Email: "helper1@example.test", Status: "Active" },
     recHelper00000002: { "First Name": "Jonah", "Last Name": "Reyes", Email: "helper2@example.test", Status: "Active" },

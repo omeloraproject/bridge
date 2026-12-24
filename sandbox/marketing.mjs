@@ -7,25 +7,10 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
-import { chromium } from "playwright-core";
-import { BOX, BRIDGE } from "./ports.mjs";
+import { done, guard, json, ok, person, signIn } from "./people.mjs";
+import { BRIDGE } from "./ports.mjs";
 
-const shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: true });
-const browser = await chromium.launch(), folder = join(tmpdir(), "bridge-marketing-test"); mkdirSync(folder, { recursive: true });
-let passed = 0; const failures = [];
-const ok = (what, value, more = "") => { if (value) { passed++; console.log("  ok  ", what); } else { failures.push(what); console.log("  FAIL", what, more); } };
-const json = async (path) => (await fetch(BOX + path)).json();
-async function person(options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true, ...options }); context.setDefaultTimeout(12_000);
-  await context.route(/unpkg\.com/, (r) => r.abort()); const page = await context.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(String(e)));
-  page.shot = (name, fullPage = true) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage }); return page;
-}
-/** Sign in the normal way, with the code from the pretend inbox. */
-async function signIn(email) {
-  const page = await person(); await page.goto(`${BRIDGE}/signin`, { waitUntil: "networkidle", timeout: 40_000 }); await page.getByLabel("Email").fill(email); await page.getByRole("button", { name: "Continue" }).click(); await page.getByLabel("Six-digit code").waitFor();
-  let code; for (let i = 0; i < 60 && !code; i++) { code = (await json("/mail.json")).find((m) => m.to === email && /^\d{3}-\d{3} is your /.test(m.subject))?.subject.slice(0, 7); if (!code) await page.waitForTimeout(200); }
-  await page.getByLabel("Six-digit code").fill(code); await page.waitForURL((u) => !u.pathname.startsWith("/signin"), { timeout: 30_000 }); return page;
-}
+const folder = join(tmpdir(), "bridge-marketing-test"); mkdirSync(folder, { recursive: true });
 const call = (page, path, method = "GET", data) => page.evaluate(async ([path, method, data]) => { const r = await fetch(`/api/marketing/${path}`, { method, ...(data ? { body: JSON.stringify(data), headers: { "Content-Type": "application/json" } } : {}) }); return { status: r.status, body: await r.json().catch(() => null) }; }, [path, method, data]);
 /** A drawing to stand in for a photo. Nothing real is kept in the tests. */
 function drawing(name, w, h, cutout = false) {
@@ -126,7 +111,6 @@ async function looks(director) {
   }));
 }
 
-const guard = (name, work) => work.catch((e) => { failures.push(`${name}: ${String(e).split("\n").slice(0, 3).join(" ")}`); console.log("  FAIL", name, String(e).slice(0, 600)); });
 const director = await signIn("director@example.test").then(state);
 await Promise.all([guard("access", strangers()), guard("studio", studio(director)), guard("pictures", pictures(director)), guard("planner", planner(director))]); await guard("looks", looks(director));
-await browser.close(); console.log(`\n${passed} passed, ${failures.length} failed`); for (const f of failures) console.log(" -", f); process.exit(failures.length ? 1 : 0);
+await done();
