@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { AuthCard, BRAND, buttonClasses, textLink } from "@omelora/sunrise";
+import { auth } from "@/auth";
+import { clubsOf } from "@/lib/clubs/access";
+import { clubFromInvite, findProject, openProjects } from "@/lib/clubs/records";
+import { GROUP_CHAT_URL, SITE_URL } from "@/lib/urls";
+import { JoinForm } from "./JoinForm";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: { absolute: "Register your club" }, description: "Bring your club in. It takes about two minutes, and you only do it once." };
+
+/** The same three photos as the site's page for clubs. */
+const PHOTOS = [
+  { src: "/photos/fall-table.webp", alt: "Three Columbia UNICEF members at their fall fundraiser table" },
+  { src: "/photos/houston-drive.webp", alt: "Volunteers sorting supplies at a drive in Houston" },
+  { src: "/photos/valentines-table.webp", alt: "Four Columbia UNICEF members at their Valentine's Day fundraiser table" },
+];
+
+type Props = { params: Promise<{ project?: string[] }>; searchParams: Promise<Record<string, string | undefined>> };
+
+export default async function JoinPage({ params, searchParams }: Props) {
+  if (process.env.CLUBS_ENABLED !== "1") notFound();
+  const [{ project: path }, query] = await Promise.all([params, searchParams]);
+  if (path && path.length > 1) notFound();
+  const code = query.invite ?? query.team ?? query.club;
+  const invite = await clubFromInvite(code);
+  // An invite knows its project. Otherwise use the one in the address, or the only one open.
+  const open = await openProjects();
+  const asked = invite?.projectId ?? path?.[0];
+  const project = asked ? await findProject(asked) : open.length === 1 ? open[0] : null;
+  if (path?.[0] && !project) notFound();
+
+  const email = (await auth())?.user?.email?.toLowerCase();
+  if (email) {
+    const mine = [...(await clubsOf(email))].filter(([, as]) => as === "leader").map(([id]) => id);
+    // Already registered. Joining another project is one button in their workspace.
+    if (mine.length) redirect(mine.length === 1 ? `/clubs/${mine[0]}${project ? `?join=${project.id}` : ""}` : "/clubs");
+  }
+
+  const closed = !!project && !project.open;
+  return (
+    <AuthCard
+      wide
+      photos={PHOTOS}
+      photosCaption="Columbia UNICEF, a student club that raises money with us, at two of its fundraisers. In the middle, volunteers at a supply drive in Houston."
+      title={invite ? `${invite.club.name}, let's fundraise together` : "Register your club"}
+      description={closed ? "Sign-ups for this project have closed, but you can register for the next one." : project ? <>{invite ? "Omelora is run by students. We find out what a learning center needs, and clubs raise the money for it. " : ""}You&apos;ll start with <strong className="font-medium text-foreground">{project.name}</strong>.{invite ? "" : " Register once, and your club can join any project after that."}</> : "Register once, and your club can join any project after that."}
+      actions={<Link className={buttonClasses({ variant: "ghost" })} href="/signin">Sign in</Link>}
+      footer={<div className="flex flex-col gap-4"><p>Already registered? <Link className={textLink} href="/signin">Sign in</Link>. Not sure yet? <a className={textLink} href={`${SITE_URL}/clubs`}>See how it works</a>.</p>
+        <p>{BRAND.legalLine} <a className={textLink} href={`${SITE_URL}/fiscal-sponsorship`}>How the money moves</a>, <a className={textLink} href={`${SITE_URL}/about`}>why we exist</a>, <a className={textLink} href={`${SITE_URL}/advisors`}>for advisors and parents</a>, <a className={textLink} href={`${SITE_URL}/privacy`}>privacy</a>.</p></div>}
+    >
+      {code && !invite ? <p role="status" className="text-base text-muted-foreground">That invite link doesn&apos;t work anymore, but you can still register here. We&apos;ll look at it within a couple of days.</p> : null}
+      <JoinForm siteUrl={SITE_URL} chatUrl={project?.chatUrl || GROUP_CHAT_URL} projectId={closed ? "" : project?.id ?? ""} invite={invite ? { code: invite.code, clubName: invite.club.name, location: invite.club.location } : null} />
+    </AuthCard>
+  );
+}
