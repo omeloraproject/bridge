@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Sora } from "next/font/google";
 import Script from "next/script";
 import NextTopLoader from "nextjs-toploader";
 import { AuthSessionProvider } from "@/components/AuthSessionProvider";
@@ -12,6 +12,8 @@ const inter = Inter({
   display: "swap",
   variable: "--font-inter",
 });
+/** Lead paragraphs only. Everything else is Inter. */
+const sora = Sora({ subsets: ["latin"], display: "swap", variable: "--font-sora" });
 
 export const metadata: Metadata = {
   title: {
@@ -19,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s - Bridge",
   },
   description:
-    "Track your hours, claim activities, and manage your chapter — all in one place.",
+    "Run your club's fundraisers, find volunteer activities, and see what you made possible.",
 };
 
 export default function RootLayout({
@@ -28,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={`${inter.variable} ${sora.variable}`}>
       <body className="antialiased">
         {process.env.NODE_ENV === "development" && (
           <Script
@@ -38,7 +40,7 @@ export default function RootLayout({
           />
         )}
         <NextTopLoader
-          color="#1aa1ff"
+          color="#0094ff"
           height={3}
           showSpinner={false}
           crawl
