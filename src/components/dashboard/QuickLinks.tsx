@@ -38,12 +38,12 @@ const LEADER_LINKS = [
   { href: "/profile", title: "Update My Profile", description: "Keep your information up to date", Icon: UserCog },
 ];
 
-export function QuickLinks({ leader }: { leader: boolean }) {
+export function QuickLinks({ leader, manages }: { leader: boolean; manages: boolean }) {
   return (
     <section className="flex flex-col gap-3">
       <SectionLabel className="px-1">{leader ? "Director actions" : "Quick Links"}</SectionLabel>
       {leader
-        ? LEADER_LINKS.map(({ href, title, description, Icon }) => (
+        ? LEADER_LINKS.filter((l) => manages || !["/create-activity", "/volunteers"].includes(l.href)).map(({ href, title, description, Icon }) => (
             <LinkCard key={href} href={href} link={Link} title={title} description={description} icon={<Icon className="h-5 w-5" />} />
           ))
         : volunteerQuickLinks.map((item) => (

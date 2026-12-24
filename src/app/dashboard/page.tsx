@@ -3,7 +3,6 @@
 import { useSession } from "next-auth/react";
 import { DashboardView } from "@/components/dashboard/DashboardView";
 import type { DashboardData } from "@/components/dashboard/types";
-import { isLeaderRole } from "@/lib/roles";
 import type { ClaimedActivity } from "@/lib/airtable";
 import { useCachedResource } from "@/lib/useCachedResource";
 
@@ -17,7 +16,7 @@ export default function DashboardPage() {
   const { data: session, status: sessionStatus } = useSession();
   const firstName = session?.user?.firstName || "there";
   const personId = session?.user?.personId || "";
-  const leader = isLeaderRole(session?.user?.role);
+  const permissions = session?.user?.permissions ?? [], leader = permissions.includes("volunteers");
   const { data, loading, refreshing, refresh } = useCachedResource<DashboardData>(
     `dashboard:${leader ? "director" : `volunteer:${personId}`}`,
     async () => {
@@ -71,6 +70,7 @@ export default function DashboardPage() {
     <DashboardView
       firstName={firstName}
       leader={leader}
+      manages={permissions.includes("volunteers.manage")}
       loading={loading}
       refreshing={refreshing}
       pending={data?.pending ?? null}

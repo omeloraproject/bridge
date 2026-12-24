@@ -82,6 +82,9 @@ export async function fetchAllPeople(): Promise<Person[]> {
   return (await listAllRecords<PersonFields>("People")).map(mapPersonRecord);
 }
 
+/** Everyone whose role has "Director" in it. */
+export const fetchDirectors = async () => (await listAllRecords<PersonFields>("People", { filterByFormula: "FIND('Director', ARRAYJOIN({Latest Role}))" })).map(mapPersonRecord);
+
 export async function getPersonByEmailDirect(email: string): Promise<Person | null> {
   const trimmed = email.trim();
   if (!trimmed) return null;

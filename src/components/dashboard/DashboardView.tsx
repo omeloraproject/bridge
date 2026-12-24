@@ -11,6 +11,7 @@ import type { HoursSummary, PendingCounts } from "./types";
 type DashboardViewProps = {
   firstName: string;
   leader: boolean;
+  manages: boolean;
   loading: boolean;
   refreshing: boolean;
   pending: PendingCounts | null;
@@ -19,7 +20,7 @@ type DashboardViewProps = {
   onRefresh: () => void;
 };
 
-export function DashboardView({ firstName, leader, loading, refreshing, pending, summary, activities, onRefresh }: DashboardViewProps) {
+export function DashboardView({ firstName, leader, manages, loading, refreshing, pending, summary, activities, onRefresh }: DashboardViewProps) {
   return (
     <AppShell>
       <DashboardPage>
@@ -29,7 +30,7 @@ export function DashboardView({ firstName, leader, loading, refreshing, pending,
           </Button>
         } />
         {leader ? <LeaderSummary loading={loading} pending={pending} /> : <><VolunteerSummary loading={loading} summary={summary} activityCount={activities.length} /><ActivityList loading={loading} activities={activities} /></>}
-        <QuickLinks leader={leader} />
+        <QuickLinks leader={leader} manages={manages} />
       </DashboardPage>
     </AppShell>
   );
