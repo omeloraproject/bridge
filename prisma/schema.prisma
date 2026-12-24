@@ -11,9 +11,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   // Pooled connection for queries; Neon fronts it with PgBouncer.
-  url      = env("DATABASE_URL")
+  url       = env("DATABASE_URL")
   // Migrations need a direct connection — PgBouncer in transaction mode
   // doesn't support the advisory locks and session state they rely on.
   directUrl = env("DATABASE_URL_UNPOOLED")
@@ -62,4 +62,267 @@ model VerificationToken {
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// ── Clubs and fundraisers (Phase 2) ──
+// Shared with fundraise.omelora.org. Bridge owns these migrations. People, teams and projects stay in Airtable, so
+// teamId, projectId and participationId are Airtable record IDs. All money is whole cents.
+
+/// One person's request to bring a club in. Saved before the email is verified, so an interrupted sign-up resumes.
+model ClubRegistration {
+  id             String    @id @default(cuid())
+  email          String
+  name           String
+  position       String
+  clubName       String
+  schoolName     String
+  schoolType     String // college | high-school | other
+  location       String
+  teamId         String? // set when they picked, were invited to, or were approved into a club
+  projectId      String?
+  inviteId       String? // Recruitments record from a liaison's or staff's link
+  onlinePayments String // yes | asking | no
+  inGroupChat    Boolean   @default(false) // they said they joined the Instagram group chat
+  source         String?
+  status         String    @default("unverified") // unverified | pending | approved | declined | ineligible
+  recruitmentId  String? // the Recruitments application row
+  note           String?
+  createdAt      DateTime  @default(now())
+  verifiedAt     DateTime?
+  decidedAt      DateTime?
+  decidedBy      String?
+
+  @@index([email])
+  @@index([status])
+}
+
+/// What we need to know about a club to guide it. One row per Team, kept from project to project.
+model ClubProfile {
+  teamId           String    @id
+  schoolType       String    @default("college")
+  phones           String? // allowed | limited | not-allowed
+  schoolPermission String? // yes | asking
+  audienceSize     String? // small | medium | large
+  advisorName      String?
+  advisorEmail     String?
+  /// The advisor's own answer, given after signing in: yes | no. High school clubs need a yes to go live.
+  advisorDecision  String?
+  /// High schools: does the advisor approve each fundraiser too? yes | no, as the club told us, or "advisor" when the advisor asked for it.
+  advisorApproval  String?
+  advisorDecidedAt DateTime?
+  advisorDecidedBy String?
+  restrictions     String?
+  availability     String?
+  policyVersion    String?
+  policyAcceptedAt DateTime?
+  policyAcceptedBy String?
+  activatedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model ClubFundraiser {
+  id              String    @id @default(cuid())
+  teamId          String
+  teamName        String
+  projectId       String
+  projectName     String
+  participationId String?
+  ideaKey         String
+  kind            String // ticketed | product | donation
+  status          String    @default("draft") // see lib/clubs/domain.ts
+  title           String
+  description     String    @default("")
+  slug            String?   @unique
+  eventDate       String? // YYYY-MM-DD
+  startTime       String? // HH:MM
+  endTime         String?
+  location        String?
+  pickup          String?
+  orderDeadline   String?
+  contactName     String?
+  contactEmail    String?
+  cancellation    String?
+  goalCents       Int       @default(0)
+  accent          String    @default("blue")
+  reviewNote      String?
+  givebutterId    String?   @unique
+  givebutterCode  String?
+  airtableId      String?
+  publishError    String?
+  publishingAt    DateTime? // someone is publishing it right now
+  createdBy       String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  submittedAt     DateTime?
+  approvedAt      DateTime?
+  approvedBy      String?
+  publishedAt     DateTime?
+  /// A high school club's advisor approves each fundraiser. Any edit clears it.
+  advisorOkAt     DateTime?
+  advisorOkBy     String?
+  pausedAt        DateTime? // the advisor said stop: the page shows, but nobody can pay
+  endedAt         DateTime?
+
+  items    ClubFundraiserItem[]
+  cover    ClubFundraiserCover?
+  payments ClubPayment[]
+  costs    ClubCost[]
+
+  @@index([teamId])
+  @@index([status])
+}
+
+/// A ticket type or a product.
+model ClubFundraiserItem {
+  id               String  @id @default(cuid())
+  fundraiserId     String
+  name             String
+  description      String?
+  priceCents       Int
+  quantity         Int?
+  sort             Int     @default(0)
+  givebutterItemId String?
+
+  fundraiser ClubFundraiser  @relation(fields: [fundraiserId], references: [id], onDelete: Cascade)
+  lines      ClubOrderLine[]
+
+  @@index([fundraiserId])
+}
+
+/// Shrunk in the browser first, so each one is well under 1 MB.
+model ClubFundraiserCover {
+  fundraiserId String   @id
+  type         String
+  data         Bytes
+  updatedAt    DateTime @updatedAt
+
+  fundraiser ClubFundraiser @relation(fields: [fundraiserId], references: [id], onDelete: Cascade)
+}
+
+/// One Givebutter transaction. The primary key is Givebutter's ID, so a repeated webhook can't count twice.
+/// No card details, ever.
+model ClubPayment {
+  id            String    @id
+  fundraiserId  String
+  buyerName     String
+  buyerEmail    String?
+  grossCents    Int
+  feeCents      Int       @default(0)
+  refundedCents Int       @default(0)
+  method        String?
+  paidAt        DateTime
+  payoutId      String?
+  settledAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  fundraiser ClubFundraiser  @relation(fields: [fundraiserId], references: [id], onDelete: Restrict)
+  lines      ClubOrderLine[]
+  refunds    ClubRefund[]
+
+  @@index([fundraiserId])
+}
+
+model ClubRefund {
+  id          String   @id // Givebutter's refund ID
+  paymentId   String
+  amountCents Int
+  createdAt   DateTime @default(now())
+
+  payment ClubPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+}
+
+model ClubOrderLine {
+  id          String    @id @default(cuid())
+  paymentId   String
+  itemId      String?
+  name        String
+  quantity    Int
+  totalCents  Int
+  fulfilledAt DateTime?
+  fulfilledBy String?
+
+  payment ClubPayment         @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  item    ClubFundraiserItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@index([itemId])
+}
+
+/// A venue deposit or other event cost. Recording one never moves money.
+model ClubCost {
+  id           String   @id @default(cuid())
+  fundraiserId String
+  label        String
+  amountCents  Int
+  status       String   @default("requested") // requested | approved | paid | declined
+  note         String?
+  createdBy    String
+  decidedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  fundraiser ClubFundraiser @relation(fields: [fundraiserId], references: [id], onDelete: Restrict)
+
+  @@index([fundraiserId])
+}
+
+/// An invite for another leader. The ID is a hash, so a leaked table can't be used to join.
+model ClubInvite {
+  id        String    @id
+  teamId    String
+  teamName  String
+  email     String
+  replaces  String? // Captains History record to end when this invite is used (leadership transfer)
+  invitedBy String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([teamId])
+}
+
+/// Staff's changes to the fundraiser catalog. An idea with no row uses its defaults.
+model ClubCatalogSetting {
+  key         String   @id
+  enabled     Boolean  @default(true)
+  projectIds  String[] @default([]) // empty means every project
+  schoolTypes String[] @default([]) // empty means the idea's own list
+  note        String?
+  updatedAt   DateTime @updatedAt
+  updatedBy   String
+}
+
+/// What happened and when. Feeds the metrics page. Holds no donor details.
+model ClubEvent {
+  id             String   @id @default(cuid())
+  at             DateTime @default(now())
+  kind           String
+  actor          String // leader | staff | system
+  teamId         String?
+  projectId      String?
+  registrationId String?
+  fundraiserId   String?
+
+  @@index([kind, at])
+  @@index([fundraiserId])
+}
+
+// ── From fundraise.omelora.org ── Same shape as its own migrations, so it can use this database.
+
+model FundraiseRegistrationLock {
+  key             String   @id
+  participationId String?
+  updatedAt       DateTime @updatedAt
+}
+
+model FundraisePendingRegistration {
+  id          String    @id
+  payload     Json
+  createdAt   DateTime  @default(now())
+  expiresAt   DateTime
+  completedAt DateTime?
+  destination String?
+
+  @@index([expiresAt])
 }

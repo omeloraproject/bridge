@@ -5,7 +5,10 @@ import {
   ExternalLink,
   Home,
   Mail,
+  HeartHandshake,
   PlusCircle,
+  School,
+  Target,
   UserCog,
   Users,
   Zap,
@@ -32,4 +35,15 @@ export const leaderNav: NavigationItem[] = [
   { label: "Fundraising", icon: ExternalLink, path: "https://fundraise.omelora.org" },
   { label: "Volunteer Roundup", icon: Mail, path: "/roundup" },
   { label: "My Profile", icon: UserCog, path: "/profile" },
+];
+
+/** For people who lead or advise a club. */
+export const yourClubsNav: NavigationItem[] = [{ label: "My club", icon: School, path: "/clubs", exact: true }];
+export const staffNav: NavigationItem[] = [{ label: "All clubs", icon: HeartHandshake, path: "/admin/clubs" }];
+export const clubNav = (teamId: string, advisor = false): NavigationItem[] => [
+  { label: "Overview", icon: Home, path: `/clubs/${teamId}`, exact: true },
+  // Picking a fundraiser is for leaders.
+  ...(advisor ? [] : [{ label: "Fundraise", icon: PlusCircle, path: `/clubs/${teamId}/fundraisers/new` }]),
+  { label: "Projects", icon: Target, path: `/clubs/${teamId}/projects` },
+  { label: "Leaders", icon: Users, path: `/clubs/${teamId}/people` },
 ];

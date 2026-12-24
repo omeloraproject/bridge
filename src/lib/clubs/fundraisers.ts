@@ -1,0 +1,247 @@
+import "server-only";
+import type { ClubFundraiser, ClubFundraiserItem, ClubProfile } from "@prisma/client";
+import { createRecord, updateRecord } from "@/lib/airtable/client";
+import { tellStaff, trySendMail } from "@/lib/mail";
+import { prisma } from "@/lib/prisma";
+import { BRIDGE_URL, publicPage } from "@/lib/urls";
+import { leadersOf } from "./access";
+import { available, ideaByKey, type SchoolType } from "./catalog";
+import { log, type EventKind } from "./db";
+import { canMove, freeSlug, isEditable, KIND_LABEL, longDate, moneyFor, problems, soldByItem, type Draft, type Kind, type Status } from "./domain";
+import * as givebutter from "./givebutter";
+import { POLICY } from "./policy";
+import { ClubError, joinProject } from "./registration";
+import { findProject, participationsOf, readFresh, str, today } from "./records";
+
+export type Full = ClubFundraiser & { items: ClubFundraiserItem[] };
+
+export const getProfile = (teamId: string) => prisma.clubProfile.findUnique({ where: { teamId } });
+/** Agreed to today's policy, and told us what we need. */
+export const isActivated = (p: ClubProfile | null) => !!p?.activatedAt && p.policyVersion === POLICY.version;
+
+export const listFundraisers = (teamId: string) =>
+  prisma.clubFundraiser.findMany({ where: { teamId }, orderBy: { createdAt: "desc" }, include: { items: { orderBy: { sort: "asc" } }, costs: true, payments: { include: { lines: true }, orderBy: { paidAt: "desc" } }, cover: { select: { updatedAt: true } } } });
+export type Listed = Awaited<ReturnType<typeof listFundraisers>>[number];
+export const getFundraiser = (id: string) =>
+  prisma.clubFundraiser.findUnique({ where: { id }, include: { items: { orderBy: { sort: "asc" } }, costs: { orderBy: { createdAt: "asc" } }, payments: { include: { lines: true }, orderBy: { paidAt: "desc" } }, cover: { select: { updatedAt: true } } } });
+export const summary = (f: Pick<Listed, "payments" | "costs">) => ({ money: moneyFor(f.payments, f.costs), sold: soldByItem(f.payments), unfulfilled: f.payments.filter((p) => p.refundedCents < p.grossCents).flatMap((p) => p.lines).filter((l) => l.itemId && !l.fulfilledAt).length });
+
+export async function createFundraiser(input: { teamId: string; teamName: string; projectId: string; ideaKey: string; email: string; actor: "leader" | "staff" }) {
+  const [profile, project, settings] = await Promise.all([getProfile(input.teamId), findProject(input.projectId), prisma.clubCatalogSetting.findMany()]);
+  if (!isActivated(profile)) throw new ClubError("Finish setting up your club first.");
+  if (!project?.open) throw new ClubError("This project isn't taking new fundraisers.");
+  const idea = ideaByKey(input.ideaKey);
+  if (!idea || !available(settings, project.id, profile!.schoolType as SchoolType).includes(idea)) throw new ClubError("That idea isn't available for your club. Pick another.");
+  // Joining the project is part of starting a fundraiser for it. It can't happen twice.
+  const participationId = await joinProject(input.teamId, project.id, input.actor);
+  const leader = (await leadersOf(input.teamId)).find((l) => l.email === input.email);
+  const f = await prisma.clubFundraiser.create({ data: {
+    teamId: input.teamId, teamName: input.teamName, projectId: project.id, projectName: project.name, participationId, ideaKey: idea.key, kind: idea.kind,
+    title: idea.starter.title, description: idea.starter.description.replace("{project}", project.name), pickup: idea.starter.pickup, cancellation: idea.starter.cancellation,
+    goalCents: project.goal && project.clubTarget ? Math.ceil(project.goal / project.clubTarget) * 100 : 20000,
+    contactName: leader?.name ?? null, contactEmail: leader?.email ?? null, createdBy: input.email,
+    items: { create: idea.starter.items.map((item, sort) => ({ ...item, sort })) },
+  } });
+  await log({ kind: "fundraiser_created", actor: input.actor, teamId: f.teamId, projectId: f.projectId, fundraiserId: f.id });
+  return f;
+}
+
+export const toDraft = (f: Full): Draft => ({
+  kind: f.kind as Kind, title: f.title, description: f.description, eventDate: f.eventDate ?? "", startTime: f.startTime ?? "", endTime: f.endTime ?? "", location: f.location ?? "",
+  pickup: f.pickup ?? "", orderDeadline: f.orderDeadline ?? "", contactName: f.contactName ?? "", contactEmail: f.contactEmail ?? "", cancellation: f.cancellation ?? "", goalCents: f.goalCents,
+  items: f.items.map((i) => ({ id: i.id, name: i.name, description: i.description ?? "", priceCents: i.priceCents, quantity: i.quantity })),
+});
+export async function problemsWith(f: Full) {
+  const project = await findProject(f.projectId);
+  return problems(toDraft(f), { start: project?.start, end: project?.end }, today());
+}
+
+/** Save the form. Anything may be missing until it's submitted. */
+export async function saveDraft(f: Full, draft: Omit<Draft, "kind">) {
+  if (!isEditable(f.status)) throw new ClubError("This is with us for review, so it can't be changed right now.");
+  const { items, ...details } = draft;
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.clubFundraiser.updateMany({
+      where: { id: f.id, status: f.status },
+      // If a stopped publish already made a checkout, its prices may be wrong now. The next publish makes a new one.
+      data: { ...details, givebutterId: null, givebutterCode: null, advisorOkAt: null, advisorOkBy: null },
+    });
+    if (!count) throw new ClubError("This changed since you opened it. Refresh the page.");
+    await tx.clubFundraiserItem.deleteMany({ where: { fundraiserId: f.id } });
+    await tx.clubFundraiserItem.createMany({ data: items.map((i, sort) => ({ fundraiserId: f.id, name: i.name, description: i.description || null, priceCents: i.priceCents, quantity: i.quantity, sort })) });
+  });
+}
+
+const EVENT: Partial<Record<Status, EventKind>> = { in_review: "fundraiser_submitted", changes_requested: "fundraiser_changes", approved: "fundraiser_approved", ended: "fundraiser_ended", cancelled: "fundraiser_cancelled" };
+/** Change the status only if nobody else did first. */
+async function move(f: ClubFundraiser, to: Status, by: "leader" | "staff", data: Partial<ClubFundraiser> = {}) {
+  if (!canMove(f.status, to, by)) throw new ClubError("This changed since you opened it. Refresh the page.");
+  const { count } = await prisma.clubFundraiser.updateMany({ where: { id: f.id, status: f.status }, data: { ...data, status: to } });
+  if (!count) throw new ClubError("This changed since you opened it. Refresh the page.");
+  if (EVENT[to]) await log({ kind: EVENT[to], actor: by, teamId: f.teamId, projectId: f.projectId, fundraiserId: f.id });
+}
+
+export async function submit(f: Full, by: "leader" | "staff") {
+  const missing = await problemsWith(f);
+  if (missing.length) throw new ClubError(missing[0].message);
+  await move(f, "in_review", by, { submittedAt: new Date(), reviewNote: null });
+  await tellStaff({ subject: `Review: ${f.title}, ${f.teamName}`, heading: `${f.teamName} sent a fundraiser`, body: [f.title], action: { label: "Review it", url: `${BRIDGE_URL}/admin/clubs/fundraisers/${f.id}` } });
+  const profile = await getProfile(f.teamId), advisor = profile?.advisorEmail, asks = advisorChecks(profile);
+  if (advisor) await trySendMail({
+    to: advisor, subject: asks ? `Please check ${f.teamName}'s fundraiser` : `${f.teamName} is planning ${f.title}`, heading: `${f.teamName} sent us a fundraiser`,
+    body: [`It's called ${f.title}${f.eventDate ? `, planned for ${longDate(f.eventDate)}` : ""}. We're checking it now, and it isn't live yet.`, asks ? "It can't go live until you approve it. Check the date, place, prices and wording, then say yes on its page." : "Take a look. If it isn't okay with your school, you can stop the club from its page."],
+    action: { label: asks ? "Check it" : "See the plan", url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` },
+  });
+}
+export const withdraw = (f: Full, by: "leader" | "staff") => move(f, "draft", by);
+
+const tellLeaders = async (f: ClubFundraiser, mail: { subject: string; heading: string; body: string[]; label: string }) =>
+  Promise.all((await leadersOf(f.teamId)).map((l) => trySendMail({ to: l.email, subject: mail.subject, heading: mail.heading, body: mail.body, action: { label: mail.label, url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` } })));
+
+export async function approve(f: Full, email: string) {
+  const missing = await problemsWith(f);
+  if (missing.length) throw new ClubError(`It can't be approved yet. ${missing[0].message}`);
+  await move(f, "approved", "staff", { approvedAt: new Date(), approvedBy: email, reviewNote: null });
+  await tellLeaders(f, { subject: `${f.title} is approved`, heading: `${f.title} is approved`, body: ["Take one last look, then publish it. Your page, checkout and posters are ready as soon as you do."], label: "Publish your fundraiser" });
+}
+/** The advisor's yes to one fundraiser, as it was when they opened it. It also counts as a yes to the club if they hadn't answered. */
+export async function advisorApprove(f: Full, seen: string, email: string) {
+  const profile = await getProfile(f.teamId);
+  if (profile?.advisorDecision === "no") throw new ClubError("You asked us to stop this club. Let it go ahead first, on the club's page.");
+  const { count } = await prisma.clubFundraiser.updateMany({ where: { id: f.id, status: { in: ["in_review", "approved"] }, submittedAt: new Date(seen) }, data: { advisorOkAt: new Date(), advisorOkBy: email } });
+  if (!count) throw new ClubError("The club changed this since you opened it. Refresh the page and look again.");
+  if (profile?.advisorDecision !== "yes") await prisma.clubProfile.update({ where: { teamId: f.teamId }, data: { advisorDecision: "yes", advisorDecidedAt: new Date(), advisorDecidedBy: email, schoolPermission: "yes" } });
+  await tellLeaders(f, { subject: `Your advisor approved ${f.title}`, heading: `Your advisor approved ${f.title}`, body: [f.status === "approved" ? "We approved it too, so you can publish it now." : "We're still checking it. We'll email you when it's ready to publish."], label: "Open your fundraiser" });
+}
+export async function requestChanges(f: Full, note: string) {
+  if (note.trim().length < 5) throw new ClubError("Say what needs to change.");
+  await move(f, "changes_requested", "staff", { reviewNote: note.trim().slice(0, 1500) });
+  await tellLeaders(f, { subject: `A change for ${f.title}`, heading: "Almost there", body: [`We looked at ${f.title}. Before it goes live, please update this:`, note.trim()], label: "Make the change" });
+}
+
+/** Does the advisor approve each fundraiser? Only at high schools, and unless the club told us they don't need to. */
+export const advisorChecks = (p: ClubProfile | null) => p?.schoolType === "high-school" && p.advisorApproval !== "no";
+
+/** What the school still has to say before a club can go live. Null when nothing is in the way. */
+export function schoolBlock(p: ClubProfile | null, f: Pick<ClubFundraiser, "advisorOkAt">): "school" | "advisor" | "stopped" | null {
+  if (p?.advisorDecision === "no") return "stopped";
+  if (p?.schoolType === "high-school" && p.advisorDecision !== "yes") return "advisor";
+  if (advisorChecks(p) && !f.advisorOkAt) return "advisor";
+  return p?.schoolPermission === "yes" ? null : "school";
+}
+export const BLOCKED = {
+  school: "Your school has to say yes to online payments first. When it does, update your club details.",
+  advisor: "Your advisor has to approve it first. We emailed them how.",
+  stopped: "Your advisor asked us to stop. Talk to them first.",
+} as const;
+
+/**
+ * Open the checkout, then the page. Each finished step is saved, so if Givebutter or Airtable is down halfway,
+ * publishing again picks up where it stopped instead of making a second campaign.
+ */
+export async function publish(id: string, by: "leader" | "staff") {
+  const f = await prisma.clubFundraiser.findUnique({ where: { id }, include: { items: { orderBy: { sort: "asc" } } } });
+  if (!f) throw new ClubError("That fundraiser isn't here anymore.");
+  if (f.status === "published") return;
+  if (!canMove(f.status, "published", by)) throw new ClubError("It has to be approved first.");
+  const project = await findProject(f.projectId);
+  if (!project?.open) throw new ClubError("This project isn't taking new fundraisers.");
+  const missing = problems(toDraft(f), project, today());
+  if (missing.length) throw new ClubError(`${missing[0].message} Ask us to send it back so you can change it.`);
+  const block = schoolBlock(await getProfile(f.teamId), f);
+  if (block) throw new ClubError(BLOCKED[block]);
+  // One publish at a time. A claim older than two minutes belongs to a request that died.
+  const claim = await prisma.clubFundraiser.updateMany({ where: { id, status: "approved", OR: [{ publishingAt: null }, { publishingAt: { lt: new Date(Date.now() - 120_000) } }] }, data: { publishingAt: new Date() } });
+  if (!claim.count) throw new ClubError("It's already being published. Give it a few seconds, then refresh.");
+  try {
+    // Saved outside one long transaction on purpose: a later failure must not forget what Givebutter already made.
+    let { givebutterId, slug, airtableId } = f;
+    if (!givebutterId) {
+      const c = await givebutter.createCampaign({ title: `${f.teamName}: ${f.title}`, sells: f.kind !== "donation" });
+      await prisma.clubFundraiser.update({ where: { id }, data: { givebutterId: c.id, givebutterCode: c.code } });
+      givebutterId = c.id;
+    }
+    for (const item of f.items) if (!item.givebutterItemId) {
+      const made = await givebutter.createItem(givebutterId, { ...item, physical: f.kind === "product" });
+      await prisma.clubFundraiserItem.update({ where: { id: item.id }, data: { givebutterItemId: made } });
+    }
+    if (!slug) {
+      const [old, own] = await Promise.all([readFresh("Team Fundraisers"), prisma.clubFundraiser.findMany({ where: { slug: { not: null } }, select: { slug: true } })]);
+      slug = freeSlug(f.teamName, f.title, new Set([...old.map((r) => str(r.fields.Slug)), ...own.map((r) => r.slug!)]));
+      await prisma.clubFundraiser.update({ where: { id }, data: { slug } });
+    }
+    const code = (await prisma.clubFundraiser.findUniqueOrThrow({ where: { id } })).givebutterCode;
+    const fields = {
+      Name: `${f.teamName}: ${f.title}`, Slug: slug, "Linked Team": [f.teamId], "Linked Project": [f.projectId], ...(f.participationId ? { "Teams History": [f.participationId] } : {}),
+      "Fundraising Goal": f.goalCents / 100, "Fundraiser Idea": f.title, "Fundraiser Type": { ticketed: "ticketed-event", product: "product-sale", donation: "donation" }[f.kind], ...(f.eventDate ? { "Fundraiser Date": f.eventDate } : {}),
+      "Givebutter Campaign ID": givebutterId, "Givebutter Code": code,
+    };
+    // Already there if an earlier try stopped after this step. The campaign may have changed since.
+    if (airtableId) await updateRecord("Team Fundraisers", airtableId, fields, { typecast: true });
+    else {
+      airtableId = (await createRecord("Team Fundraisers", fields, { typecast: true })).id;
+      await prisma.clubFundraiser.update({ where: { id }, data: { airtableId } });
+    }
+    await givebutter.setOpen(givebutterId, true);
+    const { count } = await prisma.clubFundraiser.updateMany({ where: { id, status: "approved" }, data: { status: "published", publishedAt: new Date(), publishError: null } });
+    // Cancelled while we were working. Close the checkout again.
+    if (!count) await givebutter.setOpen(givebutterId, false);
+    // The advisor said no while we were working.
+    else if ((await getProfile(f.teamId))?.advisorDecision === "no") await pauseClub(f.teamId, true);
+    else {
+      await log({ kind: "fundraiser_published", actor: by, teamId: f.teamId, projectId: f.projectId, fundraiserId: id });
+      await tellLeaders(f, { subject: `${f.title} is live`, heading: `${f.title} is live`, body: [`Your page is open: ${publicPage(slug)}`, "Share the link with ten people today. Posters and captions are in your workspace."], label: "Get your posters" });
+    }
+  } catch (error) {
+    console.error("[clubs] publish stopped", id, error);
+    await prisma.clubFundraiser.updateMany({ where: { id, status: "approved" }, data: { publishError: String(error instanceof Error ? error.message : error).slice(0, 500) } });
+    throw new ClubError("We couldn't open the checkout just now. Nothing was lost. Try again in a minute.");
+  } finally {
+    await prisma.clubFundraiser.update({ where: { id }, data: { publishingAt: null } });
+  }
+}
+
+/**
+ * An advisor's no closes every open page and checkout; their yes opens them again.
+ * Our page closes first, so it stops even if Givebutter is down. Opening works the other way round.
+ */
+export async function pauseClub(teamId: string, pause: boolean) {
+  const open = await prisma.clubFundraiser.findMany({ where: { teamId, status: "published", pausedAt: pause ? null : { not: null } } });
+  const failed: string[] = [];
+  for (const f of open) {
+    if (pause) await prisma.clubFundraiser.update({ where: { id: f.id }, data: { pausedAt: new Date() } });
+    try { if (f.givebutterId) await givebutter.setOpen(f.givebutterId, !pause); }
+    catch (error) { console.error("[clubs] pause", f.id, error); failed.push(f.title); continue; }
+    if (!pause) await prisma.clubFundraiser.updateMany({ where: { id: f.id, status: "published" }, data: { pausedAt: null } });
+  }
+  if (!pause && failed.length) throw new ClubError(`Your yes is saved, but we couldn't open ${failed.join(" or ")} again just now. Try again in a minute.`);
+  return { changed: open.length, failed };
+}
+
+/** Stop selling. Money already paid stays with the fundraiser. */
+export async function finish(f: Full, to: "ended" | "cancelled", by: "leader" | "staff") {
+  if (!canMove(f.status, to, by)) throw new ClubError("This changed since you opened it. Refresh the page.");
+  // Close the checkout first, so nobody can pay for something we show as over.
+  if (f.givebutterId && f.status === "published") await givebutter.setOpen(f.givebutterId, false);
+  await move(f, to, by, { endedAt: new Date() });
+  if (f.airtableId && to === "cancelled") await updateRecord("Team Fundraisers", f.airtableId, { Name: `${f.teamName}: ${f.title} (cancelled)` }).catch((e) => console.error("[clubs] cancel note", e));
+}
+
+/** Ask Givebutter which payments have reached the bank. Returns how many newly have. */
+export async function refreshSettlements(limit = 60) {
+  const waiting = await prisma.clubPayment.findMany({ where: { settledAt: null }, orderBy: { paidAt: "asc" }, take: limit });
+  let settled = 0;
+  for (const p of waiting) {
+    if (p.refundedCents >= p.grossCents) continue;
+    const s = await givebutter.settlement(p.id);
+    if (s) { await prisma.clubPayment.update({ where: { id: p.id }, data: { payoutId: s.payoutId, settledAt: s.paidAt } }); settled++; }
+  }
+  return { checked: waiting.length, settled };
+}
+
+/** One club's workspace, all at once. */
+export async function workspace(teamId: string) {
+  const [profile, fundraisers, participations] = await Promise.all([getProfile(teamId), listFundraisers(teamId), participationsOf(teamId)]);
+  return { profile, activated: isActivated(profile), fundraisers, participations };
+}
+export { KIND_LABEL, isEditable };

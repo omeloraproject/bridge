@@ -62,7 +62,7 @@ let proofFieldId: string | null | undefined;
 export async function uploadHoursProof(input: { hoursId: string; file: File; filename: string }): Promise<AirtableAttachment> {
   const { apiKey, baseId } = getConfig();
   if (proofFieldId === undefined) {
-    const response = await fetch(`https://api.airtable.com/v0/meta/bases/${baseId}/tables`, {
+    const response = await fetch(`${process.env.AIRTABLE_API_URL || "https://api.airtable.com/v0"}/meta/bases/${baseId}/tables`, {
       headers: { Authorization: `Bearer ${apiKey}` }, cache: "no-store",
     });
     if (!response.ok) throw new Error("Unable to find the Hours proof field");

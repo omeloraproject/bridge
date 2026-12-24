@@ -1,5 +1,16 @@
 import type { NextAuthConfig } from "next-auth";
 
+/** Pages people may return to after signing in. */
+const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs"];
+/** No account needed. */
+const PUBLIC = [
+  "/signin", "/auth", "/api/auth", "/join", "/invite", "/api/clubs/search",
+  // These check the raw body's Monsoon signature themselves.
+  "/api/hours/external", "/api/contributions/external",
+];
+/** Open to club leaders who aren't volunteers. */
+const CLUB_PAGES = ["/clubs", "/welcome", "/admin/clubs", "/api/clubs"];
+
 /**
  * Edge-safe Auth.js config (no Prisma / Resend / Node-only imports).
  * Used by middleware. Full config with adapter + Email provider lives in auth.ts.
@@ -16,38 +27,45 @@ export const authConfig = {
   },
   callbacks: {
     /**
-     * Where people land after sign-in. Always /dashboard, except a
-     * /start/<activity> link from the Activities board, which keeps
-     * them on that activity, and /signin after sign-out. This also fixes links already sitting in
-     * inboxes that point at "/".
+     * Where people land after sign-in: the page they were headed to if it's one of ours, else their home.
      */
     redirect({ url, baseUrl }) {
       try {
         const target = new URL(url, baseUrl);
-        // /signin is allowed for sign-out. A signed-in person who reaches
-        // /signin is sent on to /dashboard by app/signin/layout.tsx.
-        if (
-          target.origin === baseUrl &&
-          (target.pathname.startsWith("/start/") || target.pathname === "/signin")
-        ) {
+        if (target.origin === baseUrl && RETURN_TO.some((path) => target.pathname === path || target.pathname.startsWith(path + "/"))) {
           return target.toString();
         }
       } catch {}
       return `${baseUrl}/dashboard`;
     },
+    /** The session carries what the menus need. Pages and actions check access for themselves. */
+    session({ session, token }) {
+      const text = (v: unknown) => (typeof v === "string" ? v : "");
+      const { user } = session;
+      if (!user) return session;
+      user.email = text(token.email) || user.email;
+      user.firstName = text(token.firstName);
+      user.lastName = text(token.lastName);
+      user.role = text(token.role) || null;
+      user.personId = text(token.personId);
+      user.clubs = token.clubs === true;
+      user.advises = token.advises === true;
+      user.staff = token.staff === true;
+      user.name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.name;
+      return session;
+    },
     authorized({ auth, request }) {
       const { pathname } = request.nextUrl;
-      const isPublic =
-        pathname === "/" ||
-        pathname.startsWith("/signin") ||
-        pathname.startsWith("/auth/") ||
-        pathname.startsWith("/api/auth") ||
-        // These handlers authenticate the raw body with the Monsoon HMAC.
-        pathname === "/api/hours/external" ||
-        pathname === "/api/contributions/external";
-
-      if (isPublic) return true;
-      return !!auth?.user;
+      const under = (paths: string[]) => paths.some((path) => pathname === path || pathname.startsWith(path + "/"));
+      if (pathname === "/" || under(PUBLIC)) return true;
+      if (!auth?.user) return false;
+      // Someone who leads a club but never applied to volunteer only gets the club side.
+      if (!auth.user.personId && !under(CLUB_PAGES)) {
+        return pathname.startsWith("/api/")
+          ? Response.json({ error: "Forbidden" }, { status: 403 })
+          : Response.redirect(new URL("/clubs", request.nextUrl));
+      }
+      return true;
     },
   },
   trustHost: true,
