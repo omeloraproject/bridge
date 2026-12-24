@@ -4,7 +4,6 @@ const FROM = "Omelora <team@omelora.org>";
 
 /** Template aliases — must match Resend dashboard aliases exactly (case-sensitive). */
 export const EMAIL_TEMPLATE_ALIASES = {
-  magicLink: "magic-link",
   volunteerAcceptance: "volunteer-acceptance",
   volunteerRejection: "volunteer-rejection",
   hoursApproved: "hours-approved",
@@ -113,20 +112,6 @@ async function sendTemplateEmail({
 
   console.log(`[email] ${label} — sent OK to ${to} (id: ${id})`);
   return data;
-}
-
-/**
- * Send the magic-link Resend template.
- * Template alias: "magic-link" — expects {{url}}.
- */
-export async function sendMagicLinkEmail(to: string, url: string) {
-  return sendTemplateEmail({
-    label: "magic-link",
-    to,
-    subject: "Sign in to Omelora Bridge",
-    templateId: EMAIL_TEMPLATE_ALIASES.magicLink,
-    variables: { url },
-  });
 }
 
 /**
