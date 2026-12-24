@@ -23,7 +23,9 @@ export const seed = {
     recActivity000001: { "Activity Name": "Write a science lesson", Type: "Virtual", Location: "Remote", Category: "Education", Status: "Active", "Hours Value": 2, "Opportunity Source": "Internal", "Linked Projects": [LAB] },
     recActivity000002: { "Activity Name": "Record books for young readers", Type: "Virtual", Location: "Remote", Category: "Literacy", Status: "Active", "Hours Value": 1, "Opportunity Source": "Internal", "Linked Projects": [LAB] },
     recActivity000003: { "Activity Name": "Pack school supplies", Type: "In Person", Location: "Houston, TX", Category: "Service", Status: "Active", "Hours Value": 3, "Opportunity Source": "Internal", "Linked Projects": [LAB] },
-    recActivity000004: { "Activity Name": "Design a poster", Type: "Virtual", Location: "Remote", Category: "Design", Status: "Active", "Hours Value": 1, "Opportunity Source": "Internal", "Linked Projects": [LAB] },
+    recActivity000004: { "Activity Name": "Write letters to students", Type: "Submission", Location: "Virtual", Category: "Letters", Status: "Active", "Hours Value": 1, "End Date": "2099-12-31", "Opportunity Source": "Project", "Linked Partnerships": ["recPartner0000001"], "Linked Projects": [LAB], Description: "Write letters of encouragement for students at our partner center." },
+    recActivity000005: { "Activity Name": "Translate lessons into Nepali", Type: "Participation", Location: "Virtual", Category: "Translation", Status: "Active", "Opportunity Source": "Partnership", "Linked Partnerships": ["recPartner0000004"], Languages: ["Nepali - NE"], "Application URL": "https://example.test/apply", Description: "Translate free lessons from English into Nepali. The partner manages applications, selection and training." },
+    recActivity000006: { "Activity Name": "Letters that were due last year", Type: "Submission", Location: "Virtual", Category: "Letters", Status: "Active", "Hours Value": 1, "End Date": "2025-12-20", "Opportunity Source": "Internal" },
   },
   "Sign Ups": {
     recSignUp00000001: { "Linked Person": ["recHelper00000003"], "Linked Activity": ["recActivity000001"], Status: "Claimed" },
@@ -53,6 +55,7 @@ export const seed = {
   Partnerships: {
     recPartner0000001: { Name: "Divine Wounds Orphanage", Location: "Nsukka, Enugu, Nigeria", Status: ["Active"], Description: "An after-school learning center." },
     recPartner0000003: { Name: "Meddraphil Love Support Foundation", Location: "Kampala, Uganda", Status: ["Active"] },
+    recPartner0000004: { Name: "Open Lessons Foundation", Status: ["Active"], "Partnership Type": ["Volunteer Partner"], Description: "Free lessons online." },
     recPartner0000002: { Name: "Al Musa Charity Foundation", Location: "Budaka, Uganda", Status: ["Active"] },
   },
   Projects: {
