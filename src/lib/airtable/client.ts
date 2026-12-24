@@ -1,6 +1,6 @@
 import { revalidateTag, unstable_cache } from "next/cache";
 
-const AIRTABLE_API_URL = "https://api.airtable.com/v0";
+const AIRTABLE_API_URL = process.env.AIRTABLE_API_URL || "https://api.airtable.com/v0";
 
 export type AirtableAttachment = {
   id?: string;
@@ -39,10 +39,10 @@ function tableTag(table: string) {
  * directly in Airtable show up, and is cleared at once by any Bridge write.
  * Keep each cached result under 2 MB, which is Vercel's per-entry limit.
  */
-export function cachedRecords<TFields>(table: string, filterByFormula?: string): Promise<AirtableRecord<TFields>[]> {
+export function cachedRecords<TFields>(table: string, filterByFormula?: string, fields?: string[]): Promise<AirtableRecord<TFields>[]> {
   return unstable_cache(
-    () => listAllRecords<TFields>(table, filterByFormula ? { filterByFormula } : undefined),
-    ["airtable-records-v1", table, filterByFormula ?? ""],
+    () => listAllRecords<TFields>(table, { filterByFormula, fields }),
+    ["airtable-records-v1", table, filterByFormula ?? "", ...(fields ?? [])],
     { tags: [tableTag(table)], revalidate: TABLE_CACHE_SECONDS }
   )();
 }
@@ -78,7 +78,7 @@ export function recordIdOrFormula(ids: string[]): string {
 
 export async function listAllRecords<TFields>(
   table: string,
-  options?: { filterByFormula?: string; debugLabel?: string }
+  options?: { filterByFormula?: string; debugLabel?: string; fields?: string[] }
 ): Promise<AirtableRecord<TFields>[]> {
   const { apiKey, baseId } = getConfig();
   const records: AirtableRecord<TFields>[] = [];
@@ -91,6 +91,7 @@ export async function listAllRecords<TFields>(
     const params = new URLSearchParams({ pageSize: "100" });
     if (offset) params.set("offset", offset);
     if (options?.filterByFormula) params.set("filterByFormula", options.filterByFormula);
+    for (const field of options?.fields ?? []) params.append("fields[]", field);
     const response = await fetch(
       `${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}?${params}`,
       {
@@ -142,12 +143,12 @@ export async function getRecord<TFields>(table: string, id: string): Promise<Air
   return (await response.json()) as AirtableRecord<TFields>;
 }
 
-export async function createRecord(table: string, fields: Record<string, unknown>) {
+export async function createRecord(table: string, fields: Record<string, unknown>, options: { typecast?: boolean } = {}) {
   const { apiKey, baseId } = getConfig();
   const response = await fetch(`${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ fields }),
+    body: JSON.stringify({ fields, ...options }),
     cache: "no-store",
   });
   if (!response.ok) {
@@ -157,12 +158,12 @@ export async function createRecord(table: string, fields: Record<string, unknown
   return (await response.json()) as { id: string; fields: Record<string, unknown> };
 }
 
-export async function updateRecord(table: string, id: string, fields: Record<string, unknown>) {
+export async function updateRecord(table: string, id: string, fields: Record<string, unknown>, options: { typecast?: boolean } = {}) {
   const { apiKey, baseId } = getConfig();
   const response = await fetch(`${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}/${id}`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ fields }),
+    body: JSON.stringify({ fields, ...options }),
     cache: "no-store",
   });
   if (!response.ok) {

@@ -1,7 +1,7 @@
 import { cachedRecords, invalidateTable, asStringArray, createRecord, formatTrack, getConfig, listRecordsByIds, type AirtableAttachment } from "./client";
 import { getPersonById, personLinkedIds } from "./people";
 
-const AIRTABLE_API_URL = "https://api.airtable.com/v0";
+const AIRTABLE_API_URL = process.env.AIRTABLE_API_URL || "https://api.airtable.com/v0";
 type ClaimReference = { id: string; activityId: string | null; isLegacySignUp: boolean };
 
 export interface SubmissionFields {
