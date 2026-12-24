@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright-core";
 
-const BRIDGE = "http://localhost:3000", FUND = "http://localhost:3100", SITE = "http://localhost:3200", BOX = "http://localhost:4010";
+import { BOX, BRIDGE, FUNDRAISE as FUND, SITE } from "./ports.mjs";
 const shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch();
 const json = async (path) => (await fetch(BOX + path)).json();
@@ -159,7 +159,7 @@ await Promise.all([
     // Every design downloads. With a screenshots folder the files are kept, so the QR codes can be scanned.
     const made2 = []; for (const f of ["Poster", "Instagram post", "Story"]) for (const s of ["Photo", "Big type"]) {
       await jordan.getByText(f, { exact: true }).first().click(); await jordan.getByText(s, { exact: true }).first().click();
-      await jordan.waitForFunction(() => ![...document.querySelectorAll("button")].find((b) => b.textContent === "Download image").disabled);
+      await jordan.waitForTimeout(500); await jordan.waitForFunction(() => ![...document.querySelectorAll("button")].find((b) => b.textContent === "Download image").disabled);
       const [file] = await Promise.all([jordan.waitForEvent("download"), jordan.getByRole("button", { name: "Download image" }).click()]); if (shots) await file.saveAs(`${shots}/art-${f}-${s}.png`.replace(/ /g, "-")); made2.push(file.suggestedFilename());
     }
     await jordan.getByText("Poster", { exact: true }).first().click(); await jordan.waitForFunction(() => ![...document.querySelectorAll("button")].find((b) => b.textContent === "Download PDF")?.disabled);
@@ -237,10 +237,10 @@ await journey("handover", async () => {
 console.log("The public site and how pages look");
 await journey("site", async () => {
   const page = await person(); await page.goto(SITE, { waitUntil: "networkidle" }); ok("the homepage has its places and the holiday button", (await page.locator(".cbadge").count()) === 4 && await page.getByRole("link", { name: "Holiday Service Challenge 2026" }).isVisible());
-  for (const [name, path] of [["Club login", "/clubs"], ["Volunteer login", "/dashboard"]]) { const visitor = await person(); await visitor.goto(SITE, { waitUntil: "load" }); const link = visitor.locator(".onav-right").getByRole("link", { name }); const href = await link.getAttribute("href"); await link.click(); await visitor.waitForURL(/3000\/signin/); ok(`${name} opens Bridge's sign-in`, href === BRIDGE + path); }
+  for (const [name, path] of [["Club login", "/clubs"], ["Volunteer login", "/dashboard"]]) { const visitor = await person(); await visitor.goto(SITE, { waitUntil: "load" }); const link = visitor.locator(".onav-right").getByRole("link", { name }); const href = await link.getAttribute("href"); await link.click(); await visitor.waitForURL((url) => url.href.startsWith(`${BRIDGE}/signin`)); ok(`${name} opens Bridge's sign-in`, href === BRIDGE + path); }
   for (const [tab, text] of [["Why", "We find the barrier"], ["Where", "partner learning center"], ["How", "We ask learning centers"]]) { await page.getByRole("tab", { name: tab }).click(); ok(`the ${tab} tab opens`, await page.getByText(text).first().isVisible()); }
   await page.goto(`${SITE}/activities`, { waitUntil: "networkidle" }); ok("activities show who signed up", (await page.locator(".act-avatars").count()) === 3);
-  await page.goto(SITE, { waitUntil: "networkidle" }); await page.getByRole("link", { name: "Fundraise with your club" }).first().click(); await page.waitForURL(/\/clubs$/); await page.getByRole("link", { name: "Register your club" }).first().click(); await page.waitForURL(/3000\/join\/computer-lab/); ok("home, to clubs, to registering", true);
+  await page.goto(SITE, { waitUntil: "networkidle" }); await page.getByRole("link", { name: "Fundraise with your club" }).first().click(); await page.waitForURL(/\/clubs$/); await page.getByRole("link", { name: "Register your club" }).first().click(); await page.waitForURL((url) => url.href.startsWith(`${BRIDGE}/join/computer-lab`)); ok("home, to clubs, to registering", true);
   await page.goto(`${SITE}/projects/computer-lab?register=true&team=InviteLakeside`); ok("an old sign-up link carries the club's code to Bridge", page.url() === `${BRIDGE}/join/computer-lab?invite=InviteLakeside`);
   await page.goto(`${SITE}/projects/computer-lab?team=InviteLakeside`, { waitUntil: "load" }); ok("a club's own project link greets it", await page.getByText("Lakeside Circle K, we'd love to have you", { exact: false }).isVisible());
   ok("refunded gifts don't count toward the project", (await page.locator(".sr-fund-raised").innerText()) === "$45" && !(await page.getByText("Eli", { exact: true }).count()));
