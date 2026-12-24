@@ -43,3 +43,6 @@ export function emailLinkBase(): string {
 export function emailLink(path: string): string {
   return `${emailLinkBase()}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+/** The volunteer application. */
+export const APPLY_URL = "https://form.fillout.com/t/2VfsyEfiduus";
