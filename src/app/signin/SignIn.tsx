@@ -4,11 +4,18 @@ import { useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { AuthCard, Button, Input, textLink } from "@omelora/sunrise";
 import { CodeForm } from "@/components/clubs/CodeForm";
-import { APPLY_URL } from "@/lib/links";
+import { JOIN_URL } from "@/lib/links";
 import { BRAND } from "@omelora/sunrise/brand";
 import { sendCode } from "./actions";
 
-const PHOTO = { src: "/photos/club-table.webp", alt: "Three students at their club's fundraiser table", caption: "Columbia UNICEF at their fall fundraiser" };
+/** Both use the same account and code. The choice only decides which home opens afterwards. */
+const ROLES = [
+  { id: "volunteer", title: "Volunteer", text: "Find activities and keep track of your hours", home: "/dashboard" },
+  { id: "club", title: "Club leader or advisor", text: "Plan fundraisers and see what your club raised", home: "/clubs" },
+] as const;
+type Role = (typeof ROLES)[number]["id"];
+const roleFor = (path: string): Role => /^\/(dashboard|start|activities|summary)\b/.test(path) ? "volunteer" : "club";
+
 const ERRORS: Record<string, string> = {
   Verification: "That code expired or was already used. Enter your email for a new one.",
   AccessDenied: "We couldn't find an account for that email.",
@@ -23,7 +30,10 @@ function returnTo(raw: string | null) {
 
 export function SignIn() {
   const query = useSearchParams();
-  const next = returnTo(query.get("callbackUrl"));
+  const asked = returnTo(query.get("callbackUrl"));
+  const [role, setRole] = useState<Role>(roleFor(asked));
+  // A link to one page still opens that page, unless someone picks the other role.
+  const next = role === roleFor(asked) ? asked : ROLES.find((r) => r.id === role)!.home;
   const failed = query.get("error");
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -31,18 +41,28 @@ export function SignIn() {
   const [busy, start] = useTransition();
 
   if (sent) return (
-    <AuthCard title="Check your email" description={<>We sent a code to <strong className="font-medium text-foreground">{email.trim()}</strong>.</>} image={PHOTO}>
+    <AuthCard title="Check your email" description={<>We sent a code to <strong className="font-medium text-foreground">{email.trim()}</strong>.</>}>
       <CodeForm email={email.trim().toLowerCase()} next={next} onChangeEmail={() => setSent(false)} />
     </AuthCard>
   );
   return (
-    <AuthCard title="Welcome back" description="One account for club leaders and volunteers. We'll email you a code, so there's no password." image={PHOTO}
-      footer={<>
-        <p>Bringing a club? <Link className={textLink} href="/join">Register it here</Link>.</p>
-        <p className="mt-1">Want to volunteer? <a className={textLink} href={APPLY_URL} target="_blank" rel="noopener noreferrer">Apply here</a>.</p>
-        <p className="mt-1">New here? <a className={textLink} href={`${BRAND.siteUrl}/bridge`}>What is Bridge?</a></p>
-      </>}>
+    <AuthCard title="Sign in to Bridge" description="We'll email you a code, so there's no password."
+      footer={<div className="text-center">
+        {role === "volunteer"
+          ? <p>New volunteer? <a className={textLink} href={JOIN_URL}>Join here first</a>.</p>
+          : <p>New club? <Link className={textLink} href="/join">Register it here</Link>.</p>}
+        <p className="mt-1"><a className={textLink} href={`${BRAND.siteUrl}/bridge`}>What is Bridge?</a></p>
+      </div>}>
       <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(""); const r = await sendCode(email, next); if (r.error) setError(r.error); else setSent(true); }); }}>
+        <fieldset className="flex flex-col gap-3">
+          <legend className="sr-only">How do you use Bridge?</legend>
+          {ROLES.map((r) => (
+            <label key={r.id} className="sr-choice">
+              <input type="radio" name="role" value={r.id} checked={role === r.id} onChange={() => setRole(r.id)} />
+              <span className="font-semibold">{r.title}<small className="font-normal">{r.text}</small></span>
+            </label>
+          ))}
+        </fieldset>
         <Input label="Email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} error={!!error} hint={error || undefined} />
         <Button type="submit" size="lg" className="w-full" disabled={busy || !email.trim()}>{busy ? "Sending…" : "Continue"}</Button>
       </form>

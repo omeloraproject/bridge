@@ -1,4 +1,5 @@
 import { asStringArray, getRecord, listAllRecords, updateRecord, createRecord } from "./airtable/client";
+import { isPastDue } from "./activityDates";
 import { isPartnership } from "./partnerProgress";
 import { withProjectLock } from "./activityLock";
 
@@ -47,6 +48,7 @@ export async function claimActivity(personId: string, activityId: string): Promi
 
     const status = String(activity.fields.Status || "").trim().toLowerCase();
     if (!SIGNUP_STATUSES.has(status)) throw new ClaimError("This activity isn't open for signups.");
+    if (isPastDue(activity.fields["End Date"])) throw new ClaimError("Sign-ups for this activity have closed.");
 
     // People who hold a Claim (any status) are counted by their Claims only.
     const occupying = new Set(
