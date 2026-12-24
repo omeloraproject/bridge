@@ -7,9 +7,10 @@ import { register, type JoinResult } from "./actions";
 
 type Club = { id: string; name: string; location: string };
 
-const STEPS = ["Payments", "Your club", "Group chat", "Confirm email"];
 
 export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: string; siteUrl: string; chatUrl: string; invite: { code: string; clubName: string; location: string } | null }) {
+  // No link, no group chat step.
+  const steps = ["Payments", "Your club", ...(chatUrl ? ["Group chat"] : []), "Confirm email"], last = steps.length - 1;
   const [payments, setPayments] = useState("");
   const [highSchool, setHighSchool] = useState(false);
   const [result, setResult] = useState<JoinResult | null>(null);
@@ -27,7 +28,7 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
     // Only check the part on screen. The browser can't point at a question that's hidden.
     for (const input of partOf(step)?.querySelectorAll("input") ?? []) if (!input.reportValidity()) return;
     // "No" ends it here, before we ask who they are.
-    if (step < 3 && payments !== "no") return go(step + 1);
+    if (step < last && payments !== "no") return go(step + 1);
     const data = new FormData(form);
     start(async () => { const r = await register(data); setResult(r); if (!r.error) show(); });
   };
@@ -41,11 +42,11 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
   );
   // Moving the answers aside instead of removing them means "use another email" doesn't lose them.
   const waiting = !!result?.email && !!result.next;
-  const part = (n: number) => ({ "data-step": n, hidden: step !== n, tabIndex: -1, "aria-label": `Step ${n} of ${STEPS.length}: ${STEPS[n - 1]}`, className: "outline-none" });
+  const part = (n: number) => ({ "data-step": n, hidden: step !== n, tabIndex: -1, "aria-label": `Step ${n} of ${steps.length}: ${steps[n - 1]}`, className: "outline-none" });
   return (
     <div ref={top} className="relative scroll-mt-6">
       <div className="mb-8 lg:absolute lg:right-full lg:top-0 lg:mb-0 lg:mr-8 lg:h-full lg:w-40">
-        <StepList className="lg:sticky lg:top-8" steps={STEPS} current={waiting ? 4 : step} onStep={busy ? undefined : go} />
+        <StepList className="lg:sticky lg:top-8" steps={steps} current={waiting ? steps.length : step} onStep={busy ? undefined : go} />
       </div>
       {waiting ? <div className="flex flex-col gap-5"><div><h2 className="text-xl font-semibold tracking-tight">Check your email</h2><p className="mt-1 text-base text-muted-foreground">We sent a code to {result!.email}. Your answers are saved.</p></div>
         <CodeForm email={result!.email!} next={result!.next!} onChangeEmail={() => go(2)} /></div> : null}
@@ -83,7 +84,7 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
           </div>
         </section>
 
-        <section {...part(3)}><GroupChat url={chatUrl} highSchool={highSchool} /></section>
+        {chatUrl ? <section {...part(3)}><GroupChat url={chatUrl} highSchool={highSchool} /></section> : null}
 
         <div className="mt-6 flex flex-col gap-4">
           {result?.error ? <Notice tone="error">{result.error}</Notice> : null}
