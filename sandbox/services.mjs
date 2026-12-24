@@ -9,11 +9,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { compile } from "./formula.mjs";
 import { seed } from "./seed.mjs";
+import { FUNDRAISE, PORTS } from "./ports.mjs";
 import { tools } from "./tools.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const BRIDGE = "http://localhost:3000", FUNDRAISE = "http://localhost:3100";
-export const PORTS = { db: 54329, web: 4010 };
 const id = (prefix, n = 14) => prefix + randomBytes(24).toString("base64").replace(/[^a-zA-Z0-9]/g, "").slice(0, n);
 
 // Postgres
@@ -79,6 +78,19 @@ async function givebutter(req, res, url) {
   return json(res, 404, {});
 }
 
+/** Just enough of Google Drive to save files in folders. See what's there at /drive.json. */
+const driveFiles = new Map();
+async function google(req, res, url) {
+  const path = url.pathname.replace("/google", ""), chunks = []; for await (const c of req) chunks.push(c); const body = Buffer.concat(chunks);
+  if (path === "/token") return json(res, 200, { access_token: "sandbox" });
+  if (req.headers.authorization !== "Bearer sandbox") return json(res, 401, {});
+  if (path === "/drive/v3/files" && req.method === "GET") { const [, name, parent] = url.searchParams.get("q").match(/^name = '([^']+)' and '([^']+)' in parents/); return json(res, 200, { files: [...driveFiles.values()].filter((f) => f.name === name && f.parents[0] === parent).map(({ id }) => ({ id })) }); }
+  if (path === "/drive/v3/files") { const f = { id: id("drv", 10), ...JSON.parse(body) }; driveFiles.set(f.id, f); return json(res, 200, { id: f.id }); }
+  if (path === "/upload/drive/v3/files") { const text = body.toString("latin1"), f = { id: id("drv", 10), ...JSON.parse(text.match(/\r\n\r\n(\{.*?\})\r\n--/s)[1]), bytes: body.length, saves: 1 }; driveFiles.set(f.id, f); return json(res, 200, { id: f.id, webViewLink: `https://drive.google.com/file/d/${f.id}/view` }); }
+  const old = driveFiles.get(path.split("/").pop()); if (!old) return json(res, 404, {});
+  Object.assign(old, { bytes: body.length, saves: old.saves + 1 }); return json(res, 200, { id: old.id, webViewLink: `https://drive.google.com/file/d/${old.id}/view` });
+}
+
 const soldOf = (c, item) => [...transactions.values()].filter(t => t.campaign_id === c.id && !t.refunded).flatMap(t => t.line_items).filter(l => l.description === item.name).reduce((n, l) => n + l.quantity, 0);
 async function webhook(event, data) {
   const r = await fetch(`${FUNDRAISE}/api/givebutter/webhook`, { method: "POST", headers: { signature: "sandbox-webhook-secret", "content-type": "application/json" }, body: JSON.stringify({ event, data }) }).catch(e => ({ status: 0, text: async () => String(e) }));
@@ -110,6 +122,8 @@ createServer(async (req, res) => {
     if (await byHand.handle(req, res, url, read)) return;
     const [, top, a, b] = url.pathname.split("/");
     if (top === "v0") return await airtable(req, res, url);
+    if (top === "google") return await google(req, res, url);
+    if (top === "drive.json") return json(res, 200, [...driveFiles.values()]);
     if (top === "gb") return await givebutter(req, res, url);
     if (top === "pay") return await checkout(req, res, url);
     if (top === "photos") { const file = join(here, "../../omelora-v2/public/imgs", a.replace(/[^\w.-]/g, "")); if (!existsSync(file)) return json(res, 404, {}); res.writeHead(200, { "content-type": extname(file) === ".png" ? "image/png" : "image/jpeg" }); return res.end(readFileSync(file)); }

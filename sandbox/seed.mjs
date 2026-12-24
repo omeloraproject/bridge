@@ -1,6 +1,7 @@
 // Made-up people and clubs. The two project IDs match production, because the apps know them.
+import { BOX } from "./ports.mjs";
 const photo = (id, url) => [{ id, url, filename: "photo.jpg", type: "image/jpeg", thumbnails: { large: { url }, full: { url } } }];
-const PHOTOS = process.env.SANDBOX_PHOTOS ?? "http://localhost:4010/photos";
+const PHOTOS = process.env.SANDBOX_PHOTOS ?? `${BOX}/photos`;
 export const LAB = "recK4yJnH8E1buTX6";
 export const GIFTS = "reclFURktqDPhrNWS";
 

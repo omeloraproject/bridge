@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const BRIDGE = "http://localhost:3000", FUNDRAISE = "http://localhost:3100", SITE = "http://localhost:3200", HERE = "http://localhost:4010";
+import { BOX as HERE, BRIDGE, FUNDRAISE, SITE } from "./ports.mjs";
 const SECRET = "sandbox-only-secret"; // the same made-up one as in run.mjs
 const REAL_LIMIT = 10;
 const hash = (s) => createHash("sha256").update(s).digest("hex");
@@ -36,7 +36,7 @@ export function tools({ db, tables, mail, id }) {
   };
   const redirect = (res, to, headers = {}) => { res.writeHead(303, { location: to, ...headers }); res.end(); };
   /** Only these pages may press the buttons, not another website you have open. */
-  const ours = (req) => req.headers.host === "localhost:4010" && req.headers.origin === HERE;
+  const ours = (req) => `http://${req.headers.host}` === HERE && req.headers.origin === HERE;
 
   function everyone() {
     const teams = new Map(rows("Teams").map((t) => [t.id, t.fields["Team Name"]]));
@@ -135,7 +135,7 @@ export function tools({ db, tables, mail, id }) {
     async handle(req, res, url, read) {
       const at = url.pathname;
       if (req.method === "POST" && ["/as", "/out", "/codes/check", "/codes/real", "/codes/real/off"].includes(at)) {
-        if (!ours(req)) { page(res, "", "<h1>Use the buttons on localhost:4010</h1>", 403); return true; }
+        if (!ours(req)) { page(res, "", "<h1>Use the buttons on the sandbox page</h1>", 403); return true; }
         const email = (new URLSearchParams(await read(req)).get("email") ?? "").trim().toLowerCase();
         if (at === "/as") await viewAs(res, email);
         if (at === "/out") redirect(res, `${BRIDGE}/signin`, { "set-cookie": "authjs.session-token=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax" });
