@@ -1,0 +1,83 @@
+# Phase 2: how clubs, fundraisers and money work
+
+Three sites, one account.
+
+| Site | Job | Who signs in |
+| --- | --- | --- |
+| omelora.org | Explains the mission. Projects, impact, ways to help. | Nobody |
+| bridge.omelora.org | Registration, club workspaces, fundraiser setup, review, reporting, volunteering. | Volunteers, club leaders, staff |
+| fundraise.omelora.org | Public fundraiser pages, posters' QR destination, payment webhook. | Nobody |
+
+## Where data lives
+
+**Airtable stays the record of people and relationships.** People, Captains, Teams, Teams History (a club in a
+project), Recruitments (prospects and applications), Advisors, Liaisons, Projects, Donations. Nothing there is moved,
+renamed or deleted.
+
+**Postgres holds the operational detail Airtable is bad at:** drafts, review states, ticket items, payments, order
+lines, event costs, the event log. These need transactions, unique keys and row locks. One database is shared by Bridge
+and Fundraise, and Bridge owns its migrations.
+
+Summaries flow one way, from Postgres to Airtable:
+
+| When | Airtable gets |
+| --- | --- |
+| Someone verifies a registration | a Recruitments row (`application:<hash>`, Pending review) |
+| The registration is approved | Teams (if new), Captains, Captains History, Teams History |
+| A fundraiser is published | a Team Fundraisers row with its slug and Givebutter campaign ID |
+| A payment succeeds | a Donations row, exactly as in Phase 1, so public totals keep working |
+
+## The journey
+
+1. **Register once.** `/join/<project>` or `/join`. Name, club, school, and whether the school allows online payments.
+   A six-digit code proves the email. The answers are saved first, so an interrupted sign-up resumes.
+2. **Approval.** The first leader using their club's own invite link gets in at once. Everyone else waits for staff.
+   While waiting they see where things stand. A new club gets its workspace once it's approved, so a duplicate or
+   mistaken sign-up never creates a Team.
+3. **Activate.** One page: the policy, school permission, phone access, advisor. About two minutes.
+4. **Choose a fundraiser.** Four questions rank the catalog. Reasons are shown, never revenue estimates.
+5. **Set it up.** The form changes with the type: tickets, products or donations.
+6. **Preview, submit, review.** Staff approve or ask for changes.
+7. **Publish.** The leader publishes when they're ready, once their school has said yes. This creates the Givebutter campaign and items, then the public page. Safe to run again if it stops halfway.
+8. **Share, sell, hand out.** Posters, square and story graphics, captions, order list.
+9. **Close.** The page stops selling. Money is tracked until it's in the bank.
+
+A returning club signs in and joins the next project in one click. It never registers again.
+
+## Fundraiser states
+
+`draft → in_review → approved → published → ended`, with `changes_requested` returning to the leader and `cancelled`
+possible at any point before `ended`. Every change goes through `canMove()` in `src/lib/clubs/domain.ts`.
+
+## Who can do what
+
+Checked on the server for every page and action, never from the session's cached copy.
+
+| | Leader | Advisor | Staff | Volunteer |
+| --- | --- | --- | --- | --- |
+| See a club's workspace | own club | own club | all | no |
+| Edit, submit, invite leaders | own club | no | yes | no |
+| Publish something staff approved | own club | no | yes | no |
+| Approve, ask for changes, decide on costs | no | no | yes | no |
+
+"Staff" means Executive Director or an address in `CLUB_ADMIN_EMAILS`. A person with no People row (a club leader who
+isn't a volunteer) can only open club pages. `auth.config.ts` enforces that before any page loads.
+
+## Money words
+
+| Word | Meaning |
+| --- | --- |
+| Goal | What the club hopes for. Never shown as a result. |
+| Collected | Successful online payments, minus refunds. |
+| Fees | Payment processing not covered by the buyer. |
+| Event costs | Approved venue or supply costs. |
+| Net | Collected − fees − approved costs. |
+| In the bank | Payments whose payout has been paid, minus fees and refunds. A refund still costs its fee. |
+| Reported (Phase 1) | What a club told us it raised. Not verified. |
+
+All amounts are whole cents.
+
+## Digital-only policy
+
+Applies to fundraisers made in Bridge. Phase 1 records, pages and totals are untouched and stay on the old rules.
+Policy text and version live in `src/lib/clubs/policy.ts`. The version each club accepted is saved with who and when.
