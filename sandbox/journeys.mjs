@@ -238,7 +238,7 @@ console.log("The public site and how pages look");
 await journey("site", async () => {
   const page = await person(); await page.goto(SITE, { waitUntil: "networkidle" }); ok("the homepage has its places and the holiday button", (await page.locator(".cbadge").count()) === 4 && await page.getByRole("link", { name: "Holiday Service Challenge 2026" }).isVisible());
   for (const [name, path] of [["Club login", "/clubs"], ["Volunteer login", "/dashboard"]]) { const visitor = await person(); await visitor.goto(SITE, { waitUntil: "load" }); const link = visitor.locator(".onav-right").getByRole("link", { name }); const href = await link.getAttribute("href"); await link.click(); await visitor.waitForURL(/3000\/signin/); ok(`${name} opens Bridge's sign-in`, href === BRIDGE + path); }
-  for (const [tab, text] of [["Why", "We find the barrier"], ["Where", "partner learning center"], ["How", "We ask learning centers"]]) { await page.getByRole("tab", { name: tab }).click(); ok(`the ${tab} tab opens`, await page.getByText(text).first().isVisible()); }
+  for (const [tab, text] of [["Why", "Opportunity begins with education."], ["Where", "Local action. Global opportunity."], ["How", "Student clubs come together to raise money"]]) { await page.getByRole("tab", { name: tab }).click(); ok(`the ${tab} tab opens`, await page.getByText(text).first().isVisible()); }
   await page.goto(`${SITE}/activities`, { waitUntil: "networkidle" }); ok("activities show who signed up", (await page.locator(".act-avatars").count()) === 3);
   await page.goto(SITE, { waitUntil: "networkidle" }); await page.getByRole("link", { name: "Fundraise with your club" }).first().click(); await page.waitForURL(/\/clubs$/); await page.getByRole("link", { name: "Register your club" }).first().click(); await page.waitForURL(/3000\/join\/computer-lab/); ok("home, to clubs, to registering", true);
   await page.goto(`${SITE}/projects/computer-lab?register=true&team=InviteLakeside`); ok("an old sign-up link carries the club's code to Bridge", page.url() === `${BRIDGE}/join/computer-lab?invite=InviteLakeside`);
@@ -258,6 +258,24 @@ await Promise.all([
     const letter = await p.request.get(`${SITE}/docs/hack-foundation-irs-letter.pdf`); ok("the IRS letter opens", letter.ok() && letter.headers()["content-type"] === "application/pdf");
     await p.goto(`${SITE}/advisors`); ok("advisors can see who the adult is", await p.getByRole("link", { name: "Chinaza Aham-Neze" }).isVisible());
   }),
+  journey("volunteering", async () => {
+    const p = await person(); await p.goto(SITE, { waitUntil: "networkidle" }); await p.getByRole("link", { name: "How volunteering works" }).click(); await p.waitForURL(/\/volunteer$/); await p.getByRole("heading", { name: "Volunteer for accessible education" }).waitFor();
+    ok("volunteering doesn't mention chapters", !/chapter/i.test(await p.locator("main").innerText()));
+    ok("the volunteer page keeps partners' activities apart", await p.getByRole("link", { name: /Translate lessons into Nepali/ }).isVisible() && !(await p.getByText("Letters that were due last year").count()));
+    await p.goto(`${SITE}/activities`, { waitUntil: "networkidle" }); await p.getByRole("button", { name: "Run by partners" }).click(); const list = await p.locator("main").innerText(); ok("the board can show only partners' activities", /Translate lessons into Nepali/.test(list) && !/Write a science lesson/.test(list));
+    const late = await person(); await signIn(late, "helper1@example.test", "/start/recActivity000006"); ok("signing in goes back to the activity, and a past due one is closed", /start\/recActivity000006/.test(late.url()) && await late.getByText("isn't taking sign-ups").waitFor().then(() => true) && !(await late.getByRole("button", { name: "Sign up" }).count()));
+    await late.goto(`${BRIDGE}/start/recActivity000005`, { waitUntil: "networkidle" }); ok("a partner's activity says who runs it", await late.getByText("Run by Open Lessons Foundation").isVisible() && await late.getByText("doesn't guarantee a spot", { exact: false }).isVisible());
+    await late.goto(`${BRIDGE}/start/recActivity000004`, { waitUntil: "networkidle" }); await late.getByRole("button", { name: "Sign up" }).click(); await late.waitForURL(/\/activities\/rec/); ok("a volunteer can sign up for an activity", true); await late.shot("activity-joined");
+  }),
+  journey("picking who you are", async () => {
+    const p = await person(), on = (name) => p.getByRole("radio", { name }); await p.goto(`${BRIDGE}/signin`, { waitUntil: "networkidle" }); ok("sign-in starts on Volunteer, listed first", await on(/^Volunteer/).isChecked() && (await p.getByRole("radio").first().inputValue()) === "volunteer"); await p.shot("signin");
+    await p.getByText("Club leader or advisor").click(); ok("a club leader is pointed to registering", await p.getByRole("link", { name: "Register it here" }).isVisible()); await p.getByLabel("Email").fill("riley@example.test"); await p.getByRole("button", { name: "Continue" }).click(); await enter(p, "riley@example.test"); await p.waitForURL(/\/clubs\/rec/); ok("and lands on their club", true);
+    const v = await person(); await v.goto(`${BRIDGE}/signin?callbackUrl=%2Fclubs`, { waitUntil: "networkidle" }); ok("Club login has the club card picked", await v.getByRole("radio", { name: /^Club leader/ }).isChecked());
+  }),
+  journey("all club fundraisers", async () => {
+    const p = await person(); await p.goto(FUND, { waitUntil: "networkidle" }); const text = await p.locator("main").innerText(); ok("Fundraise opens on every club's fundraiser, with no sign-in", new URL(p.url()).pathname === "/" && /flower/i.test(text) && /Movie night/.test(text) && /Riverside Key Club/.test(text));
+    ok("a draft or one in review isn't listed", !/Foothill/.test(text)); await p.shot("fundraisers"); await p.getByRole("link", { name: /flower/i }).last().click(); await p.waitForURL(/\/give\//); ok("a card opens its page", true);
+  }),
   journey("sign out on a phone", async () => {
     const page = await person({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const signOut = async (who) => {
@@ -272,7 +290,7 @@ await Promise.all([
     await as("Dana Director"); await page.goto(`${FUND}/admin`); await signOut("fundraise-admin");
   }),
   journey("look at the site", () => inspect("site", [["home", SITE], ["clubs", `${SITE}/clubs`], ["projects", `${SITE}/projects`], ["project", `${SITE}/projects/computer-lab`], ["activities", `${SITE}/activities`], ["teams", `${SITE}/teams`], ["leadership", `${SITE}/team`], ["volunteer", `${SITE}/volunteer`], ["donate", `${SITE}/donate`], ["about", `${SITE}/about`], ["advisors", `${SITE}/advisors`], ["privacy", `${SITE}/privacy`], ["sponsorship", `${SITE}/fiscal-sponsorship`], ["bridge", `${SITE}/bridge`], ["delivered project", `${SITE}/projects/rectGEGtmhox34xT4`], ["project on its way", `${SITE}/projects/rec7DT2ErkNy30Ekf`], ["finished project", `${SITE}/projects/care-supplies-for-100-bronx-kids-recST5oEjd6o9GOwv`]])),
-  journey("look at public pages", () => inspect("public", [["product", `${FUND}/give/${slugOf("flower")}`], ["tickets", `${FUND}/give/${slugOf("Movie night")}`], ["phase 1", `${FUND}/give/riverside-key-club`], ["sign in", `${BRIDGE}/signin`], ["register", `${BRIDGE}/join/computer-lab`]])),
+  journey("look at public pages", () => inspect("public", [["fundraisers", FUND], ["product", `${FUND}/give/${slugOf("flower")}`], ["tickets", `${FUND}/give/${slugOf("Movie night")}`], ["phase 1", `${FUND}/give/riverside-key-club`], ["sign in", `${BRIDGE}/signin`], ["register", `${BRIDGE}/join/computer-lab`]])),
   journey("look at the workspace", () => inspect("club", [["home", club], ["fundraise", `${club}/fundraisers/new`], ["fundraiser", productHome], ["orders", `${productHome}/orders`], ["share", `${productHome}/share`], ["projects", `${club}/projects`], ["leaders", `${club}/people`]], asRiley)),
   journey("look at staff pages", () => inspect("staff", [["to do", `${BRIDGE}/admin/clubs`], ["review", fund(giveHome)], ["money", `${BRIDGE}/admin/clubs/numbers`], ["ideas", `${BRIDGE}/admin/clubs/catalog`]], asBoss)),
 ]);
