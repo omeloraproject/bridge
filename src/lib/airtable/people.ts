@@ -50,11 +50,21 @@ export interface PersonProfileUpdate {
   country?: string | null;
 }
 
+export const TEAM_LEADER = "Team Leader";
+
+/** False for someone who is only here because they lead a club. They never applied to volunteer. */
+export function isVolunteer(person: Person): boolean {
+  const roles = [...asStringArray(person.fields["Latest Role"]), ...asStringArray(person.fields["All Roles"])];
+  return !roles.length || roles.some((role) => role !== TEAM_LEADER);
+}
+
 export function mapPersonRecord(record: { id: string; createdTime: string; fields: PersonFields }): Person {
   const latestRole = record.fields["Latest Role"];
-  const role = Array.isArray(latestRole)
+  const latest = Array.isArray(latestRole)
     ? latestRole.find((item) => typeof item === "string" && item.trim()) ?? null
     : null;
+  // Leading a club says nothing about volunteering. Fall back to the least access, never to an older role.
+  const role = latest === TEAM_LEADER ? "Volunteer" : latest;
   return {
     id: record.id,
     createdTime: record.createdTime,
