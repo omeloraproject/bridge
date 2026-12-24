@@ -258,6 +258,19 @@ await Promise.all([
     const letter = await p.request.get(`${SITE}/docs/hack-foundation-irs-letter.pdf`); ok("the IRS letter opens", letter.ok() && letter.headers()["content-type"] === "application/pdf");
     await p.goto(`${SITE}/advisors`); ok("advisors can see who the adult is", await p.getByRole("link", { name: "Chinaza Aham-Neze" }).isVisible());
   }),
+  journey("sign out on a phone", async () => {
+    const page = await person({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const signOut = async (who) => {
+      const menu = page.getByRole("button", { name: /^Your account/ }), button = page.getByRole("button", { name: "Sign out" });
+      await page.waitForLoadState("networkidle"); await menu.click(); await button.waitFor(); await page.shot(`phone-account-${who}`);
+      await page.keyboard.press("Escape"); ok(`${who}: the account menu closes with Escape`, await button.isHidden());
+      await menu.click(); await button.click(); await page.waitForURL(/\/signin/); await page.waitForLoadState("networkidle");
+      ok(`${who} can sign out on a phone`, !(await (await page.context().request.get(`${BRIDGE}/api/auth/session`)).json())?.user);
+    };
+    const as = async (name) => { await page.goto(BOX); await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.waitForURL((u) => u.origin === BRIDGE && !u.pathname.startsWith("/signin")); };
+    for (const [name, who] of [["Dana Director", "director"], ["Vic Volunteer", "volunteer"], ["Avery Advisor", "advisor"]]) { await as(name); await signOut(who); }
+    await as("Dana Director"); await page.goto(`${FUND}/admin`); await signOut("fundraise-admin");
+  }),
   journey("look at the site", () => inspect("site", [["home", SITE], ["clubs", `${SITE}/clubs`], ["projects", `${SITE}/projects`], ["project", `${SITE}/projects/computer-lab`], ["activities", `${SITE}/activities`], ["teams", `${SITE}/teams`], ["leadership", `${SITE}/team`], ["volunteer", `${SITE}/volunteer`], ["donate", `${SITE}/donate`], ["about", `${SITE}/about`], ["advisors", `${SITE}/advisors`], ["privacy", `${SITE}/privacy`], ["sponsorship", `${SITE}/fiscal-sponsorship`], ["bridge", `${SITE}/bridge`], ["delivered project", `${SITE}/projects/rectGEGtmhox34xT4`], ["project on its way", `${SITE}/projects/rec7DT2ErkNy30Ekf`], ["finished project", `${SITE}/projects/care-supplies-for-100-bronx-kids-recST5oEjd6o9GOwv`]])),
   journey("look at public pages", () => inspect("public", [["product", `${FUND}/give/${slugOf("flower")}`], ["tickets", `${FUND}/give/${slugOf("Movie night")}`], ["phase 1", `${FUND}/give/riverside-key-club`], ["sign in", `${BRIDGE}/signin`], ["register", `${BRIDGE}/join/computer-lab`]])),
   journey("look at the workspace", () => inspect("club", [["home", club], ["fundraise", `${club}/fundraisers/new`], ["fundraiser", productHome], ["orders", `${productHome}/orders`], ["share", `${productHome}/share`], ["projects", `${club}/projects`], ["leaders", `${club}/people`]], asRiley)),
