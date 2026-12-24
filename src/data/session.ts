@@ -30,7 +30,7 @@ export const volunteerStats = {
 export const volunteerQuickLinks = [
   {
     title: "Volunteer Activities Board",
-    description: "Browse new activities to claim",
+    description: "Find something new to do",
     href: CLAIM_ACTIVITIES_URL,
     icon: "zap" as const,
   },

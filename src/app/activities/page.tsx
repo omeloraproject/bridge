@@ -61,7 +61,7 @@ export default function ActivitiesPage() {
           ) : claims.length === 0 && loadError ? null : claims.length === 0 ? (
             <Card variant="outline" className="border-dashed border-input">
               <CardContent className={`p-0 ${typography.bodySmall} ${textColor.secondary}`}>
-                You have not claimed any activities yet. Browse the board to find a task.
+                You haven&apos;t signed up for anything yet. Browse the board to find something you&apos;d like to do.
               </CardContent>
             </Card>
           ) : (
@@ -107,7 +107,7 @@ function ActivityCard({ claim, quiet }: { claim: ClaimedActivity; quiet: boolean
 }
 
 function BrowseActivitiesCard() {
-  return <Card variant="outline"><CardContent className="flex items-center gap-5 p-0"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-500 shadow-sm shadow-violet-300"><Zap className="h-5 w-5 text-primary-foreground" /></div><div className="min-w-0 flex-1"><p className={`${typography.cardTitle} ${textColor.primary}`}>Browse new activities</p><p className={`mt-0.5 ${typography.metadata} ${textColor.secondary}`}>Open the Volunteer Activities Board to claim a task.</p></div><a href={CLAIM_ACTIVITIES_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex h-9 shrink-0 items-center rounded-md px-3 ${typography.button} ${typography.buttonSecondary} transition-colors`}>Open board</a></CardContent></Card>;
+  return <Card variant="outline"><CardContent className="flex items-center gap-5 p-0"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-violet-500 shadow-sm shadow-violet-300"><Zap className="h-5 w-5 text-primary-foreground" /></div><div className="min-w-0 flex-1"><p className={`${typography.cardTitle} ${textColor.primary}`}>Browse new activities</p><p className={`mt-0.5 ${typography.metadata} ${textColor.secondary}`}>See what Omelora and our partners need help with.</p></div><a href={CLAIM_ACTIVITIES_URL} target="_blank" rel="noopener noreferrer" className={`inline-flex h-9 shrink-0 items-center rounded-md px-3 ${typography.button} ${typography.buttonSecondary} transition-colors`}>Open board</a></CardContent></Card>;
 }
 
 function getActivityState(claim: ClaimedActivity): ActivityState | null {
