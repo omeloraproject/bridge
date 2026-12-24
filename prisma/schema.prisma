@@ -326,3 +326,91 @@ model FundraisePendingRegistration {
 
   @@index([expiresAt])
 }
+
+/// One piece of content: a design from the Studio, or a photo or reel made somewhere else.
+model MarketingPost {
+  id           String    @id @default(cuid())
+  kind         String // design | reel | photo
+  title        String
+  template     String? // src/graphics/templates.ts
+  /// The Design from src/graphics, so it can be opened and changed later. Null for things made elsewhere.
+  design       Json?
+  format       String    @default("portrait")
+  caption      String    @default("")
+  altText      String    @default("")
+  /// Photos and reels made elsewhere: the picture used as the cover.
+  coverAssetId String?
+  /// draft | approved | published. An approved post with a date shows as scheduled.
+  status       String    @default("draft")
+  plannedOn    String? // YYYY-MM-DD
+  plannedTime  String? // HH:MM, New York time
+  /// The live post on Instagram, added by hand.
+  url          String?
+  /// The record it was started from, such as activity + its Airtable ID. Facts aren't copied back.
+  sourceKind   String?
+  sourceId     String?
+  driveFileId  String?
+  driveUrl     String?
+  /// Goes up with every save, so two people can't quietly overwrite each other.
+  version      Int       @default(1)
+  createdBy    String
+  updatedBy    String
+  approvedBy   String?
+  approvedAt   DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  preview MarketingPreview?
+
+  @@index([status])
+  @@index([plannedOn])
+}
+
+/// A small picture of the finished post, for lists and the Instagram grid. Full-size files are drawn again from the design.
+model MarketingPreview {
+  postId String @id
+  type   String
+  data   Bytes
+
+  post MarketingPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+}
+
+/// A photo or background somebody uploaded, with where it came from and whether we may use it.
+model MarketingAsset {
+  id             String    @id @default(cuid())
+  kind           String // photo | background
+  name           String
+  type           String
+  width          Int
+  height         Int
+  /// It has a see-through background.
+  cutout         Boolean   @default(false)
+  /// Backgrounds: light | dark, so the words on top stay readable.
+  tone           String?
+  /// Who took it or sent it.
+  source         String    @default("")
+  showsMinors    Boolean   @default(false)
+  /// yes | asking | no. Only "yes" can be in an approved post.
+  permission     String    @default("asking")
+  /// Who said yes, and when.
+  permissionNote String    @default("")
+  permissionBy   String?
+  permissionAt   DateTime?
+  uploadedBy     String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  file MarketingFile?
+
+  @@index([kind])
+}
+
+/// The bytes, kept apart so lists stay fast.
+model MarketingFile {
+  assetId String @id
+  data    Bytes
+  thumb   Bytes
+
+  asset MarketingAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+}
