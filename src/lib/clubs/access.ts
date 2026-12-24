@@ -1,0 +1,91 @@
+import "server-only";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { getPersonByEmailDirect } from "@/lib/airtable/people";
+import { prisma } from "@/lib/prisma";
+import { getClub, links, read, readFresh, str, today, type Club } from "./records";
+
+/** Staff can approve, publish and see money for every club. Checked against Airtable each time, not the saved session. */
+export async function isStaff(email: string) {
+  const listed = (process.env.CLUB_ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (listed.includes(email.toLowerCase())) return true;
+  return (await getPersonByEmailDirect(email))?.role === "Executive Director";
+}
+
+export type Membership = { teamId: string; as: "leader" | "advisor"; termId: string; name: string; email: string; since: string };
+const running = (f: Record<string, unknown>, now: string) => !!str(f["Start Date"]) && str(f["Start Date"]) <= now && (!str(f["End Date"]) || str(f["End Date"]) > now);
+
+/** Every current leader and advisor, for every club. */
+export async function memberships({ fresh = false } = {}): Promise<Membership[]> {
+  const get = fresh ? readFresh : read;
+  const [captains, terms, advisors, advisorTerms] = await Promise.all([get("Captains"), get("Captains History"), get("Advisors"), get("Advisors History")]);
+  const now = today();
+  const list = (people: typeof captains, rows: typeof terms, link: string, approved: string, as: Membership["as"]) => {
+    const byId = new Map(people.map((p) => [p.id, p.fields]));
+    return rows.filter((r) => str(r.fields[approved]).toLowerCase() === "approved" && running(r.fields, now)).flatMap((r) =>
+      links(r.fields[link]).flatMap((personId) => links(r.fields.Team).flatMap((teamId) => {
+        const person = byId.get(personId), email = str(person?.Email).toLowerCase();
+        return email ? [{ teamId, as, termId: r.id, name: str(person?.Name) || email, email, since: str(r.fields["Start Date"]) }] : [];
+      })));
+  };
+  return [...list(captains, terms, "Captain", "Access Status", "leader"), ...list(advisors, advisorTerms, "Advisor", "Verification", "advisor")];
+}
+
+/** Someone's clubs. Leading beats advising when they do both. */
+export async function clubsOf(email: string, options?: { fresh?: boolean }) {
+  const mine = new Map<string, Membership["as"]>();
+  const [all, named] = await Promise.all([memberships(options), prisma.clubProfile.findMany({ where: { advisorEmail: email.toLowerCase() }, select: { teamId: true } })]);
+  for (const m of all) if (m.email === email.toLowerCase() && mine.get(m.teamId) !== "leader") mine.set(m.teamId, m.as);
+  // A leader can name an advisor in the club's details. That's enough to look, never to change anything.
+  for (const { teamId } of named) if (!mine.has(teamId)) mine.set(teamId, "advisor");
+  return mine;
+}
+/** One row per leader, even if they have a term for each project. */
+export async function leadersOf(teamId: string, options?: { fresh?: boolean }) {
+  const byEmail = new Map<string, Membership & { termIds: string[] }>();
+  for (const m of await memberships(options)) if (m.teamId === teamId && m.as === "leader") {
+    const known = byEmail.get(m.email);
+    if (known) known.termIds.push(m.termId); else byEmail.set(m.email, { ...m, termIds: [m.termId] });
+  }
+  return [...byEmail.values()];
+}
+
+/** The signed-in person's email, or off to sign in and back again. */
+export const requireEmail = cache(async (returnTo = "/clubs") => {
+  const email = (await auth())?.user?.email?.trim().toLowerCase();
+  if (!email) redirect(`/signin?callbackUrl=${encodeURIComponent(returnTo)}`);
+  return email;
+});
+
+export type ClubSession = { email: string; club: Club; as: "leader" | "advisor" | "staff"; canEdit: boolean; staff: boolean };
+/** For pages. Someone else's club looks the same as one that doesn't exist. */
+export const requireClub = cache(async (teamId: string): Promise<ClubSession> => {
+  const session = await clubSession(teamId, false);
+  if (!session) notFound();
+  return session;
+});
+/** For anything that saves. Reads access straight from Airtable, so a removed leader is stopped at once. */
+export async function requireClubEditor(teamId: string): Promise<ClubSession> {
+  const session = await clubSession(teamId, true);
+  if (!session?.canEdit) throw new Error("You can't change this club.");
+  return session;
+}
+/** For the one thing an advisor can decide. Staff can record it for them. */
+export async function requireClubAdvisor(teamId: string): Promise<ClubSession> {
+  const session = await clubSession(teamId, true);
+  if (!session || session.as === "leader") throw new Error("Only the club's advisor can answer this.");
+  return session;
+}
+async function clubSession(teamId: string, fresh: boolean): Promise<ClubSession | null> {
+  const email = await requireEmail(`/clubs/${teamId}`);
+  const [mine, staff, club] = await Promise.all([clubsOf(email, { fresh }), isStaff(email), getClub(teamId)]);
+  const as = mine.get(teamId) ?? (staff ? "staff" as const : null);
+  return club && as ? { email, club, as, staff, canEdit: as === "leader" || staff } : null;
+}
+
+export const requireStaff = cache(async () => {
+  const email = await requireEmail("/admin/clubs");
+  if (!(await isStaff(email))) notFound();
+  return email;
+});
