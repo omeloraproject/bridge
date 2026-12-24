@@ -1,7 +1,7 @@
 import type { NextAuthConfig } from "next-auth";
 
 /** Pages people may return to after signing in. */
-const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs"];
+const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs", "/marketing"];
 /** No account needed. */
 const PUBLIC = [
   "/signin", "/auth", "/api/auth", "/join", "/invite", "/api/clubs/search",

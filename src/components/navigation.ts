@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Home,
   Mail,
+  Megaphone,
   HeartHandshake,
   PlusCircle,
   School,
@@ -40,6 +41,7 @@ export const leaderNav: NavigationItem[] = [
 /** For people who lead or advise a club. */
 export const yourClubsNav: NavigationItem[] = [{ label: "My club", icon: School, path: "/clubs", exact: true }];
 export const staffNav: NavigationItem[] = [{ label: "All clubs", icon: HeartHandshake, path: "/admin/clubs" }];
+export const marketingNav: NavigationItem[] = [{ label: "Marketing", icon: Megaphone, path: "/marketing" }];
 export const clubNav = (teamId: string, advisor = false): NavigationItem[] => [
   { label: "Overview", icon: Home, path: `/clubs/${teamId}`, exact: true },
   // Picking a fundraiser is for leaders.

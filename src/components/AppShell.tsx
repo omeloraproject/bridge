@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { AppShell as SunriseShell } from "@omelora/sunrise";
-import { LOGO_URL, clubNav, leaderNav, staffNav, volunteerNav, yourClubsNav } from "@/components/navigation";
+import { LOGO_URL, clubNav, leaderNav, marketingNav, staffNav, volunteerNav, yourClubsNav } from "@/components/navigation";
 import { isLeaderRole } from "@/lib/roles";
 
 /** Sunrise's app shell, filled in with Bridge's pages and the signed-in person. */
@@ -17,7 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Inside a club, the menu is that club's. Outside it, whatever this person does here.
   const navItems = teamId
     ? [...clubNav(teamId, !staff && advises), ...(staff ? staffNav : [])]
-    : [...(personId ? (isLeader ? leaderNav : volunteerNav) : []), ...(clubs ? yourClubsNav : []), ...(staff ? staffNav : [])];
+    : [...(personId ? (isLeader ? leaderNav : volunteerNav) : []), ...(clubs ? yourClubsNav : []), ...(staff ? [...staffNav, ...marketingNav] : [])];
 
   return (
     <SunriseShell
