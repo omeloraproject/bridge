@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import type { JWT } from "@auth/core/jwt";
 import Resend from "next-auth/providers/resend";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { authConfig } from "@/auth.config";
@@ -7,7 +8,9 @@ import { getPersonByEmailDirect } from "@/lib/airtable";
 import { isVolunteer } from "@/lib/airtable/people";
 import { sendMail } from "@/lib/mail";
 import { canSendCode, newCode, withCodes } from "@/lib/sign-in-code";
-import { clubsOf, isStaff, memberships } from "@/lib/clubs/access";
+import { clubsOf, memberships } from "@/lib/clubs/access";
+import { isLeaderRole } from "@/lib/roles";
+import { accessOf } from "@/lib/team/access";
 import { BRAND } from "@omelora/sunrise/brand";
 
 /** Has this person asked to bring a club in, or been invited to lead one? They get in to see where that stands. */
@@ -19,6 +22,17 @@ async function hasClubBusiness(email: string) {
   return !!registration || !!invite || (await clubsOf(email, { fresh: true })).size > 0;
 }
 const clubsOn = () => process.env.CLUBS_ENABLED === "1";
+
+const MENU_AGE = 5 * 60_000;
+/** What the menus show. If the lookup fails, keep what we had: the pages check for themselves either way. */
+async function refreshTeam(token: JWT) {
+  try {
+    const access = await accessOf(token.email!);
+    token.permissions = access.permissions.filter((p) => p !== "fundraising" || clubsOn()); token.staff = token.permissions.includes("fundraising");
+    if (token.personId) token.role = access.role;
+    token.checkedAt = Date.now();
+  } catch (error) { console.error("[auth] couldn't look up departments", error); token.permissions ??= []; }
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -85,8 +99,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.clubs = clubsOn() && (await hasClubBusiness(email.toLowerCase()));
           const roles = clubsOn() ? [...(await clubsOf(email.toLowerCase())).values()] : [];
           token.advises = roles.length > 0 && roles.every((as) => as === "advisor");
-          token.staff = clubsOn() && (await isStaff(email.toLowerCase()));
+          await refreshTeam(token);
         }
+      } else if (token.email && Date.now() - (token.checkedAt ?? 0) > MENU_AGE) {
+        // Volunteers and club leaders skip the Airtable lookup unless someone gave them a department.
+        const known = !!token.permissions?.length || isLeaderRole(token.role) || token.staff || !!(await prisma.teamAccess.findUnique({ where: { email: token.email.toLowerCase() }, select: { email: true } }).catch(() => null));
+        if (known) await refreshTeam(token); else token.checkedAt = Date.now();
       }
       return token;
     },

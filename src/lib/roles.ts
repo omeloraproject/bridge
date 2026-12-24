@@ -7,7 +7,3 @@ const DIRECTOR_ROLES = ["Executive Director", "Track Director", "Chapter Directo
 export function isLeaderRole(role: string | null | undefined): boolean {
   return !!role && DIRECTOR_ROLES.includes(role.trim());
 }
-
-export function isAdminDirectorRole(role: string | null | undefined): boolean {
-  return role === "Executive Director" || role === "Track Director";
-}

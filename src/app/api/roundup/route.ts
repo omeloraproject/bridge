@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { isLeaderRole } from "@/lib/roles";
+import { allowed } from "@/lib/team/guard";
 import { DISCORD_INVITE_URL } from "@/lib/links";
 import {
   resolveRecipientsForEmails,
@@ -32,7 +32,7 @@ async function requireDirector(): Promise<
   const session = await auth();
   const email = session?.user?.email?.trim() || "";
   if (!email) return { status: 401, error: "Not signed in" };
-  if (!isLeaderRole(session?.user?.role)) {
+  if (!(await allowed("volunteers"))) {
     return { status: 403, error: "Directors only" };
   }
   return { email };

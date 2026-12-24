@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getPendingReviewCounts } from "@/lib/pendingReview";
-import { isLeaderRole } from "@/lib/roles";
+import { allowed } from "@/lib/team/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET() {
       );
     }
 
-    if (!isLeaderRole(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await allowed("volunteers"))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const counts = await getPendingReviewCounts(user);
     return NextResponse.json(counts);
   } catch (error) {

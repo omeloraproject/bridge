@@ -2,16 +2,12 @@ import "server-only";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { getPersonByEmailDirect } from "@/lib/airtable/people";
 import { prisma } from "@/lib/prisma";
+import { accessOf } from "@/lib/team/access";
 import { getClub, links, read, readFresh, str, today, type Club } from "./records";
 
-/** Staff can approve, publish and see money for every club. Checked against Airtable each time, not the saved session. */
-export async function isStaff(email: string) {
-  const listed = (process.env.CLUB_ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (listed.includes(email.toLowerCase())) return true;
-  return (await getPersonByEmailDirect(email))?.role === "Executive Director";
-}
+/** Staff are people with the Fundraising department. They can approve, publish and see money for every club. */
+export const isStaff = async (email: string) => (await accessOf(email)).has("fundraising");
 
 export type Membership = { teamId: string; as: "leader" | "advisor"; termId: string; name: string; email: string; since: string };
 const running = (f: Record<string, unknown>, now: string) => !!str(f["Start Date"]) && str(f["Start Date"]) <= now && (!str(f["End Date"]) || str(f["End Date"]) > now);

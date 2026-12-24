@@ -2,12 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canMove, freeSlug, isEditable, moneyFor, nextStep, parseDollars, problems, soldByItem, type Draft } from "../src/lib/clubs/domain.ts";
 import { available, CATALOG, recommend } from "../src/lib/clubs/catalog.ts";
-import { isAdminDirectorRole, isLeaderRole } from "../src/lib/roles.ts";
+import { isLeaderRole } from "../src/lib/roles.ts";
 
 test("only director roles open director pages", () => {
   for (const role of ["Executive Director", "Track Director", "Chapter Director"]) assert.equal(isLeaderRole(role), true, role);
   for (const role of ["Volunteer", "Ambassador", "Team Leader", "Team Admin", "Chapter Member", "", null]) assert.equal(isLeaderRole(role), false, String(role));
-  assert.equal(isAdminDirectorRole("Chapter Director"), false);
 });
 
 test("leaders can't approve or skip review", () => {

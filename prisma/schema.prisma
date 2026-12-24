@@ -414,3 +414,14 @@ model MarketingFile {
 
   asset MarketingAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 }
+
+// ── Team access ── What someone may see on the team side, when it isn't just their role's usual access.
+
+/// One row per person whose access was chosen by hand. It replaces their role's defaults. See src/lib/team/permissions.ts.
+model TeamAccess {
+  email       String   @id
+  permissions String[]
+  updatedBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

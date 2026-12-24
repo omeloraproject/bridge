@@ -16,6 +16,8 @@ declare module "next-auth" {
       clubs: boolean;
       /** Reviews clubs and fundraisers */
       staff: boolean;
+      /** What they may open on the team side. For menus only: every page checks again. */
+      permissions: string[];
       /** Only an advisor, in every club they belong to. */
       advises: boolean;
     } & DefaultSession["user"];
@@ -37,6 +39,9 @@ declare module "@auth/core/jwt" {
     personId?: string;
     clubs?: boolean;
     staff?: boolean;
+    permissions?: string[];
+    /** When permissions were last looked up. */
+    checkedAt?: number;
     advises?: boolean;
   }
 }

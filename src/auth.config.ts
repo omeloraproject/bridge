@@ -1,7 +1,8 @@
 import type { NextAuthConfig } from "next-auth";
+import { firstHome, TEAM_PATHS } from "@/lib/team/permissions";
 
 /** Pages people may return to after signing in. */
-const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs", "/marketing"];
+const RETURN_TO = ["/team", "/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs", "/marketing"];
 /** No account needed. */
 const PUBLIC = [
   "/signin", "/auth", "/api/auth", "/join", "/invite", "/api/clubs/search",
@@ -51,6 +52,7 @@ export const authConfig = {
       user.clubs = token.clubs === true;
       user.advises = token.advises === true;
       user.staff = token.staff === true;
+      user.permissions = Array.isArray(token.permissions) ? token.permissions : [];
       user.name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.name;
       return session;
     },
@@ -59,11 +61,12 @@ export const authConfig = {
       const under = (paths: string[]) => paths.some((path) => pathname === path || pathname.startsWith(path + "/"));
       if (pathname === "/" || under(PUBLIC)) return true;
       if (!auth?.user) return false;
-      // Someone who leads a club but never applied to volunteer only gets the club side.
-      if (!auth.user.personId && !under(CLUB_PAGES)) {
+      // Someone who leads a club but never applied to volunteer only gets the club side, plus any department they're in.
+      const team = auth.user.permissions ?? [];
+      if (!auth.user.personId && !under(CLUB_PAGES) && !(team.length && under(TEAM_PATHS))) {
         return pathname.startsWith("/api/")
           ? Response.json({ error: "Forbidden" }, { status: 403 })
-          : Response.redirect(new URL("/clubs", request.nextUrl));
+          : Response.redirect(new URL((!auth.user.clubs && firstHome(team)) || "/clubs", request.nextUrl));
       }
       return true;
     },

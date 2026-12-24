@@ -1,15 +1,8 @@
-import { auth } from "@/auth";
-import { getPersonById } from "@/lib/airtable/people";
-import { isAdminDirectorRole } from "@/lib/roles";
+import { getPersonByEmailDirect } from "@/lib/airtable/people";
+import { allowed } from "@/lib/team/guard";
 
-export { isAdminDirectorRole };
-
+/** For everyone's records and for creating activities. */
 export async function requireAdminDirector() {
-  const session = await auth();
-  const personId = session?.user?.personId || "";
-  if (!personId) return null;
-  const person = await getPersonById(personId);
-  return person && isAdminDirectorRole(person.role)
-    ? { personId, role: person.role, person }
-    : null;
+  const email = await allowed("volunteers.manage"), person = email ? await getPersonByEmailDirect(email) : null;
+  return person && { personId: person.id, role: person.role, person };
 }

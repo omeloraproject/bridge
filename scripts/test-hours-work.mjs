@@ -273,6 +273,7 @@ test("viewer finalization and retries return Hours, never Contributions", async 
 test("Hours rejection updates one record and a second conflicting decision is rejected", async () => {
   let writes = 0;
   let failSideEffects = false;
+  let mayReview = false;
   const row = { id: "hours", status: "Submitted", assigneeIds: [], firstName: "Volunteer", personName: "Volunteer", personIds: ["person"], workReference: "Legacy:old", description: "Work", linkedActivity: null };
   const route = load("src/app/api/hours/review/route.ts", {
     "next/server": responseAPI,
@@ -287,9 +288,11 @@ test("Hours rejection updates one record and a second conflicting decision is re
     "@/lib/links": { emailLink: () => "https://bridge.example/summary" },
     "@/lib/email": { sendHoursApprovedEmail: async () => {}, sendHoursRejectedEmail: async () => {} },
     "@/lib/reviewAssignee": { resolveReviewerIdentity: async (user) => user, canReviewHoursAssignment: () => true },
-    "@/lib/roles": { isLeaderRole: (role) => role === "Director" },
+    "@/lib/team/guard": { allowed: async (permission) => (permission === "volunteers" && mayReview ? "director@example.com" : null) },
     "@/lib/workReview": rules,
   });
+  const refused = await route.POST(requestBody({ hoursId: "hours", action: "approve" }));
+  assert.equal(refused.status, 403); assert.equal(writes, 0); mayReview = true;
   const rejected = await route.POST(requestBody({ hoursId: "hours", action: "reject", note: "Revise" }));
   assert.equal(rejected.status, 200); assert.equal(row.status, "Rejected");
   const conflict = await route.POST(requestBody({ hoursId: "hours", action: "approve" }));
@@ -330,7 +333,7 @@ test("signed external endpoint validates HMAC and writes direct verified Hours",
 });
 
 test("middleware permits HMAC endpoints without exposing normal review endpoints", () => {
-  const { authConfig } = load("src/auth.config.ts");
+  const { authConfig } = load("src/auth.config.ts", { "@/lib/team/permissions": load("src/lib/team/permissions.ts") });
   const authorized = (pathname) => authConfig.callbacks.authorized({ auth: null, request: { nextUrl: { pathname } } });
   assert.equal(authorized("/api/hours/external"), true);
   assert.equal(authorized("/api/contributions/external"), true);

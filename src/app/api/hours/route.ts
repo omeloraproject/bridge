@@ -6,7 +6,7 @@ import {
   canReviewHoursAssignment,
   resolveReviewerIdentity,
 } from "@/lib/reviewAssignee";
-import { isLeaderRole } from "@/lib/roles";
+import { allowed } from "@/lib/team/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   if (!user?.email && !user?.personId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isLeaderRole(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await allowed("volunteers"))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const statusParam = request.nextUrl.searchParams.get("status") || "All";
   const status =

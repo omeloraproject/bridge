@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
-import { isLeaderRole } from "@/lib/roles";
+import { allowed } from "@/lib/team/guard";
 import { refreshActivitiesCache } from "@/lib/activitiesCache";
 
 export const dynamic = "force-dynamic";
 
 /** POST /api/refresh-activities-cache: directors only, since a refresh reads from Airtable. */
 export async function POST() {
-  const session = await auth();
-  if (!isLeaderRole(session?.user?.role)) {
+  if (!(await allowed("volunteers"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   try {
