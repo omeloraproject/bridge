@@ -12,6 +12,12 @@ declare module "next-auth" {
       role: string | null;
       /** Airtable People record id */
       personId: string;
+      /** Leads, advises, or is signing up a club */
+      clubs: boolean;
+      /** Reviews clubs and fundraisers */
+      staff: boolean;
+      /** Only an advisor, in every club they belong to. */
+      advises: boolean;
     } & DefaultSession["user"];
   }
 
@@ -29,5 +35,8 @@ declare module "@auth/core/jwt" {
     lastName?: string;
     role?: string | null;
     personId?: string;
+    clubs?: boolean;
+    staff?: boolean;
+    advises?: boolean;
   }
 }
