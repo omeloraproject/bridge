@@ -4,24 +4,26 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { ArrowRight, Clock, Loader2 } from "lucide-react";
+import { AuthCard, Button, Notice, textLink } from "@omelora/sunrise";
 import { clearResourceCache } from "@/lib/useCachedResource";
-import { textColor, typography } from "@/styles/typography";
 
 type Props = {
   activityId: string;
-  activity: { name: string; description: string | null; hours: number; variableHours: boolean; status: string | null } | null;
+  activity: { name: string; description: string | null; hours: number; variableHours: boolean; status: string | null; pastDue: boolean; partnerRun: boolean; partner: string | null } | null;
 };
+
+/** Descriptions can hold [text](url) links. Here only the words matter, since the full page is one click away. */
+const plain = (text: string) => text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1");
 
 export function StartActivity({ activityId, activity }: Props) {
   const router = useRouter();
   const { data: session } = useSession();
-  const [state, setState] = useState<"idle" | "saving" | "error">("idle");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const closed = !activity || !["open", "active"].includes(activity.status?.trim().toLowerCase() ?? "");
+  const back = <Link href="/activities" className={textLink}>Go to My Activities</Link>;
 
   const signUp = async () => {
-    setState("saving");
+    setSaving(true);
     setError("");
     try {
       const response = await fetch(`/api/activities/${encodeURIComponent(activityId)}/claim`, { method: "POST" });
@@ -32,54 +34,33 @@ export function StartActivity({ activityId, activity }: Props) {
       if (personId) clearResourceCache(`dashboard:volunteer:${personId}`);
       router.replace(`/activities/${encodeURIComponent(body.claimId)}`);
     } catch (err) {
-      setState("error");
+      setSaving(false);
       setError(err instanceof Error ? err.message : "We couldn't sign you up. Please try again.");
     }
   };
 
+  if (!activity) return <AuthCard title="Activity not found" description="It may have closed or been removed." footer={back}>{null}</AuthCard>;
+
+  const closed = activity.pastDue || !["open", "active"].includes(activity.status?.trim().toLowerCase() ?? "");
+  const who = activity.partner ?? "A partner organization";
+  const facts = [
+    activity.partnerRun ? `Run by ${activity.partner ?? "a partner organization"}` : "Run by Omelora",
+    activity.variableHours ? "Hours vary" : activity.hours > 0 ? `${activity.hours} ${activity.hours === 1 ? "hour" : "hours"}` : null,
+  ].filter(Boolean).join(" · ");
   return (
-    <main className="flex min-h-screen items-center justify-center bg-sunrise-50 px-4 py-10">
-      <div className="w-full max-w-[520px] rounded-xl border border-border bg-background p-6 shadow-lg sm:p-8">
-        {activity ? (
-          <>
-            <p className={`${typography.label} ${textColor.secondary}`}>Sign up for</p>
-            <h1 className={`${typography.pageTitle} mt-2 text-2xl sm:text-3xl ${textColor.primary}`}>{activity.name}</h1>
-            {(activity.variableHours || activity.hours > 0) && (
-              <p className={`${typography.metadata} mt-3 inline-flex items-center gap-1.5 ${textColor.secondary}`}>
-                <Clock className="h-4 w-4" aria-hidden />
-                {activity.variableHours ? "Variable service hours" : `${activity.hours} ${activity.hours === 1 ? "hour" : "hours"}`}
-              </p>
-            )}
-            {activity.description && <p className={`${typography.body} mt-4 ${textColor.primary}`}>{activity.description}</p>}
-            {closed ? (
-              <p className={`${typography.bodySmall} mt-6 rounded-lg bg-primary-soft p-4 ${textColor.primary}`}>This activity isn&apos;t open for signups right now.</p>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={signUp}
-                  disabled={state === "saving"}
-                  className="mt-6 flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-primary text-base font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-70"
-                >
-                  {state === "saving" ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}
-                  {state === "saving" ? "Signing you up…" : "Sign up and start"}
-                  {state !== "saving" && <ArrowRight className="h-5 w-5" aria-hidden />}
-                </button>
-                <p className={`${typography.helper} mt-3 ${textColor.secondary}`}>You&apos;ll go straight to the activity, where you can submit your work.</p>
-              </>
-            )}
-            {error && <p role="alert" className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-foreground">{error}</p>}
-          </>
-        ) : (
-          <>
-            <h1 className={`${typography.sectionTitle} ${textColor.primary}`}>Activity not found</h1>
-            <p className={`${typography.bodySmall} mt-2 ${textColor.secondary}`}>It may have closed or been removed.</p>
-          </>
-        )}
-        <Link href="/activities" className={`${typography.bodySmall} mt-6 inline-block ${textColor.secondary} underline underline-offset-4 hover:text-foreground`}>
-          Go to My Activities
-        </Link>
+    <AuthCard title={activity.name} description={facts} footer={back}>
+      <div className="flex flex-col gap-5">
+        {activity.description && <p className="whitespace-pre-line text-base leading-relaxed">{plain(activity.description)}</p>}
+        {closed ? <Notice>This activity isn&apos;t taking sign-ups right now.</Notice> : <>
+          <p className="text-sm text-muted-foreground">
+            {activity.partnerRun
+              ? `${who} chooses and trains its own volunteers. After you sign up here, you'll get its application. Signing up doesn't guarantee a spot.`
+              : "Next, you'll see the instructions and where to send in your work."}
+          </p>
+          <Button size="lg" className="w-full" onClick={signUp} disabled={saving}>{saving ? "Signing you up…" : "Sign up"}</Button>
+        </>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
-    </main>
+    </AuthCard>
   );
 }

@@ -15,6 +15,7 @@
     "test:clubs": "node --test tests/clubs.test.ts",
     "test:team": "node --test tests/team.test.ts",
     "test:marketing": "node --test tests/graphics.test.ts tests/marketing.test.ts",
+    "test:volunteering": "node --test tests/volunteering.test.ts",
     "sandbox": "node sandbox/services.mjs"
   },
   "dependencies": {

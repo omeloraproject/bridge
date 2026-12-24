@@ -1,3 +1,5 @@
+import { BRAND } from "@omelora/sunrise/brand";
+
 /**
  * Outbound links that appear in more than one place.
  *
@@ -44,5 +46,5 @@ export function emailLink(path: string): string {
   return `${emailLinkBase()}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-/** The volunteer application. */
-export const APPLY_URL = "https://form.fillout.com/t/2VfsyEfiduus";
+/** Where people join as volunteers. The page explains the options and links to the form. */
+export const JOIN_URL = `${BRAND.siteUrl}/volunteer#join`;
