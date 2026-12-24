@@ -1,9 +1,8 @@
 import { auth } from "@/auth";
 import { getPersonById } from "@/lib/airtable/people";
+import { isAdminDirectorRole } from "@/lib/roles";
 
-export function isAdminDirectorRole(role: string | null | undefined) {
-  return role === "Executive Director" || role === "Track Director";
-}
+export { isAdminDirectorRole };
 
 export async function requireAdminDirector() {
   const session = await auth();
