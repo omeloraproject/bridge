@@ -47,7 +47,7 @@ const ACTIVE_STATUS = "Active";
  * Domains that are unambiguous misspellings of a domain used by hundreds of
  * other volunteers, found by edit-distance against the canonical domains in
  * the roster. Mail to these always bounces, and bounce rate is what damages
- * sender reputation — which is shared with Bridge's magic-link sign-ins.
+ * sender reputation — which is shared with Bridge's sign-in codes.
  *
  * Note there is deliberately no "rare domain" filter behind this list: the
  * worst offender, gmail.con, is shared by seven volunteers, which is exactly
@@ -55,7 +55,7 @@ const ACTIVE_STATUS = "Active";
  *
  * These are data-entry errors in the People table. Skipping them here keeps a
  * send clean; correcting the records is the actual fix — until then those
- * volunteers receive nothing from Bridge at all, magic links included.
+ * volunteers receive nothing from Bridge at all, sign-in codes included.
  */
 const UNDELIVERABLE_DOMAINS = new Set([
   "gmail.con",
