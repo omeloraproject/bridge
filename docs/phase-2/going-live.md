@@ -15,8 +15,8 @@ Nothing here has been run. The live sites, database, Airtable and Givebutter are
 
 | Step | What | Settings | Way back |
 | --- | --- | --- | --- |
-| 1 | Deploy Bridge. Its build adds the new `Club*` tables. It changes no existing table. | `CLUBS_ENABLED=1`, `CLUB_ADMIN_EMAILS`, `GIVEBUTTER_API_KEY`, `RESEND_API_KEY` | Unset `CLUBS_ENABLED`. Every club page turns off. The empty tables can stay. |
-| 2 | Deploy Fundraise pointing at Bridge's database. Don't run its own migrations there. | `DATABASE_URL` (Bridge's), `CLUBS_ENABLED=1`, `GIVEBUTTER_WEBHOOK_SECRET` | Restore the old `DATABASE_URL`, unset `CLUBS_ENABLED`. |
+| 1 | Deploy Bridge. Its build adds the new `Club*` tables. It changes no existing table. | `CLUBS_ENABLED=1`, `CLUB_ADMIN_EMAILS`, `GIVEBUTTER_API_KEY`, `RESEND_API_KEY`, `GROUP_CHAT_URL` (Instagram invite link) | Unset `CLUBS_ENABLED`. Every club page turns off. The empty tables can stay. |
+| 2 | Deploy Fundraise pointing at Bridge's database. Don't run its own migrations there. | `DATABASE_URL` (Bridge's), `CLUBS_ENABLED=1`, `GIVEBUTTER_WEBHOOK_SECRET`, `GROUP_CHAT_URL` | Restore the old `DATABASE_URL`, unset `CLUBS_ENABLED`. |
 | 3 | One real purchase, on purpose: a staff member registers a test club, publishes a $1 item, buys it, refunds it. Check it shows once, then as refunded. | | Close the fundraiser. |
 | 4 | Send old sign-up links to Bridge. | Fundraise: `CLUBS_MOVED=1` | Unset it. |
 | 5 | Deploy the website. Its buttons lead to Bridge, so it goes last. | | Redeploy the last version. |
