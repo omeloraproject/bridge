@@ -39,8 +39,8 @@ export function paint(c: Ctx, scene: Scene, fonts: Fonts, pictures: Pictures, sc
       case "shade": {
         if (op.from === "all") { c.fillStyle = alpha("#0d0d18", op.strength); c.fillRect(0, 0, f.w, f.h); return; }
         // The bottom shade reaches higher, because that's where the words are.
-        const top = op.from === "top", reach = f.h * (top ? 0.22 : op.reach ?? 0.66), g = c.createLinearGradient(0, top ? 0 : f.h, 0, top ? reach : f.h - reach), s = top ? Math.min(op.strength, 0.55) : op.strength;
-        for (const [at, a] of [[0, 1], [0.5, 0.82], [0.76, 0.6], [1, 0]]) g.addColorStop(at, alpha("#0d0d18", s * a));
+        const top = op.from === "top", reach = f.h * (top ? 0.27 : op.reach ?? 0.66), g = c.createLinearGradient(0, top ? 0 : f.h, 0, top ? reach : f.h - reach), s = top ? Math.min(op.strength, 0.55) : op.strength;
+        for (const [at, a] of top ? [[0, 1], [0.35, 0.74], [0.65, 0.3], [0.85, 0.08], [1, 0]] : [[0, 1], [0.5, 0.82], [0.74, 0.56], [0.88, 0.2], [1, 0]]) g.addColorStop(at, alpha("#0d0d18", s * a));
         c.fillStyle = g; c.fillRect(0, top ? 0 : f.h - reach, f.w, reach); return;
       }
       case "shape": trace(c, op.shape, op.x, op.y, op.w, op.h); c.fillStyle = op.fill; c.fill(); return;

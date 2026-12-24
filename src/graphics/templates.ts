@@ -70,7 +70,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "event", version: 1, name: "Event or AMA", about: "Something with a date and time", group: "Volunteering", formats: ALL,
-    fields: [title("Headline", "Ask me anything: *paying for college*"), label("Live AMA"), body("Bring your questions about grants, essays and deadlines.", { max: 180 }), date("Date", { required: true }), { id: "time", label: "Time", example: "7:00 pm Eastern", max: 40 }, where("On Discord"), { id: "name", label: "Speaker", example: "Claire Mendes", max: 40 }, { id: "role", label: "About the speaker", example: "Senior at Rice University", max: 70 }, cta("Link in bio to join")],
+    fields: [title("Headline", "Ask me anything: *paying for college*"), label("Event"), body("Bring your questions about grants, essays and deadlines.", { max: 180 }), date("Date", { required: true }), { id: "time", label: "Time", example: "7:00 pm Eastern", max: 40 }, where("On Discord"), { id: "name", label: "Speaker", example: "Claire Mendes", max: 40 }, { id: "role", label: "About the speaker", example: "Senior at Rice University", max: 70 }, cta("Link in bio to join")],
     photos: [photo({ label: "Speaker's photo" })], layouts: ["event"],
     caption: "{title}\n\n{body}\n\n{when}, {time}\n{where}\n\n{cta}.",
   },
@@ -82,7 +82,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "milestone", version: 1, name: "Milestone", about: "One number we've checked", group: "Projects", formats: FEED,
-    fields: [{ id: "stat", label: "Number", example: "192", max: 9, required: true, hint: "Only a number you can back up." }, title("What it counts", "students got *new school supplies*", { max: 90 }), label("Because of you"), body("Clubs and volunteers raised the money and packed every bag.", { max: 200 }), org("Counted by", { label: "Where the number comes from", example: "Delivery report, August 2025", hint: "It shows on the graphic, so people can trust it." }), where("Nsukka, Nigeria")],
+    fields: [{ id: "stat", label: "Number", example: "192", max: 9, required: true, hint: "Only a number you can back up." }, title("What it counts", "students got *new school supplies*", { max: 90 }), label("Because of you"), body("Clubs and volunteers raised the money and packed every bag.", { max: 200 }), org("Counted by", { label: "Where the number comes from", example: "Delivery report, August 2025", required: true, hint: "It shows on the graphic, so people can trust it." }), where("Nsukka, Nigeria")],
     photos: [photo()], layouts: ["number", "number-photo"],
     caption: "{stat} {title}.\n\n{body}",
   },
@@ -94,7 +94,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "fundraiser", version: 1, name: "Fundraiser poster", about: "A QR code people can scan to buy or give", group: "Fundraising", formats: ALL, clubs: true,
-    fields: [title("Headline", "Movie night for a *computer lab*"), body("Every ticket helps build a lab for students in Nigeria.", { max: 160 }), date(), { id: "time", label: "Time", example: "6:00 pm", max: 30 }, where("Student Center, Room 4"), { id: "price", label: "Price", example: "$15", max: 24 }, cta("Scan for tickets"), org("Riverside Key Club", { label: "Club" }), { id: "link", label: "Link for the QR code", example: "https://…", max: 300, kind: "url", required: true, hint: "Scan it with your phone before you print." }, label("Fundraiser")],
+    fields: [title("Headline", "Movie night for a *computer lab*"), body("Every ticket helps build a lab for students in Nigeria.", { max: 160 }), date(), { id: "time", label: "Time", example: "6:00 pm", max: 30 }, where("Student Center, Room 4"), { id: "before", label: "Words before the date", example: "", hint: "Such as \"Order by\".", max: 24 }, { id: "price", label: "Price", example: "$15", max: 24 }, cta("Scan for tickets"), org("Riverside Key Club", { label: "Club" }), { id: "link", label: "Link for the QR code", example: "https://…", max: 300, kind: "url", required: true, hint: "Scan it with your phone before you print." }, label("Fundraiser")],
     photos: [photo()], layouts: ["poster-photo", "poster-type"],
     caption: "{title}\n\n{body}\n\n{when}\n{where}\n{price}",
   },
@@ -122,9 +122,15 @@ export function fillIn(template: Template, text: Record<string, string>): Record
   const day = longDate(out.date ?? "");
   if (day) {
     const short = day.split(", ")[1];
-    out.when = template.id === "opportunity" ? template.dateWords!.replace("{date}", short) : template.group === "Projects" || template.id === "real-photo" || template.id === "club-photos" ? `${short}, ${out.date.slice(0, 4)}` : [day, template.id === "event" ? "" : out.time].filter(Boolean).join(", ");
+    out.when = template.id === "opportunity" ? template.dateWords!.replace("{date}", short) : template.group === "Projects" || template.id === "real-photo" || template.id === "club-photos" ? `${short}, ${out.date.slice(0, 4)}` : `${out.before ? `${out.before} ` : ""}${[day, template.id === "event" ? "" : out.time].filter(Boolean).join(", ")}`;
     out.month = short.split(" ")[0].slice(0, 3); out.day = short.split(" ")[1];
   }
+  return out;
+}
+/** For the preview only: blank required fields show their name, so people see where the words will go. */
+export function withHints(template: Template, text: Record<string, string>) {
+  const out = { ...text };
+  for (const f of template.fields) if (f.required && !out[f.id]?.trim()) out[f.id] = f.kind === "date" ? f.example : f.kind === "url" ? "https://example.org" : f.id === "stat" ? "123" : f.label;
   return out;
 }
 /** What to say under the post, ready to edit. Lines with nothing filled in are dropped. */
