@@ -21,7 +21,7 @@ Object.assign(env, {
   AIRTABLE_API_URL: "http://localhost:4010/v0", AIRTABLE_API_KEY: "sandbox", AIRTABLE_BASE_ID: "appSandbox",
   GIVEBUTTER_API_URL: "http://localhost:4010/gb/v1", GIVEBUTTER_API_KEY: "sandbox", GIVEBUTTER_WEBHOOK_SECRET: "sandbox-webhook-secret",
   GIVEBUTTER_CHECKOUT_URL: "http://localhost:4010/pay",
-  SANDBOX_MAIL_URL: "http://localhost:4010/mail", RESEND_API_KEY: "",
+  SANDBOX_MAIL_URL: "http://localhost:4010/mail", GROUP_CHAT_URL: "https://ig.me/j/SandboxOnly/", RESEND_API_KEY: "",
   DATABASE_URL: db, DATABASE_URL_UNPOOLED: db,
   AUTH_SECRET: "sandbox-only-secret", NEXTAUTH_SECRET: "sandbox-only-secret", NEXTAUTH_URL: `http://localhost:${port}`, AUTH_URL: `http://localhost:${port}`,
   CLUB_ADMIN_EMAILS: "director@example.test", FUNDRAISE_ADMIN_EMAILS: "director@example.test",
