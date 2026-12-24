@@ -42,6 +42,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   const invited = me.canEdit ? open.find((p) => p.id === query.join && !joined.has(p.id)) : undefined;
   const money = moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap((f) => f.costs));
 
+  const chatUrl = participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl || GROUP_CHAT_URL;
   return (
     <DashboardPage width="lg">
       <DashboardHeader title={me.club.name} />
@@ -109,7 +110,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
         <SectionTitle>Need help?</SectionTitle>
         <Rows>
           <Row title="Write to us" text={BRAND.email} href={`mailto:${BRAND.email}`} />
-          {me.as === "advisor" ? null : <Row title="Instagram group chat" text="Optional. Swap ideas with leaders of other clubs. Opens on your phone." href={participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl || GROUP_CHAT_URL} />}
+          {me.as === "advisor" || !chatUrl ? null : <Row title="Instagram group chat" text="Optional. Swap ideas with leaders of other clubs. Opens on your phone." href={chatUrl} />}
           <Row title="Our EIN, and how the money moves" text="Who the money belongs to, and what to give your school." href={`${SITE_URL}/fiscal-sponsorship`} />
           <Row title="For advisors and parents" text="The money, the fees, and what we ask of a school." href={`${SITE_URL}/advisors`} />
         </Rows>
