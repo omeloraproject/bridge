@@ -12,7 +12,7 @@ export const isRecordId = (v: unknown): v is string => typeof v === "string" && 
 export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
 
 const NEEDED = {
-  Projects: ["Project Name", "Card title", "Slug", "Status", "Summary", "Project Summary", "Fundraising Goal", "Club Target", "Campaign Start", "Campaign End", "Registration Open", "Thumbnail", "Booking URL", "Group Chat URL"],
+  Projects: ["Project Name", "Slug", "Status", "Summary", "Project Summary", "Fundraising Goal", "Club Target", "Campaign Start", "Campaign End", "Registration Open", "Thumbnail", "Booking URL", "Group Chat URL"],
   Teams: ["Team Name", "Status", "City", "State", "Location", "Notes", "Reported Raised"],
   Captains: ["Name", "Email", "Identity Key"],
   "Captains History": ["Key", "Captain", "Team", "Participation", "Start Date", "End Date", "Access Status", "Evidence"],
@@ -36,7 +36,7 @@ function toProject(row: Row): Project {
   const f = row.fields;
   const photo = (f.Thumbnail as { url: string; thumbnails?: { large?: { url: string } } }[] | undefined)?.[0];
   return {
-    id: row.id, name: str(f["Card title"]) || str(f["Project Name"]), slug: str(f.Slug), summary: str(f.Summary), story: str(f["Project Summary"]), status: str(f.Status),
+    id: row.id, name: str(f["Project Name"]), slug: str(f.Slug), summary: str(f.Summary), story: str(f["Project Summary"]), status: str(f.Status),
     open: f["Registration Open"] === true && str(f.Status) !== "Completed", start: str(f["Campaign Start"]), end: str(f["Campaign End"]),
     goal: num(f["Fundraising Goal"]), clubTarget: num(f["Club Target"]), imageUrl: photo?.thumbnails?.large?.url ?? photo?.url ?? null,
     chatUrl: /^https:\/\//.test(str(f["Group Chat URL"])) ? str(f["Group Chat URL"]) : "",
@@ -61,7 +61,8 @@ export async function getClub(id: string): Promise<Club | null> {
 /** The club behind a liaison's or staff's invite link, or null if the link isn't real. The code is a Recruitments ID without "rec". */
 export async function clubFromInvite(code: unknown) {
   if (typeof code !== "string" || !/^[a-zA-Z0-9]{14}$/.test(code)) return null;
-  const row = await getRecord<Fields>("Recruitments", "rec" + code);
+  // For a record that doesn't exist, Airtable answers 403 with this message instead of 404.
+  const row = await getRecord<Fields>("Recruitments", "rec" + code).catch((e) => { if (/MODEL_NOT_FOUND/.test(String(e))) return null; throw e; });
   if (!row || str(row.fields.Key).startsWith("application:")) return null;
   const [projectId, teamId] = [links(row.fields.Project), links(row.fields.Team)].map((l) => (l.length === 1 ? l[0] : ""));
   const club = projectId && teamId ? await getClub(teamId) : null;
