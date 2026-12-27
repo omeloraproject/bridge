@@ -10,7 +10,8 @@ import { ReviewPager } from "@/components/reviews/shared/ReviewPager";
 import { ReviewToolbar } from "@/components/reviews/shared/ReviewToolbar";
 import type { ReviewDecision } from "@/components/ReviewConfirmPanel";
 import type { HoursRequest } from "@/lib/airtable";
-import { useCachedResource } from "@/lib/useCachedResource";
+import { loadHours } from "@/lib/directorResources";
+import { updateResource, useCachedResource, whileSaving } from "@/lib/useCachedResource";
 
 const PAGE_SIZE = 25;
 const STATUS_OPTIONS = ["Submitted", "Approved", "Rejected", "All"].map(
@@ -25,6 +26,14 @@ function defaultHoursFor(row: HoursRequest): string {
   return row.hoursRequested == null ? "" : String(row.hoursRequested);
 }
 
+/** Show a request's new status in every list that's already loaded. */
+function showHours(changed: HoursRequest) {
+  for (const { value } of STATUS_OPTIONS) updateResource<HoursRequest[]>(`hours:${value}`, (rows) =>
+    rows.some((row) => row.id === changed.id)
+      ? rows.map((row) => (row.id === changed.id ? changed : row))
+      : value === changed.status ? [changed, ...rows] : rows);
+}
+
 export default function ReviewHoursPage() {
   const { push: toast } = useToast();
   const [search, setSearch] = useState("");
@@ -33,20 +42,14 @@ export default function ReviewHoursPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
   const [hours, setHours] = useState("");
-  const { data, setData, loading, refreshing, refresh } =
-    useCachedResource<HoursRequest[]>(
-      "hours",
-      async () => {
-        const response = await fetch("/api/hours?status=All");
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || "Failed to load hours");
-        return (body.hours ?? []) as HoursRequest[];
-      },
-      {
-        onError: (error) =>
-          toast(error instanceof Error ? error.message : "Failed to load hours", "error"),
-      }
-    );
+  const { data, loading, refreshing, refresh } = useCachedResource<HoursRequest[]>(
+    `hours:${status}`,
+    () => loadHours(status),
+    {
+      background: true,
+      onError: (error) => toast(error instanceof Error ? error.message : "Failed to load hours", "error"),
+    }
+  );
 
   const rows = useMemo(() => data ?? [], [data]);
   const filtered = useMemo(() => {
@@ -96,27 +99,21 @@ export default function ReviewHoursPage() {
     const previous = selected;
     const nextStatus = action === "approve" ? "Approved" : "Rejected";
 
-    setData((current) =>
-      current.map((row) =>
-        row.id === selected.id
-          ? { ...row, status: nextStatus, hoursRequested: awarded ?? row.hoursRequested }
-          : row
-      )
-    );
+    showHours({ ...selected, status: nextStatus, hoursRequested: awarded ?? selected.hoursRequested });
     closeDialog();
 
-    void fetch("/api/hours/review", {
+    void whileSaving(fetch("/api/hours/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, hoursId: selected.id, choice, note: note || undefined, hours: awarded }),
-    })
+    }))
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Background update failed");
         toast(action === "approve" ? "Hours approved" : "Hours not approved");
       })
       .catch((error) => {
-        setData((current) => current.map((row) => (row.id === previous.id ? previous : row)));
+        showHours(previous);
         toast(error instanceof Error ? error.message : "Background update failed", "error");
       });
   };

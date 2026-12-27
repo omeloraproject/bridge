@@ -10,12 +10,29 @@ import { ApplicationsTable } from "@/components/reviews/applications/Application
 import { ReviewPager } from "@/components/reviews/shared/ReviewPager";
 import { ReviewToolbar } from "@/components/reviews/shared/ReviewToolbar";
 import type { Application } from "@/lib/airtable";
-import { useCachedResource } from "@/lib/useCachedResource";
+import { loadApplications, type ApplicationList } from "@/lib/directorResources";
+import { updateResource, useCachedResource, whileSaving } from "@/lib/useCachedResource";
 
 const PAGE_SIZE = 25;
 const STATUS_OPTIONS = ["Submitted", "Accepted", "Rejected", "All"].map(
   (value) => ({ value, label: value })
 );
+
+/** One just decided may already be in the list. */
+function join(rows: Application[], more: Application[]) {
+  const known = new Set(rows.map((row) => row.id));
+  return [...rows, ...more.filter((row) => !known.has(row.id))];
+}
+
+/** Show an application's new status in every list that's already loaded. */
+function showApplication(changed: Application) {
+  for (const { value } of STATUS_OPTIONS) updateResource<ApplicationList>(`applications:${value}`, (list) => ({
+    ...list,
+    rows: list.rows.some((row) => row.id === changed.id)
+      ? list.rows.map((row) => (row.id === changed.id ? changed : row))
+      : value === changed.status ? [changed, ...list.rows] : list.rows,
+  }));
+}
 
 export default function ReviewApplicationsPage() {
   const { push: toast } = useToast();
@@ -26,23 +43,30 @@ export default function ReviewApplicationsPage() {
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
-  const { data, setData, loading, refreshing, refresh } =
-    useCachedResource<Application[]>(
-      `applications:${status}`,
-      async () => {
-        // Load only the selected status; the inbox is small, history is large.
-        const response = await fetch(`/api/applications?status=${encodeURIComponent(status)}`);
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || "Failed to load applications");
-        return (body.applications ?? []) as Application[];
-      },
-      {
-        onError: (error) =>
-          toast(error instanceof Error ? error.message : "Failed to load applications", "error"),
-      }
-    );
+  const { data, setData, loading, refreshing, refresh } = useCachedResource<ApplicationList>(
+    `applications:${status}`,
+    () => loadApplications(status),
+    {
+      // Past applications arrive in pages, so checking again would start them over.
+      background: status === "Submitted",
+      onError: (error) => toast(error instanceof Error ? error.message : "Failed to load applications", "error"),
+    }
+  );
+  const applications = useMemo(() => data?.rows ?? [], [data]);
 
-  const applications = useMemo(() => data ?? [], [data]);
+  // The first 100 show at once. The rest follow while the list is open.
+  const next = data?.next ?? null;
+  const [stoppedAt, setStoppedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!next) return;
+    let here = true;
+    loadApplications(status, next).then(
+      (more) => { if (here) setData((current) => (current.next === next ? { rows: join(current.rows, more.rows), next: more.next } : current)); },
+      () => { if (here) setStoppedAt(next); }
+    );
+    return () => { here = false; };
+  }, [next, status, setData]);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return applications.filter(
@@ -83,7 +107,7 @@ export default function ReviewApplicationsPage() {
     const action = decision;
     const responseText = application.comments ? reply.trim() : "";
     const nextStatus = action === "approve" ? "Accepted" : "Rejected";
-    setData((current) => current.map((item) => (item.id === application.id ? { ...item, status: nextStatus } : item)));
+    showApplication({ ...application, status: nextStatus });
     closeDialog();
 
     const post = (phase: "status" | "followup") =>
@@ -100,7 +124,7 @@ export default function ReviewApplicationsPage() {
         }),
       });
 
-    void post("status")
+    void whileSaving(post("status"))
       .then(async (response) => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Background update failed");
@@ -108,7 +132,7 @@ export default function ReviewApplicationsPage() {
         void post("followup").catch((error) => console.error("[review-applications] follow-up failed:", error));
       })
       .catch((error) => {
-        setData((current) => current.map((item) => (item.id === application.id ? application : item)));
+        showApplication(application);
         toast(error instanceof Error ? error.message : "Background update failed", "error");
       });
   };
@@ -123,6 +147,7 @@ export default function ReviewApplicationsPage() {
       <div>
         <ReviewToolbar options={STATUS_OPTIONS} value={status} onValueChange={setStatus} search={search} onSearchChange={setSearch} searchLabel="search-applications" />
         <ApplicationsTable loading={loading} rows={pageRows} onOpen={openDialog} />
+        {next ? <p role="status" className="mt-3 text-sm text-muted-foreground">{stoppedAt === next ? "Some applications didn't load. Refresh to try again." : `Loading older applications. ${applications.length} so far.`}</p> : null}
         {!loading && pageRows.length > 0 ? <ReviewPager page={safePage} pageCount={pageCount} onPageChange={setPage} /> : null}
       </div>
 

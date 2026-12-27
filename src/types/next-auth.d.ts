@@ -38,5 +38,7 @@ declare module "@auth/core/jwt" {
     clubs?: boolean;
     staff?: boolean;
     advises?: boolean;
+    /** When the role was last looked up, in milliseconds. */
+    checkedAt?: number;
   }
 }

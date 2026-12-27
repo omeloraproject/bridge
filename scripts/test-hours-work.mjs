@@ -273,6 +273,7 @@ test("viewer finalization and retries return Hours, never Contributions", async 
 test("Hours rejection updates one record and a second conflicting decision is rejected", async () => {
   let writes = 0;
   let failSideEffects = false;
+  let director = { personId: "reviewer" };
   const row = { id: "hours", status: "Submitted", assigneeIds: [], firstName: "Volunteer", personName: "Volunteer", personIds: ["person"], workReference: "Legacy:old", description: "Work", linkedActivity: null };
   const route = load("src/app/api/hours/review/route.ts", {
     "next/server": responseAPI,
@@ -286,10 +287,15 @@ test("Hours rejection updates one record and a second conflicting decision is re
     "@/lib/hoursCache": { patchHoursInCache() {}, refreshHoursCache: async () => { if (failSideEffects) throw new Error("Cache refresh unavailable"); } },
     "@/lib/links": { emailLink: () => "https://bridge.example/summary" },
     "@/lib/email": { sendHoursApprovedEmail: async () => {}, sendHoursRejectedEmail: async () => {} },
-    "@/lib/reviewAssignee": { resolveReviewerIdentity: async (user) => user, canReviewHoursAssignment: () => true },
-    "@/lib/roles": { isLeaderRole: (role) => role === "Director" },
+    "@/lib/directorAuth": { currentDirector: async ({ fresh }) => { assert.equal(fresh, true); return director; } },
+    "@/lib/reviewAssignee": { canReviewHoursAssignment: () => true },
     "@/lib/workReview": rules,
   });
+  // Their session still says director, but Airtable doesn't.
+  director = null;
+  const former = await route.POST(requestBody({ hoursId: "hours", action: "approve" }));
+  assert.equal(former.status, 403); assert.equal(writes, 0);
+  director = { personId: "reviewer" };
   const rejected = await route.POST(requestBody({ hoursId: "hours", action: "reject", note: "Revise" }));
   assert.equal(rejected.status, 200); assert.equal(row.status, "Rejected");
   const conflict = await route.POST(requestBody({ hoursId: "hours", action: "approve" }));

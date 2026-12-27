@@ -14,49 +14,20 @@ async function readJson(response: Response) {
 }
 
 export default function DashboardPage() {
-  const { data: session, status: sessionStatus } = useSession();
+  const { data: session } = useSession();
   const firstName = session?.user?.firstName || "there";
-  const personId = session?.user?.personId || "";
-  const leader = isLeaderRole(session?.user?.role);
   const { data, loading, refreshing, refresh } = useCachedResource<DashboardData>(
-    `dashboard:${leader ? "director" : `volunteer:${personId}`}`,
+    "dashboard",
+    // The server knows who is asking, so this doesn't wait for the session to load first.
     async () => {
-      if (leader) {
-        const body = await readJson(await fetch("/api/pending-review-counts"));
-        return {
-          pending: {
-            applications: body.applications ?? 0,
-            hours: body.hours ?? 0,
-            activitiesInProgress: body.activitiesInProgress ?? 0,
-          },
-          hoursSummary: null,
-          claimed: [],
-        };
-      }
-      if (!personId) {
-        return {
-          pending: null,
-          hoursSummary: { approvedThisMonth: 0, pendingReview: 0, lifetimeTotal: 0 },
-          claimed: [],
-        };
-      }
-
       const body = await readJson(await fetch("/api/dashboard"));
-      return {
-        pending: null,
-        hoursSummary: {
-          approvedThisMonth: body.hoursSummary?.approvedThisMonth ?? 0,
-          pendingReview: body.hoursSummary?.pendingReview ?? 0,
-          lifetimeTotal: body.hoursSummary?.lifetimeTotal ?? 0,
-        },
-        claimed: (body.activities ?? []) as ClaimedActivity[],
-      };
+      return body.leader
+        ? { leader: true, pending: body.pending, hoursSummary: null, claimed: [] }
+        : { leader: false, pending: null, hoursSummary: body.hoursSummary, claimed: (body.activities ?? []) as ClaimedActivity[] };
     },
-    {
-      enabled: sessionStatus !== "loading",
-      onError: (error) => console.error("[dashboard]", error),
-    }
+    { background: true, onError: (error) => console.error("[dashboard]", error) }
   );
+  const leader = data?.leader ?? isLeaderRole(session?.user?.role);
 
   const handleRefresh = async () => {
     // Volunteers' own changes clear the cache as they happen; only directors force a reload.

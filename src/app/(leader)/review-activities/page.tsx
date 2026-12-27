@@ -8,11 +8,10 @@ import { useToast } from "@/components/ToastProvider";
 import { ActivitiesTable } from "@/components/reviews/activities/ActivitiesTable";
 import { ActivityDialog } from "@/components/reviews/activities/ActivityDialog";
 import { DiscordDialog } from "@/components/reviews/activities/DiscordDialog";
-import { toReviewActivity } from "@/components/reviews/activities/activity";
 import type { ReviewActivity } from "@/components/reviews/activities/types";
-import type { Activity } from "@/lib/airtable";
 import type { ReviewActivityStatus } from "@/lib/leader-types";
-import { useCachedResource } from "@/lib/useCachedResource";
+import { loadActivities } from "@/lib/directorResources";
+import { useCachedResource, whileSaving } from "@/lib/useCachedResource";
 
 const TABS: ReviewActivityStatus[] = ["Submitted", "Active", "Closed"];
 
@@ -24,17 +23,9 @@ export default function ReviewActivitiesPage() {
   const { data, setData, loading, refreshing, refresh } =
     useCachedResource<ReviewActivity[]>(
       "activities",
-      async () => {
-        const response = await fetch("/api/activities");
-        const body = await response.json();
-        if (!response.ok) throw new Error(body.error || "Failed to load activities");
-        return (body.activities as Activity[]).reduce<ReviewActivity[]>((result, activity) => {
-          const reviewActivity = toReviewActivity(activity);
-          if (reviewActivity) result.push(reviewActivity);
-          return result;
-        }, []);
-      },
+      loadActivities,
       {
+        background: true,
         onError: (error) =>
           toast(error instanceof Error ? error.message : "Failed to load activities", "error"),
       }
@@ -54,11 +45,11 @@ export default function ReviewActivitiesPage() {
     setData((current) => current.map((activity) => (activity.id === id ? { ...activity, status } : activity)));
     setSelectedId(null);
     try {
-      const response = await fetch("/api/activities", {
+      const response = await whileSaving(fetch("/api/activities", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activityId: id, status }),
-      });
+      }));
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Failed to update activity");
       toast("Activity status updated");

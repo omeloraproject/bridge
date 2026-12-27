@@ -59,7 +59,7 @@ export default function ActivityViewerPage() {
     const personId = session?.user?.personId;
     if (personId) {
       clearResourceCache(`person-hours:${personId}`);
-      clearResourceCache(`dashboard:volunteer:${personId}`);
+      clearResourceCache("dashboard");
     }
   };
   const visibleClaim = data?.claim || cachedClaim;
@@ -69,7 +69,7 @@ export default function ActivityViewerPage() {
       : visibleClaim ? { claim: { ...visibleClaim, fields: { ...visibleClaim.fields, ...fields } }, hours: [] } : previous);
     clearResourceCache("my-activities");
     const personId = session?.user?.personId;
-    if (personId) clearResourceCache(`dashboard:volunteer:${personId}`);
+    if (personId) clearResourceCache("dashboard");
   };
   const recentHours = recentHoursByClaim[claimId] ?? [];
   const visibleHours = [...recentHours, ...(data?.hours ?? []).filter((row) => !recentHours.some((recent) => recent.id === row.id))];

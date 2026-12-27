@@ -33,6 +33,10 @@ function tableTag(table: string) {
   return `airtable:${table}`;
 }
 
+function snapshotTag(table: string) {
+  return `airtable-snapshot:${table}`;
+}
+
 /**
  * A whole table (or one filtered slice of it) from Vercel's shared data cache.
  * The cache survives server restarts, expires after a minute so edits made
@@ -47,10 +51,24 @@ export function cachedRecords<TFields>(table: string, filterByFormula?: string, 
   )();
 }
 
-/** Drop the cached copies of a table after it changes. */
-export function invalidateTable(table: string) {
+/**
+ * Like cachedRecords, but a change to the table never makes anyone wait: they get the
+ * last copy at once while a new one loads behind it. Only for looking things up, such as
+ * the volunteer list. Anything that decides or saves needs cachedRecords or a direct read.
+ */
+export function snapshotRecords<TFields>(table: string, fields?: string[], seconds = TABLE_CACHE_SECONDS): Promise<AirtableRecord<TFields>[]> {
+  return unstable_cache(
+    () => listAllRecords<TFields>(table, { fields }),
+    ["airtable-snapshot-v1", table, ...(fields ?? [])],
+    { tags: [snapshotTag(table)], revalidate: seconds }
+  )();
+}
+
+/** Drop the cached copies of a table after it changes. `all` also drops snapshots, for a Refresh button. */
+export function invalidateTable(table: string, { all = false } = {}) {
   try {
     revalidateTag(tableTag(table), { expire: 0 });
+    revalidateTag(snapshotTag(table), all ? { expire: 0 } : "max");
   } catch (error) {
     // Outside a Next.js request (scripts, tests) there is no cache to clear.
     if (LOG_TIMING) console.warn(`[airtable] could not invalidate ${table}:`, error instanceof Error ? error.message : error);
@@ -76,11 +94,33 @@ export function recordIdOrFormula(ids: string[]): string {
   return `OR(${unique.map((id) => `RECORD_ID()='${escapeFormulaString(id)}'`).join(",")})`;
 }
 
+/** Up to 100 records. Pass `offset` from the last page to get the next one. */
+export async function listPage<TFields>(
+  table: string,
+  options: { filterByFormula?: string; fields?: string[]; offset?: string | null }
+): Promise<AirtableListResponse<TFields>> {
+  const { apiKey, baseId } = getConfig();
+  const params = new URLSearchParams({ pageSize: "100" });
+  if (options.offset) params.set("offset", options.offset);
+  if (options.filterByFormula) params.set("filterByFormula", options.filterByFormula);
+  for (const field of options.fields ?? []) params.append("fields[]", field);
+  const response = await fetch(
+    `${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}?${params}`,
+    {
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      cache: "no-store",
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`Airtable ${table} list failed (${response.status}): ${await response.text()}`);
+  }
+  return (await response.json()) as AirtableListResponse<TFields>;
+}
+
 export async function listAllRecords<TFields>(
   table: string,
   options?: { filterByFormula?: string; debugLabel?: string; fields?: string[] }
 ): Promise<AirtableRecord<TFields>[]> {
-  const { apiKey, baseId } = getConfig();
   const records: AirtableRecord<TFields>[] = [];
   let offset: string | undefined;
   const started = Date.now();
@@ -88,21 +128,7 @@ export async function listAllRecords<TFields>(
 
   do {
     pages += 1;
-    const params = new URLSearchParams({ pageSize: "100" });
-    if (offset) params.set("offset", offset);
-    if (options?.filterByFormula) params.set("filterByFormula", options.filterByFormula);
-    for (const field of options?.fields ?? []) params.append("fields[]", field);
-    const response = await fetch(
-      `${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}?${params}`,
-      {
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        cache: "no-store",
-      }
-    );
-    if (!response.ok) {
-      throw new Error(`Airtable ${table} list failed (${response.status}): ${await response.text()}`);
-    }
-    const data = (await response.json()) as AirtableListResponse<TFields>;
+    const data = await listPage<TFields>(table, { ...options, offset });
     records.push(...(data.records ?? []));
     offset = data.offset;
   } while (offset);

@@ -1,4 +1,4 @@
-import { cachedRecords, invalidateTable, asStringArray, formatTrack, getConfig, getRecord, hasStringValue, listRecordsByIds, updateRecord, type AirtableAttachment } from "./client";
+import { cachedRecords, invalidateTable, snapshotRecords, asStringArray, formatTrack, getConfig, getRecord, hasStringValue, listRecordsByIds, recordIdOrFormula, updateRecord, type AirtableAttachment } from "./client";
 import type { ReviewUpdateMeta } from "./applications";
 import { fetchAllActivities, mapActivityRecord, type Activity, type ActivityFields } from "./activities";
 
@@ -318,6 +318,49 @@ export async function fetchAllHours(): Promise<HoursRequest[]> {
       ].map((submission) => [submission.id, submission])).values())
     );
   });
+}
+
+/** Requests waiting for a decision, without their evidence. One small request, so it's always up to date. */
+async function fetchWaitingRecords() {
+  return cachedRecords<HoursFields>("Hours", "{Status}='Submitted'");
+}
+
+const activitiesById = (activities: Activity[]) => new Map(activities.map((activity) => [activity.id, linkedActivityInfo(activity)]));
+const withActivity = (record: Parameters<typeof mapHoursRecord>[0], byId: Map<string, LinkedActivityInfo>, submissions: Submission[] = []) =>
+  mapHoursRecord(record, byId.get(asStringArray(record.fields["Linked Activity"])[0]) ?? null, submissions);
+
+/** Just enough to count what's waiting. */
+export async function fetchWaitingHoursBasics(): Promise<HoursRequest[]> {
+  return (await fetchWaitingRecords()).map((record) => mapHoursRecord(record)).filter((row) => row.status === "Submitted");
+}
+
+/** The review queue, with each request's activity and evidence. */
+export async function fetchWaitingHours(): Promise<HoursRequest[]> {
+  const activities = fetchAllActivities().then(activitiesById);
+  // Reported below. This keeps a failure here from stopping the server if the next line fails first.
+  activities.catch(() => {});
+  const records = await fetchWaitingRecords();
+  const ids = [...new Set(records.flatMap((record) => asStringArray(record.fields["Linked Submissions"])))].sort();
+  // A few exact lookups beat reading every submission ever made. Past a few, the whole table is quicker.
+  const chunks = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, index * 50 + 50));
+  const [byId, evidence] = await Promise.all([
+    activities,
+    chunks.length > 3
+      ? cachedRecords<SubmissionFields>("Submissions")
+      : Promise.all(chunks.map((chunk) => cachedRecords<SubmissionFields>("Submissions", recordIdOrFormula(chunk)))).then((pages) => pages.flat()),
+  ]);
+  const submissions = new Map(evidence.map((record) => [record.id, record]));
+  return records.map((record) => withActivity(record, byId, asStringArray(record.fields["Linked Submissions"]).flatMap((id) => {
+    const submission = submissions.get(id);
+    return submission ? [mapSubmissionRecord(submission)] : [];
+  }))).filter((row) => row.status === "Submitted");
+}
+
+/** Everyone's hours for the volunteer list, without evidence. May be one load behind. */
+export async function fetchHoursHistory(): Promise<HoursRequest[]> {
+  const [records, activities] = await Promise.all([snapshotRecords<HoursFields>("Hours"), fetchAllActivities()]);
+  const byId = activitiesById(activities);
+  return records.map((record) => withActivity(record, byId));
 }
 
 function linkedActivityInfo(mapped: Activity): LinkedActivityInfo {

@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
 import { createProjectActivity } from "@/lib/airtable/activities";
-import { getRecord, listAllRecords } from "@/lib/airtable/client";
+import { getRecord, snapshotRecords } from "@/lib/airtable/client";
 import { refreshActivitiesCache } from "@/lib/activitiesCache";
 import { PROJECT_ACTIVITY_TEMPLATES, type ProjectActivityCategory } from "@/lib/activityTemplates";
-import { requireAdminDirector } from "@/lib/directorAuth";
+import { currentDirector, requireAdminDirector } from "@/lib/directorAuth";
 
 export const dynamic = "force-dynamic";
 export async function GET() {
-  if (!await requireAdminDirector()) {
-    return NextResponse.json(
-      { error: "Director access required" }, { status: 403 }
-    );
-  }
-
   try {
-    const projects = await listAllRecords<Record<string, unknown>>("tbl8zopFSkXIzDKpQ");
+    const [director, projects, partnerships] = await Promise.all([
+      currentDirector({ admin: true }),
+      snapshotRecords<Record<string, unknown>>("Projects"),
+      snapshotRecords<Record<string, unknown>>("Partnerships", ["Name"]),
+    ]);
+    if (!director) return NextResponse.json({ error: "Director access required" }, { status: 403 });
     const options = projects
       .filter(project => !project.fields["Action Model"])
       .map(project => ({
@@ -24,7 +23,6 @@ export async function GET() {
         country: "",
       }));
 
-    const partnerships = await listAllRecords<Record<string, unknown>>("Partnerships");
     const partners = partnerships.map(partner => ({
       id: partner.id,
       name: String(partner.fields["Name"] || "Unnamed partnership"),

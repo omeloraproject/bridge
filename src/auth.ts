@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getPersonByEmailDirect } from "@/lib/airtable";
 import { isVolunteer } from "@/lib/airtable/people";
 import { sendMail } from "@/lib/mail";
+import { recentPerson } from "@/lib/recentPerson";
 import { canSendCode, newCode, withCodes } from "@/lib/sign-in-code";
 import { clubsOf, isStaff, memberships } from "@/lib/clubs/access";
 import { BRAND } from "@omelora/sunrise/brand";
@@ -18,6 +19,7 @@ async function hasClubBusiness(email: string) {
   ]);
   return !!registration || !!invite || (await clubsOf(email, { fresh: true })).size > 0;
 }
+const DAY = 24 * 60 * 60 * 1000;
 const clubsOn = () => process.env.CLUBS_ENABLED === "1";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -86,6 +88,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const roles = clubsOn() ? [...(await clubsOf(email.toLowerCase())).values()] : [];
           token.advises = roles.length > 0 && roles.every((as) => as === "advisor");
           token.staff = clubsOn() && (await isStaff(email.toLowerCase()));
+          token.checkedAt = Date.now();
+        }
+      } else if (token.email && Date.now() - Number(token.checkedAt ?? 0) > DAY) {
+        // Sign-ins last for months, so look again each day for a new role. Pages that matter also check for themselves.
+        try {
+          const person = await recentPerson(token.email);
+          const volunteer = !!person && isVolunteer(person);
+          token.personId = volunteer ? person.id : "";
+          token.role = volunteer ? person.role : null;
+          token.checkedAt = Date.now();
+        } catch (error) {
+          // Airtable being down shouldn't sign anyone out. Try again next time.
+          console.error("[auth] couldn't check the role:", error instanceof Error ? error.message : error);
         }
       }
       return token;
