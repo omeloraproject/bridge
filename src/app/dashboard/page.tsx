@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { after } from "next/server";
 import { SectionTitle, textLink } from "@omelora/sunrise";
-import type { Session } from "next-auth";
 import { auth } from "@/auth";
 import { KnownSession } from "@/components/KnownSession";
 import { Plan } from "@/components/clubs/Plan";
@@ -15,6 +14,7 @@ import { upNext } from "@/lib/clubs/plan";
 import { isActive, planFor, projectCards } from "@/lib/clubs/project-health";
 import { allClubs, read } from "@/lib/clubs/records";
 import { pretendToday } from "@/lib/clubs/reminders";
+import { currentDirector } from "@/lib/directorAuth";
 import { getPendingReviewCounts } from "@/lib/pendingReview";
 import { isLeaderRole } from "@/lib/roles";
 
@@ -26,7 +26,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   if (!isLeaderRole(user?.role)) return <KnownSession session={session}><Dashboard /></KnownSession>;
   const clubs = process.env.CLUBS_ENABLED === "1";
   after(() => getOthersReady(clubs));
-  const pending = drawPending(user!), projects = clubs ? drawProjects(!!user?.staff, today ?? null) : null;
+  const pending = drawPending(), projects = clubs ? drawProjects(!!user?.staff, today ?? null) : null;
   // A placeholder stays up for about a third of a second once it's shown, so only show one when Airtable is slow to answer.
   const ready = await Promise.race([Promise.all([pending, projects]), new Promise<null>((done) => setTimeout(() => done(null), 200))]);
   return (
@@ -51,8 +51,8 @@ async function getOthersReady(clubs: boolean) {
   } catch (error) { console.error("[dashboard] getting other pages ready", error); }
 }
 
-async function drawPending(user: Session["user"]) {
-  const pending = await getPendingReviewCounts(user).catch((error) => { console.error("[dashboard] counts", error); return null; });
+async function drawPending() {
+  const pending = await getPendingReviewCounts(currentDirector()).catch((error) => { console.error("[dashboard] counts", error); return null; });
   return pending ? <LeaderSummary loading={false} pending={pending} /> : <p className="text-base text-muted-foreground">We couldn&apos;t load what&apos;s waiting for you. Refresh to try again.</p>;
 }
 

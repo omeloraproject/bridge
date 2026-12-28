@@ -7,6 +7,7 @@ import { getPersonByEmailDirect } from "@/lib/airtable";
 import { isVolunteer } from "@/lib/airtable/people";
 import { volunteerAccountOf } from "@/lib/linked-accounts";
 import { sendMail } from "@/lib/mail";
+import { recentPerson } from "@/lib/recentPerson";
 import { isLeaderRole } from "@/lib/roles";
 import { canSendCode, newCode, withCodes } from "@/lib/sign-in-code";
 import { clubsOf, isStaff, memberships } from "@/lib/clubs/access";
@@ -20,6 +21,7 @@ async function hasClubBusiness(email: string) {
   ]);
   return !!registration || !!invite || (await clubsOf(email, { fresh: true })).size > 0;
 }
+const DAY = 24 * 60 * 60 * 1000;
 const clubsOn = () => process.env.CLUBS_ENABLED === "1";
 
 /** What the session remembers about someone. */
@@ -34,7 +36,7 @@ async function claimsFor(email: string) {
   return {
     email, firstName: person?.fields["First Name"]?.trim() || asLeader.split(" ")[0] || "", lastName: person?.fields["Last Name"]?.trim() || asLeader.split(" ").slice(1).join(" "),
     personId: volunteer ? person.id : "", role: volunteer ? person.role : null,
-    clubs: business, advises: roles.length > 0 && roles.every((as) => as === "advisor"), staff,
+    clubs: business, advises: roles.length > 0 && roles.every((as) => as === "advisor"), staff, checkedAt: Date.now(),
   };
 }
 
@@ -96,6 +98,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (claims?.personId) return Object.assign(token, claims, { viewingFrom: own });
         }
         if (view === "director" && token.viewingFrom && volunteerAccountOf(token.viewingFrom) === own.toLowerCase()) return Object.assign(token, await claimsFor(token.viewingFrom), { viewingFrom: null });
+      }
+      // Sign-ins last for months, so look again each day for a new role. Pages that matter also check for themselves.
+      if (own && Date.now() - Number(token.checkedAt ?? 0) > DAY) {
+        try {
+          const person = await recentPerson(own), volunteer = !!person && isVolunteer(person);
+          Object.assign(token, { personId: volunteer ? person.id : "", role: volunteer ? person.role : null, checkedAt: Date.now() });
+        } catch (error) {
+          // Airtable being down shouldn't sign anyone out. Try again next time.
+          console.error("[auth] couldn't check the role:", error instanceof Error ? error.message : error);
+        }
       }
       return token;
     },

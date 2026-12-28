@@ -31,7 +31,7 @@ export function StartActivity({ activityId, activity }: Props) {
       if (!response.ok) throw new Error(body.error || "We couldn't sign you up. Please try again.");
       clearResourceCache("my-activities");
       const personId = session?.user?.personId;
-      if (personId) clearResourceCache(`dashboard:volunteer:${personId}`);
+      if (personId) clearResourceCache("dashboard");
       router.replace(`/activities/${encodeURIComponent(body.claimId)}`);
     } catch (err) {
       setSaving(false);

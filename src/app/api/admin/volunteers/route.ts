@@ -1,23 +1,28 @@
 import { NextResponse } from "next/server";
-import { fetchAllHours } from "@/lib/airtable/hours";
+import { fetchHoursHistory, type HoursRequest } from "@/lib/airtable/hours";
 import { fetchPeopleDirectory } from "@/lib/airtable/people";
-import { requireAdminDirector } from "@/lib/directorAuth";
+import { currentDirector } from "@/lib/directorAuth";
 
 export const dynamic = "force-dynamic";
+/** One shared sorter. Making one for each comparison is slow with thousands of names. */
+const byName = new Intl.Collator();
 function sixMonthsAgo() {
   const date = new Date();
   date.setUTCMonth(date.getUTCMonth() - 6);
   return date.toISOString().slice(0, 10);
 }
 export async function GET() {
-  if (!await requireAdminDirector({ recent: true })) return NextResponse.json({ error: "Director access required" }, { status: 403 });
   try {
-    const [people, hours] = await Promise.all([fetchPeopleDirectory(), fetchAllHours()]);
+    const [director, people, hours] = await Promise.all([currentDirector({ admin: true }), fetchPeopleDirectory(), fetchHoursHistory()]);
+    if (!director) return NextResponse.json({ error: "Director access required" }, { status: 403 });
+    const hoursByPerson = new Map<string, HoursRequest[]>();
+    for (const row of hours) for (const id of new Set(row.personIds)) {
+      const rows = hoursByPerson.get(id);
+      if (rows) rows.push(row); else hoursByPerson.set(id, [row]);
+    }
     const cutoff = sixMonthsAgo();
-    const byPerson = new Map<string, typeof hours>();
-    for (const h of hours) for (const id of h.personIds) byPerson.set(id, [...(byPerson.get(id) ?? []), h]);
     const memberRows = people.map(person => {
-      const rows = byPerson.get(person.id) ?? [];
+      const rows = hoursByPerson.get(person.id) ?? [];
       const approved = rows.filter(h => h.status === "Approved");
       const active = approved.some(h => (h.endDate || h.date || h.submittedAt).slice(0, 10) >= cutoff);
       return {
@@ -34,7 +39,7 @@ export async function GET() {
         activeVolunteers: memberRows.filter(m => m.active).length,
         approvedHours: memberRows.reduce((sum, m) => sum + m.approvedHours, 0),
       },
-      members: memberRows.sort((a, b) => a.name.localeCompare(b.name)),
+      members: memberRows.sort((a, b) => byName.compare(a.name, b.name)),
     });
   } catch { return NextResponse.json({ error: "Unable to load volunteer data." }, { status: 503 }); }
 }

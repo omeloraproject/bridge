@@ -8,8 +8,8 @@ import {
 import { invalidateTable } from "@/lib/airtable/client";
 
 /** Clear the cached inbox, e.g. after an edit made directly in Airtable. */
-export async function refreshApplicationsCache(): Promise<void> {
-  invalidateTable("Applications");
+export async function refreshApplicationsCache(options?: { all?: boolean }): Promise<void> {
+  invalidateTable("Applications", options);
 }
 
 /**

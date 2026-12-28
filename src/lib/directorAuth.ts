@@ -1,24 +1,31 @@
 import { auth } from "@/auth";
 import { getPersonById } from "@/lib/airtable/people";
-import { isAdminDirectorRole } from "@/lib/roles";
+import { recentPerson } from "@/lib/recentPerson";
+import type { ReviewerIdentity } from "@/lib/reviewAssignee";
+import { isAdminDirectorRole, isLeaderRole } from "@/lib/roles";
 
 export { isAdminDirectorRole };
 
-const checked = new Map<string, { director: NonNullable<Awaited<ReturnType<typeof ask>>>; at: number }>();
-/** Checked against Airtable, not the saved session. `recent` is for opening a page: it can use a yes from the last minute. */
-export async function requireAdminDirector({ recent = false } = {}) {
+/** For anything that saves. Asks Airtable every time. */
+export async function requireAdminDirector() {
   const session = await auth();
   const personId = session?.user?.personId || "";
   if (!personId) return null;
-  const last = checked.get(personId);
-  if (recent && last && Date.now() - last.at < 60_000) return last.director;
-  const director = await ask(personId);
-  if (director) checked.set(personId, { director, at: Date.now() }); else checked.delete(personId);
-  return director;
-}
-async function ask(personId: string) {
   const person = await getPersonById(personId);
   return person && isAdminDirectorRole(person.role)
     ? { personId, role: person.role, person }
     : null;
+}
+
+/**
+ * The signed-in director, or null. Goes by their role in Airtable, not the one saved when they
+ * signed in, so someone who stops being a director loses access. Pages may go by a role up to
+ * five minutes old. Pass `fresh` before saving a decision.
+ */
+export async function currentDirector({ fresh = false, admin = false } = {}): Promise<ReviewerIdentity | null> {
+  const email = (await auth())?.user?.email?.trim();
+  if (!email) return null;
+  const person = await recentPerson(email, { fresh });
+  if (!person || !(admin ? isAdminDirectorRole : isLeaderRole)(person.role)) return null;
+  return { email, personId: person.id };
 }

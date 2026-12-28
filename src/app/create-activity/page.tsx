@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button, Input, Notice, PageHeader, ReviewPage, Select, Textarea, buttonClasses, textLink } from "@omelora/sunrise";
 import { AppShell } from "@/components/AppShell";
+import { loadActivityChoices } from "@/lib/directorResources";
+import { clearResourceCache, useCachedResource } from "@/lib/useCachedResource";
 import { PROJECT_ACTIVITY_TEMPLATES, type ProjectActivityCategory } from "@/lib/activityTemplates";
 
-type Center = { id: string; name: string; location: string; country: string };
-type Partner = { id: string; name: string };
 type OpportunitySource = "Project" | "Partnership" | "Internal";
 type ActivityForm = {
   source: OpportunitySource;
@@ -15,12 +15,12 @@ type ActivityForm = {
   applicationCredit: boolean; name: string; track: string; projectId: string; description: string; instructions: string; capacity: number; hoursValue: number; startDate: string; endDate: string };
 export default function CreateActivityPage() {
   const categories = Object.keys(PROJECT_ACTIVITY_TEMPLATES) as ProjectActivityCategory[];
-  const [centers, setCenters] = useState<Center[]>([]), [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
-  const [partners, setPartners] = useState<Partner[]>([]);
+  const [error, setError] = useState(""), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
   const [category, setCategory] = useState<ProjectActivityCategory>("Letters");
   const template = useMemo(() => PROJECT_ACTIVITY_TEMPLATES[category], [category]);
   const [form, setForm] = useState<ActivityForm>({ source: "Internal", partnerId: "", applicationUrl: "", applicationCredit: false, name: "", track: "Education", projectId: "", description: "", instructions: template.instructions, capacity: 5, hoursValue: 0, startDate: "", endDate: "" });
-  useEffect(() => { fetch("/api/admin/activities").then(async r => { const b = await r.json(); if (!r.ok) throw new Error(b.error); setCenters(b.centers); setPartners(b.partners || []); }).catch(e => setError(e.message)); }, []);
+  const { data: choices } = useCachedResource("create-activity", loadActivityChoices, { background: true, onError: (e) => setError(e instanceof Error ? e.message : "Unable to load eligible projects.") });
+  const centers = choices?.centers ?? [], partners = choices?.partners ?? [];
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) { setForm(current => ({ ...current, [key]: value })); }
   function chooseCategory(value: ProjectActivityCategory) {
     setCategory(value); const next = PROJECT_ACTIVITY_TEMPLATES[value];
@@ -36,6 +36,7 @@ export default function CreateActivityPage() {
       const response = await fetch("/api/admin/activities", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, category }) });
       const body = await response.json(); if (!response.ok) throw new Error(body.error);
       setMessage(`“${body.activity.name}” was created as Submitted. Review and approve it before volunteers can sign up.`);
+      clearResourceCache("activities");
       setForm(current => ({ ...current, name: "", description: "" }));
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }

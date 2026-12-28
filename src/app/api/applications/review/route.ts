@@ -9,10 +9,8 @@ import {
   type ReviewUpdateMeta,
 } from "@/lib/airtable";
 import { findOrCreatePersonByEmail } from "@/lib/peopleCache";
-import {
-  isAssignedToReviewer,
-  resolveReviewerIdentity,
-} from "@/lib/reviewAssignee";
+import { currentDirector } from "@/lib/directorAuth";
+import { isAssignedToReviewer } from "@/lib/reviewAssignee";
 import {
   sendCommentReplyEmail,
   sendVolunteerAcceptanceEmail,
@@ -64,8 +62,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const reviewer = await resolveReviewerIdentity(session.user);
-    const found = await fetchApplicationById(applicationId);
+    const [reviewer, found] = await Promise.all([currentDirector({ fresh: true }), fetchApplicationById(applicationId)]);
+    if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const app = found && isAssignedToReviewer(found.assigneeIds, reviewer) ? found : null;
     if (!app) {
       return NextResponse.json(

@@ -27,7 +27,7 @@ export const authConfig = {
   },
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, // 30 days
+    maxAge: 180 * 24 * 60 * 60, // 180 days, starting over with every visit
   },
   callbacks: {
     /**

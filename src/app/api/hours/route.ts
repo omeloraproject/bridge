@@ -2,11 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getHoursRequests } from "@/lib/hoursCache";
 import type { HoursStatus } from "@/lib/airtable";
-import {
-  canReviewHoursAssignment,
-  resolveReviewerIdentity,
-} from "@/lib/reviewAssignee";
-import { isLeaderRole } from "@/lib/roles";
+import { fetchWaitingHours } from "@/lib/airtable/hours";
+import { currentDirector } from "@/lib/directorAuth";
+import { canReviewHoursAssignment } from "@/lib/reviewAssignee";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +15,6 @@ export async function GET(request: NextRequest) {
   if (!user?.email && !user?.personId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isLeaderRole(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const statusParam = request.nextUrl.searchParams.get("status") || "All";
   const status =
@@ -26,8 +23,12 @@ export async function GET(request: NextRequest) {
       : (statusParam as HoursStatus);
 
   try {
-    const reviewer = await resolveReviewerIdentity(user);
-    const hours = (await getHoursRequests(status)).filter((row) =>
+    const [reviewer, rows] = await Promise.all([
+      currentDirector(),
+      status === "Submitted" ? fetchWaitingHours() : getHoursRequests(status),
+    ]);
+    if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const hours = rows.filter((row) =>
       row.status !== "Draft" && canReviewHoursAssignment(row.assigneeIds, reviewer)
     );
     return NextResponse.json({ hours, count: hours.length });

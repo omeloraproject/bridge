@@ -19,7 +19,7 @@ export function Dashboard() {
   const { data: session, status: sessionStatus } = useSession();
   const personId = session?.user?.personId || "";
   const { data, loading, refreshing, refresh } = useCachedResource<DashboardData>(
-    `dashboard:volunteer:${personId}`,
+    "dashboard",
     async () => {
       if (!personId) return { hoursSummary: { approvedThisMonth: 0, pendingReview: 0, lifetimeTotal: 0 }, claimed: [] };
       const body = await readJson(await fetch("/api/dashboard"));
@@ -34,6 +34,7 @@ export function Dashboard() {
     },
     {
       enabled: sessionStatus !== "loading",
+      background: true,
       onError: (error) => console.error("[dashboard]", error),
     }
   );

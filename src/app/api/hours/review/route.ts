@@ -16,11 +16,8 @@ import {
   sendHoursApprovedEmail,
   sendHoursRejectedEmail,
 } from "@/lib/email";
-import {
-  canReviewHoursAssignment,
-  resolveReviewerIdentity,
-} from "@/lib/reviewAssignee";
-import { isLeaderRole } from "@/lib/roles";
+import { currentDirector } from "@/lib/directorAuth";
+import { canReviewHoursAssignment } from "@/lib/reviewAssignee";
 import { submissionValidationError } from "@/lib/workReview";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +63,6 @@ export async function POST(request: NextRequest) {
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isLeaderRole(session.user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   let body: ActionBody;
   try {
@@ -88,8 +84,8 @@ export async function POST(request: NextRequest) {
 
   return withProjectLock(`hours-review:${hoursId}`, async () => {
     try {
-      const reviewer = await resolveReviewerIdentity(session.user);
-      const row = await fetchHoursRequestById(hoursId);
+      const [reviewer, row] = await Promise.all([currentDirector({ fresh: true }), fetchHoursRequestById(hoursId)]);
+      if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       if (!row || !canReviewHoursAssignment(row.assigneeIds, reviewer)) {
         return NextResponse.json(
           { error: "Hours request not found" },

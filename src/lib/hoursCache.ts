@@ -13,9 +13,9 @@ import { invalidateTable } from "@/lib/airtable/client";
  * Writes through Bridge clear it automatically; call this after a change
  * Bridge did not make itself, or to force fresh data.
  */
-export async function refreshHoursCache(): Promise<void> {
-  invalidateTable("Hours");
-  invalidateTable("Submissions");
+export async function refreshHoursCache(options?: { all?: boolean }): Promise<void> {
+  invalidateTable("Hours", options);
+  invalidateTable("Submissions", options);
 }
 
 /** Hours requests, optionally filtered by Status. */

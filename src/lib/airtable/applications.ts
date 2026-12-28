@@ -1,4 +1,4 @@
-import { cachedRecords, escapeFormulaString, getRecord, asStringArray, createRecord, formatTrack, listAllRecords, updateRecord } from "./client";
+import { cachedRecords, escapeFormulaString, getRecord, asStringArray, createRecord, formatTrack, listAllRecords, listPage, updateRecord } from "./client";
 import { mapPersonRecord, type Person, type PersonFields } from "./people";
 
 // ——— Applications ———
@@ -117,6 +117,24 @@ export async function fetchApplicationsByStatus(status: string): Promise<Applica
     filterByFormula: `{Status}='${escapeFormulaString(status)}'`,
   });
   return records.map(mapApplicationRecord);
+}
+
+/**
+ * One page of the applications assigned to a director. Airtable does the picking, because there are
+ * thousands in all. In a formula a linked person reads as their email. The ID is there in case that changes.
+ */
+export async function fetchReviewedApplications(
+  reviewer: { email?: string | null; personId?: string | null }, status: string, after: string | null
+): Promise<{ rows: Application[]; next: string | null }> {
+  const assignee = "ARRAYJOIN({Assignee})";
+  const mine = [
+    reviewer.email ? `FIND('${escapeFormulaString(reviewer.email.toLowerCase())}', LOWER(${assignee}))` : "",
+    reviewer.personId ? `FIND('${escapeFormulaString(reviewer.personId)}', ${assignee})` : "",
+  ].filter(Boolean).join(", ");
+  if (!mine) return { rows: [], next: null };
+  const formula = status === "All" ? `OR(${mine})` : `AND({Status}='${escapeFormulaString(status)}', OR(${mine}))`;
+  const { records, offset } = await listPage<ApplicationFields>("Applications", { filterByFormula: formula, offset: after });
+  return { rows: records.map(mapApplicationRecord), next: offset ?? null };
 }
 
 export async function fetchApplicationById(id: string): Promise<Application | null> {

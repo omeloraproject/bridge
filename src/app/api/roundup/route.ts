@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import { isLeaderRole } from "@/lib/roles";
+import { currentDirector } from "@/lib/directorAuth";
 import { DISCORD_INVITE_URL } from "@/lib/links";
 import {
   resolveRecipientsForEmails,
@@ -29,12 +29,9 @@ function parseAudience(value: unknown): RoundupAudience | null {
 async function requireDirector(): Promise<
   { email: string } | { status: number; error: string }
 > {
-  const session = await auth();
-  const email = session?.user?.email?.trim() || "";
+  const email = (await auth())?.user?.email?.trim() || "";
   if (!email) return { status: 401, error: "Not signed in" };
-  if (!isLeaderRole(session?.user?.role)) {
-    return { status: 403, error: "Directors only" };
-  }
+  if (!await currentDirector({ fresh: true })) return { status: 403, error: "Directors only" };
   return { email };
 }
 

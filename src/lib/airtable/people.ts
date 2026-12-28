@@ -1,4 +1,4 @@
-import { asStringArray, cachedList, escapeFormulaString, getRecord, listAllRecords, updateRecord } from "./client";
+import { asStringArray, escapeFormulaString, getRecord, listAllRecords, snapshotRecords, updateRecord } from "./client";
 
 export interface PersonFields {
   Email?: string;
@@ -82,9 +82,9 @@ export async function fetchAllPeople(): Promise<Person[]> {
   return (await listAllRecords<PersonFields>("People")).map(mapPersonRecord);
 }
 
-/** Everyone, with only what the Volunteers page shows. Can be a few minutes old. */
+/** Everyone, with only what the volunteer list shows. The whole table is over 3,000 rows and 34 requests. */
 export async function fetchPeopleDirectory(): Promise<Person[]> {
-  return (await cachedList<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Status", "Country"])).map(mapPersonRecord);
+  return (await snapshotRecords<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Status", "Country"], 10 * 60)).map(mapPersonRecord);
 }
 
 export async function getPersonByEmailDirect(email: string): Promise<Person | null> {
