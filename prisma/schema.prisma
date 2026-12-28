@@ -164,10 +164,11 @@ model ClubFundraiser {
   pausedAt        DateTime? // the advisor said stop: the page shows, but nobody can pay
   endedAt         DateTime?
 
-  items    ClubFundraiserItem[]
-  cover    ClubFundraiserCover?
-  payments ClubPayment[]
-  costs    ClubCost[]
+  items     ClubFundraiserItem[]
+  cover     ClubFundraiserCover?
+  payments  ClubPayment[]
+  checkouts ClubCheckout[]
+  costs     ClubCost[]
 
   @@index([teamId])
   @@index([status])
@@ -202,6 +203,21 @@ model ClubFundraiserCover {
 
 /// One Givebutter transaction. The primary key is Givebutter's ID, so a repeated webhook can't count twice.
 /// No card details, ever.
+
+/// Items set aside while someone is paying on Stripe, so two people can't buy the last one. Ignored once it expires.
+model ClubCheckout {
+  id           String   @id
+  fundraiserId String
+  lines        Json // [{ itemId, quantity }]
+  sessionId    String?  @unique // Stripe's ID
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  fundraiser ClubFundraiser @relation(fields: [fundraiserId], references: [id], onDelete: Cascade)
+
+  @@index([fundraiserId, expiresAt])
+}
+
 model ClubPayment {
   id            String    @id
   fundraiserId  String

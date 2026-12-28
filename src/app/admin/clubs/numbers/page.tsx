@@ -14,7 +14,7 @@ export default async function NumbersPage() {
   const [n, owed] = await Promise.all([seasonNumbers(), outstanding()]);
   return (
     <DashboardPage width="lg">
-      <DashboardHeader title="Money and results" description="Collected and in the bank are confirmed by Givebutter. Goals and reported amounts are what clubs told us." />
+      <DashboardHeader title="Money and results" description="Collected and in the bank are confirmed by Stripe and Givebutter. Goals and reported amounts are what clubs told us." />
       <section className="flex flex-col gap-6">
         <Figures large items={[{ label: "Collected online", value: dollars(n.money.collected) }, { label: "After fees and event costs", value: dollars(n.money.net) }, { label: "In the bank", value: dollars(n.money.settled) }, { label: "On its way to the bank", value: dollars(n.money.pending) }]} />
         <p className="text-base text-muted-foreground">Open and planned fundraisers have goals adding up to {dollars(n.projected)}. That&apos;s a hope, not a forecast.{n.averagePerClub !== null ? ` Clubs that have raised anything average ${dollars(n.averagePerClub)}.` : ""}{n.money.refunds ? ` ${dollars(n.money.refunds)} has been refunded.` : ""}</p>
