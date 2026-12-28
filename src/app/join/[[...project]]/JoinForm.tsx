@@ -136,6 +136,7 @@ function GroupChat({ url, highSchool }: { url: string; highSchool: boolean }) {
       <div className="flex flex-col items-center gap-3 rounded-2xl bg-muted p-6 text-center [@media(pointer:coarse)]:hidden">
         <QRCode value={url} size={168} label="Code to join the Instagram group chat" />
         <p className="text-base">Scan this with your phone&apos;s camera to join.</p>
+        <p className="text-base">Registering on your phone? <a className="font-medium text-link underline underline-offset-4" href={url} target="_blank" rel="noopener noreferrer">Tap here to join</a>.</p>
       </div>
       <Choice multiple name="inGroupChat" value="yes" hint="It's optional. We email you anything important, so you can leave this empty and keep going.">I joined the group chat</Choice>
       {highSchool ? <p className="text-base text-muted-foreground">In high school? Check with your advisor or a parent before you join.</p> : null}

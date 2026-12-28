@@ -111,7 +111,7 @@ export function moneyFor(payments: PaymentRow[], costs: CostRow[] = []) {
   const gross = sum((p) => p.grossCents), refunds = sum((p) => p.refundedCents), fees = sum((p) => p.feeCents);
   const cost = costs.filter((c) => c.status === "approved" || c.status === "paid").reduce((n, c) => n + c.amountCents, 0);
   const collected = gross - refunds;
-  // Our estimate: Hack Club takes its share from the account, after Givebutter has taken its fee.
+  // Our estimate: Hack Club takes its share from the account, after the card fee.
   const sponsor = Math.round(Math.max(0, collected - fees) * SPONSOR_SHARE);
   const left = (list: PaymentRow[]) => list.reduce((n, p) => n + p.grossCents - p.refundedCents - p.feeCents, 0);
   // A refund still costs its fee. Until a payout covers it, that comes out of what's on the way, then out of the bank.

@@ -17,11 +17,20 @@ for (const file of [".env", ".env.local", ".env.development", ".env.development.
   // Next.js doesn't replace a variable that is already set, so blank ones win over the file.
   if (existsSync(path)) for (const [, key] of readFileSync(path, "utf8").matchAll(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm)) env[key] = "";
 }
+/** STRIPE=1 uses the pretend Stripe. STRIPE=test uses Stripe's own test mode, with the test key in .env.stripe. Neither can take real money. */
+function stripe() {
+  if (process.env.STRIPE === "1") return { STRIPE_CHECKOUT: "1", STRIPE_API_URL: "http://localhost:4010/stripe", STRIPE_SECRET_KEY: "sk_test_sandbox", STRIPE_WEBHOOK_SECRET: "sandbox-stripe-secret" };
+  if (process.env.STRIPE !== "test") return {};
+  const file = fileURLToPath(new URL("../.env.stripe", import.meta.url)), key = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  if (!/^(sk|rk)_test_\w+$/.test(key)) throw new Error("Put a Stripe test key in .env.stripe. It starts with sk_test_ or rk_test_.");
+  return { STRIPE_CHECKOUT: "1", STRIPE_SECRET_KEY: key };
+}
 Object.assign(env, {
   NODE_ENV: mode === "dev" ? "development" : "production", SANDBOX: "1", CLUBS_ENABLED: "1",
   AIRTABLE_API_URL: "http://localhost:4010/v0", AIRTABLE_API_KEY: "sandbox", AIRTABLE_BASE_ID: "appSandbox",
   GIVEBUTTER_API_URL: "http://localhost:4010/gb/v1", GIVEBUTTER_API_KEY: "sandbox", GIVEBUTTER_WEBHOOK_SECRET: "sandbox-webhook-secret",
   GIVEBUTTER_CHECKOUT_URL: "http://localhost:4010/pay",
+  ...stripe(),
   SANDBOX_MAIL_URL: "http://localhost:4010/mail", GROUP_CHAT_URL: "https://ig.me/j/SandboxOnly/", RESEND_API_KEY: "",
   DATABASE_URL: db, DATABASE_URL_UNPOOLED: db,
   AUTH_SECRET: "sandbox-only-secret", NEXTAUTH_SECRET: "sandbox-only-secret", NEXTAUTH_URL: `http://localhost:${port}`, AUTH_URL: `http://localhost:${port}`,

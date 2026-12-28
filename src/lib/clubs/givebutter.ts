@@ -37,8 +37,25 @@ export async function createItem(campaignId: string, item: { name: string; descr
   return String(made.id);
 }
 
-/** Start or stop taking payments. PATCH is what production already uses for this. */
-export const setOpen = (campaignId: string, open: boolean) => call(at(campaignId), { method: "PATCH", body: { published: open, public: false } });
+/** The address Fundraise sends people to when they pay. */
+const payLink = (code: string) => `${(process.env.GIVEBUTTER_CHECKOUT_URL || "https://givebutter.com").replace(/\/$/, "")}/${encodeURIComponent(code)}`;
+
+/**
+ * Start or stop taking payments. Opening checks that people can really reach the page, because Givebutter can
+ * accept the change and still have nothing at the link. Without this, a fundraiser goes live with a dead button.
+ */
+export async function setOpen(campaignId: string, open: boolean) {
+  const c = await call(at(campaignId), { method: "PUT", body: { published: open, public: false } });
+  if (!open) return;
+  if (!c?.code) throw new Error(`Givebutter has no campaign ${campaignId}`);
+  const link = payLink(String(c.code));
+  for (let tries = 0; tries < 3; tries++) {
+    if (tries) await new Promise((done) => setTimeout(done, 1500));
+    // Only a clear "not found" counts. Givebutter turning away our server says nothing about buyers.
+    if ((await fetch(link, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null))?.status !== 404) return;
+  }
+  throw new Error(`Nothing at ${link}. Givebutter says campaign ${campaignId} is "${c.status}" at ${c.url}`);
+}
 
 /** When a payment reached the bank, or null if it hasn't. */
 export async function settlement(transactionId: string): Promise<{ payoutId: string; paidAt: Date } | null> {
