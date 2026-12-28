@@ -59,8 +59,9 @@ export const seed = {
     recPartner0000002: { Name: "Al Musa Charity Foundation", Location: "Budaka, Uganda", Status: ["Active"] },
   },
   Projects: {
-    [LAB]: { "Project Name": "Build a computer lab in Nigeria", Slug: "computer-lab", Status: "Active", "Group Chat URL": "https://ig.me/j/SandboxOnly/", "Linked Center": ["recPartner0000001"], "Fundraising Goal": 20000, "Club Target": 100, "Campaign Start": "2026-12-15", "Campaign End": "2027-02-28", "Registration Open": true, Summary: "Students at this learning center share 30 computers. We're building them a lab of their own.", "Project Summary": "The center needs 250 computers and has 30. Clubs are raising $20,000 to help close the gap.", Thumbnail: photo("attLab00000000001", `${PHOTOS}/nigeria.jpg`) },
+    [LAB]: { "Project Name": "Build a computer lab in Nigeria", Slug: "computer-lab", Status: "Active", "Group Chat URL": "https://ig.me/j/SandboxOnly/", "Booking URL": "https://example.test/book", "Linked Center": ["recPartner0000001"], "Fundraising Goal": 20000, "Club Target": 100, "Campaign Start": "2026-12-15", "Campaign End": "2027-03-31", "Registration Open": true, Summary: "Students at this learning center share 30 computers. We're building them a lab of their own.", "Project Summary": "The center needs 250 computers and has 30. Clubs are raising $20,000 to help close the gap.", Thumbnail: photo("attLab00000000001", `${PHOTOS}/nigeria.jpg`) },
     recProjectHoliday: { "Project Name": "Holiday support for Wasima's Orphans", Slug: "holiday-support", Status: "Active", "Linked Center": ["recPartner0000002"], Summary: "Help Wasima's center in Uganda get the supplies its students need for class.", Thumbnail: photo("attHoliday0000001", `${PHOTOS}/how-support.jpg`) },
+    recProjectWinter1: { "Project Name": "Christmas gifts for Amina's Orphans", Status: "Active", "Linked Center": ["recPartner0000001"], Summary: "Clubs are raising money for Christmas gifts for the children in Nsukka." },
     rec7DT2ErkNy30Ekf: { "Project Name": "School supplies for Emmanuel's Orphans", Status: "Completed", "Linked Center": ["recPartner0000003"], Summary: "Help Emmanuel's center in Uganda get the supplies its students need for class.", "Impact Report": "280", Thumbnail: photo("attEmmanuel000001", `${PHOTOS}/mlsf.jpg`) },
     rectGEGtmhox34xT4: { "Project Name": "School supplies for Martina's Students", Status: "Completed", "Linked Center": ["recPartner0000001"], "Project Summary": "480 books, 200 care items, 100 school supplies, $800+", "Impact Report": "192", Thumbnail: photo("attSupply00000001", `${PHOTOS}/how-mobilize.jpg`) },
     recST5oEjd6o9GOwv: { "Project Name": "Care supplies for 100 Bronx kids", Status: "Completed", "Project Summary": "$300 in care supplies packed into 100 kits, and the remaining boxes delivered.", Thumbnail: photo("attCare0000000001", `${PHOTOS}/how-equip.jpg`) },
@@ -69,6 +70,16 @@ export const seed = {
   Teams: {
     recTeamReturning1: { "Team Name": "Riverside Key Club", Status: "Approved", Location: "Columbus, OH", City: "Columbus", State: "OH", "Organization Type": "School Club", "Reported Raised": 340 },
     recTeamInvited001: { "Team Name": "Lakeside Circle K", Status: "Approved", City: "Ann Arbor", State: "MI", "Organization Type": "University Organization" },
+    // Clubs still finishing up the holiday projects.
+    recTeamHoliday001: { "Team Name": "Northgate Key Club", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday002: { "Team Name": "Harborview UNICEF", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday003: { "Team Name": "Summit Key Club", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday004: { "Team Name": "Crescent UNICEF", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday005: { "Team Name": "Elmwood Key Club", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday006: { "Team Name": "Eastview Key Club", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday007: { "Team Name": "Bayfront Key Club", Status: "Prospect", City: "Queens", State: "NY", "Next Action": "Wait for the rink", "Next Action Date": "2026-12-05" },
+    recTeamHoliday008: { "Team Name": "Oakridge Key Club", Status: "Prospect", City: "Queens", State: "NY" },
+    recTeamHoliday009: { "Team Name": "Harborview Key Club", Status: "Prospect", City: "Queens", State: "NY" },
     recTeamTaken00001: { "Team Name": "Hillcrest UNICEF Club", Status: "Approved", City: "Austin", State: "TX" },
   },
   Captains: {
@@ -76,6 +87,15 @@ export const seed = {
     recCaptainTaken01: { Name: "Taylor Taken", Email: "taylor@example.test" },
   },
   "Teams History": {
+    recHistHoliday001: { Key: "phase1:h1", Team: ["recTeamHoliday001"], Project: ["recProjectWinter1"], Stage: "Reported commitment", "Fundraiser Idea": "Chipotle and ice skating", "Event Date": "2026-12-16" },
+    recHistHoliday002: { Key: "phase1:h2", Team: ["recTeamHoliday002"], Project: ["recProjectWinter1"], Stage: "Reported commitment", "Fundraiser Idea": "Cookies and hot chocolate", "Event Date": "2026-12-17" },
+    recHistHoliday003: { Key: "phase1:h3", Team: ["recTeamHoliday003"], Project: ["recProjectWinter1"], Stage: "Reported commitment", "Fundraiser Idea": "Movie fundraiser" },
+    recHistHoliday004: { Key: "phase1:h4", Team: ["recTeamHoliday004"], Project: ["recProjectWinter1"], Stage: "Reported commitment", "Fundraiser Idea": "Movie fundraiser and Christmas cards" },
+    recHistHoliday005: { Key: "phase1:h5", Team: ["recTeamHoliday005"], Project: ["recProjectWinter1"], Stage: "Reported commitment", "Fundraiser Idea": "Movie fundraiser" },
+    recHistHoliday006: { Key: "phase1:h6", Team: ["recTeamHoliday006"], Project: ["recProjectHoliday"], Stage: "Reported commitment", "Fundraiser Idea": "Fundraiser (type TBD)", "Event Date": "2026-12-18", "Reported Cents": 7000 },
+    recHistHoliday007: { Key: "phase1:h7", Team: ["recTeamHoliday007"], Project: ["recProjectHoliday"], Stage: "Reported commitment", "Fundraiser Idea": "Ice skating" },
+    recHistHoliday008: { Key: "phase1:h8", Team: ["recTeamHoliday008"], Project: ["recProjectHoliday"], Stage: "Reported commitment", "Fundraiser Idea": "Movie fundraiser" },
+    recHistHoliday009: { Key: "phase1:h9", Team: ["recTeamHoliday009"], Project: ["recProjectHoliday"], Stage: "Reported commitment", "Fundraiser Idea": "January collaboration" },
     recHistoryReturn1: { Key: JSON.stringify([GIFTS, "recTeamReturning1"]), Team: ["recTeamReturning1"], Project: [GIFTS], Stage: "Registered", "Registered Date": "2026-11-05", "Reported Cents": 34000, "Goal Cents": 30000, "Fundraiser Idea": "Bake sale", "Fundraiser Type": "offline" },
   },
   "Captains History": {

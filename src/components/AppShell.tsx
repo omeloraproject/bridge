@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { AppShell as SunriseShell } from "@omelora/sunrise";
+import { SwitchView } from "@/components/SwitchView";
 import { LOGO_URL, clubNav, leaderNav, staffNav, volunteerNav, yourClubsNav } from "@/components/navigation";
 import { prefetchDirectorPages } from "@/lib/directorResources";
 import { isAdminDirectorRole, isLeaderRole } from "@/lib/roles";
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       initials={`${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`.toUpperCase() || email?.[0]?.toUpperCase() || "?"}
       onSignOut={() => void signOut({ callbackUrl: "/signin" })}
     >
+      {session?.user?.viewingFrom ? <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-primary-soft px-5 py-3 text-base sm:px-10"><span>You&apos;re in your volunteer account, {email}. Anything you do here counts as that account.</span><SwitchView to="director" size="sm">Back to director</SwitchView></div> : null}
       {children}
     </SunriseShell>
   );

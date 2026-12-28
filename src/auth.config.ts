@@ -1,4 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
+import { volunteerAccountOf } from "@/lib/linked-accounts";
+import { isLeaderRole } from "@/lib/roles";
 
 /** Pages people may return to after signing in. */
 const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs"];
@@ -7,6 +9,8 @@ const PUBLIC = [
   "/signin", "/auth", "/api/auth", "/join", "/invite", "/api/clubs/search",
   // These check the raw body's Monsoon signature themselves.
   "/api/hours/external", "/api/contributions/external",
+  // Checks its own secret.
+  "/api/cron",
 ];
 /** Open to club leaders who aren't volunteers. */
 const CLUB_PAGES = ["/clubs", "/welcome", "/admin/clubs", "/api/clubs"];
@@ -51,6 +55,8 @@ export const authConfig = {
       user.clubs = token.clubs === true;
       user.advises = token.advises === true;
       user.staff = token.staff === true;
+      user.viewingFrom = text(token.viewingFrom) || null;
+      user.hasVolunteerView = !user.viewingFrom && isLeaderRole(user.role) && !!volunteerAccountOf(user.email);
       user.name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.name;
       return session;
     },

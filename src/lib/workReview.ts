@@ -42,3 +42,20 @@ export function submissionValidationError(
   }
   return null;
 }
+
+/**
+ * Hours the approve box starts with: what the volunteer requested. The
+ * activity's own value is only a fallback, because one request can cover
+ * several units of work (30 letters is 10 hours, not the activity's 1).
+ */
+export function defaultAwardHours(row: {
+  requestedHours: number | null;
+  hoursRequested: number | null;
+  linkedActivity: { hoursValue: number } | null;
+}): string {
+  const requested = row.requestedHours ?? row.hoursRequested;
+  if (requested) return String(requested);
+  const activityHours = row.linkedActivity?.hoursValue;
+  if (activityHours) return String(activityHours);
+  return requested == null ? "" : String(requested);
+}

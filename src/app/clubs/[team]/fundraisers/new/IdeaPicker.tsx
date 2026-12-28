@@ -2,13 +2,16 @@
 import { useState, useTransition } from "react";
 import { Badge, Button, Notice, Select } from "@omelora/sunrise";
 import { recommend, type Answers, type Idea } from "@/lib/clubs/catalog";
-import { KIND_LABEL } from "@/lib/clubs/domain";
+import { DATE_LABEL, GOAL_CENTS, tightTiming, type Days } from "@/lib/clubs/commit";
+import { dollars, KIND_LABEL } from "@/lib/clubs/domain";
+import { DayPicker } from "@/components/clubs/DayPicker";
 import { start } from "../actions";
 
-export function IdeaPicker({ team, project, ideas, known, notes, canStart }: { team: string; project: string; ideas: Idea[]; known: Pick<Answers, "phones" | "audience">; notes: Record<string, string>; canStart: boolean }) {
+export function IdeaPicker({ team, project, ideas, known, notes, canStart, days, day, planned }: { team: string; project: string; ideas: Idea[]; known: Pick<Answers, "phones" | "audience">; notes: Record<string, string>; canStart: boolean; days: Days[]; day: string; planned: string }) {
   const [a, setA] = useState<Answers>({ weeks: null, venue: null, effort: null, ...known });
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [date, setDate] = useState(planned);
   const [busy, run] = useTransition();
   const ranked = recommend(ideas, a);
   const answered = Object.values(a).some((v) => v !== null);
@@ -42,11 +45,15 @@ export function IdeaPicker({ team, project, ideas, known, notes, canStart }: { t
                     <div><dt>What you&apos;ll need</dt><dd><ul className="list-disc pl-5">{idea.needs.map((n) => <li key={n}>{n}</li>)}</ul></dd></div>
                     <div><dt>Costs to expect</dt><dd>{idea.costs}</dd></div>
                     <div><dt>Time and effort</dt><dd>About {idea.weeks} {idea.weeks === 1 ? "week" : "weeks"}. {idea.effort}.</dd></div>
-                    {idea.price ? <div><dt>What clubs usually charge</dt><dd>{idea.price}</dd></div> : null}
+                    {idea.price ? <div><dt>What clubs usually charge</dt><dd>{idea.price}. Aim to raise about {dollars(GOAL_CENTS)} after costs.</dd></div> : null}
                     {idea.approval ? <div><dt>We&apos;ll check before approving</dt><dd>{idea.approval}</dd></div> : null}
                     {notes[idea.key] ? <div><dt>Note from us</dt><dd>{notes[idea.key]}</dd></div> : null}
                   </dl>
-                  {canStart ? <Button className="mt-6" size="lg" disabled={busy} onClick={() => run(async () => { setError(""); const r = await start(team, project, idea.key); if (r?.error) setError(r.error); })}>{busy ? "Starting…" : "Start with this"}</Button> : null}
+                  {canStart ? <form className="mt-6 flex flex-col items-start gap-4" onSubmit={(e) => { e.preventDefault(); run(async () => { setError(""); const r = await start(team, project, idea.key, date); if (r?.error) setError(r.error); }); }}>
+                    {days.length ? <div className="w-full max-w-md"><DayPicker id={`date-${idea.key}`} days={days} label={DATE_LABEL[idea.kind]} value={date} onChange={setDate} hint="You can change it later." /></div> : null}
+                    {tightTiming(idea, date, day) ? <Notice tone="warning">{tightTiming(idea, date, day)}</Notice> : null}
+                    <Button type="submit" size="lg" disabled={busy}>{busy ? "Starting…" : "Start with this"}</Button>
+                  </form> : null}
                 </div>
               ) : null}
             </li>

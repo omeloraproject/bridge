@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { useId } from "react";
-import { Users, BookOpen, ClipboardList, Clock, ExternalLink, FileText, Globe, PlusCircle, UserCog, Zap } from "lucide-react";
+import { BookOpen, ClipboardList, Globe, Zap } from "lucide-react";
 import { volunteerQuickLinks } from "@/data/session";
 import { LinkCard, SectionLabel } from "@omelora/sunrise";
 
@@ -29,26 +28,13 @@ function VolunteerIcon({ icon }: { icon: "discord" | "globe" | "book" | "clipboa
   return <BookOpen className={className} />;
 }
 
-const LEADER_LINKS = [
-  { href: "/review-applications", title: "Review Applications", description: "Approve or reject volunteer applications", Icon: FileText },
-  { href: "/review-hours", title: "Review Hours", description: "Approve or reject hours requests", Icon: Clock },
-  { href: "/create-activity", title: "Create Activity", description: "Create a volunteer activity", Icon: PlusCircle },
-  { href: "/volunteers", title: "Volunteers", description: "Manage volunteer participation and hours", Icon: Users },
-  { href: "https://fundraise.omelora.org", title: "Fundraising", description: "Open the fundraising portal", Icon: ExternalLink },
-  { href: "/profile", title: "Update My Profile", description: "Keep your information up to date", Icon: UserCog },
-];
-
-export function QuickLinks({ leader }: { leader: boolean }) {
+export function QuickLinks() {
   return (
     <section className="flex flex-col gap-3">
-      <SectionLabel className="px-1">{leader ? "Director actions" : "Quick Links"}</SectionLabel>
-      {leader
-        ? LEADER_LINKS.map(({ href, title, description, Icon }) => (
-            <LinkCard key={href} href={href} link={Link} title={title} description={description} icon={<Icon className="h-5 w-5" />} />
-          ))
-        : volunteerQuickLinks.map((item) => (
-            <LinkCard key={item.title} href={item.href} external title={item.title} description={item.description} icon={<VolunteerIcon icon={item.icon} />} iconClassName={volunteerIconColors[item.icon]} />
-          ))}
+      <SectionLabel className="px-1">Quick Links</SectionLabel>
+      {volunteerQuickLinks.map((item) => (
+        <LinkCard key={item.title} href={item.href} external title={item.title} description={item.description} icon={<VolunteerIcon icon={item.icon} />} iconClassName={volunteerIconColors[item.icon]} />
+      ))}
     </section>
   );
 }

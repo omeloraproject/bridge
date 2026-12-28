@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { BRAND, buttonClasses, DashboardHeader, DashboardPage, Notice, Row, Rows, SectionTitle, textLink } from "@omelora/sunrise";
 import { prisma } from "@/lib/prisma";
 import { clubsOf, isStaff, requireEmail } from "@/lib/clubs/access";
-import { CATALOG } from "@/lib/clubs/catalog";
+import { firstIdeas, ideaByKey } from "@/lib/clubs/catalog";
+import { daysFor, daysText, whenText } from "@/lib/clubs/commit";
 import { KIND_LABEL } from "@/lib/clubs/domain";
-import { allClubs, findProject } from "@/lib/clubs/records";
+import { clubsNamed, findProject } from "@/lib/clubs/records";
 import { SITE_URL } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default async function ClubsPage({ searchParams }: { searchParams: Promis
   if (mine.size === 1 && !open) redirect(`/clubs/${[...mine.keys()][0]}`);
 
   if (mine.size) {
-    const clubs = (await allClubs()).filter((c) => mine.has(c.id));
+    const clubs = await clubsNamed([...mine.keys()]);
     return (
       <DashboardPage>
         <DashboardHeader title="Your clubs" />
@@ -34,7 +35,7 @@ export default async function ClubsPage({ searchParams }: { searchParams: Promis
     </DashboardPage>
   );
   if (open) {
-    const project = open.projectId ? await findProject(open.projectId) : null;
+    const project = open.projectId ? await findProject(open.projectId) : null, idea = open.ideaKey ? ideaByKey(open.ideaKey) : null;
     return (
       <DashboardPage>
         <DashboardHeader title={`You're registered, ${open.name.split(" ")[0]}`} description={`We're looking over ${open.clubName}. We'll email ${email} when it's ready, usually within two days.`} />
@@ -43,16 +44,16 @@ export default async function ClubsPage({ searchParams }: { searchParams: Promis
           <Rows>
             {open.onlinePayments === "asking" ? <Row title="Ask your school about online payments" text="Your advisor or student activities office can tell you. You'll need a yes before your fundraiser goes live." /> : null}
             <Row title={open.schoolType === "high-school" ? "Find your advisor" : "Show your advisor how it works"} text={open.schoolType === "high-school" ? "High school clubs need one to approve before going live. This page answers what they'll ask." : "One page on the money, the fees and what we ask of a school."} href={`${SITE_URL}/advisors`} />
-            <Row title="Pick a few dates" text="Check your school calendar for a week without exams or other big events." />
+            {open.plannedDate ? <Row title={`Your plan: ${idea?.name ?? "a fundraiser"} ${whenText(idea?.kind ?? "", open.plannedDate)}`} text="Check your school calendar, and tell your members to save the day." /> : <Row title={project ? `Pick a day from ${daysText(daysFor(project))}` : "Pick a day"} text="Check your school calendar for a week without exams. Your club is in once it has a day and you've sent us your page." />}
             {project ? <Row title={`Tell your club about ${project.name}`} text={project.summary} href={`${SITE_URL}/projects/${project.slug || project.id}`} /> : null}
           </Rows>
         </section>
         <section className="flex flex-col gap-3">
           <SectionTitle>Ideas to bring to your next meeting</SectionTitle>
-          <Rows>{CATALOG.filter((i) => ["game-night", "movie-screening", "flowers", "peer-to-peer"].includes(i.key)).map((i) => <Row key={i.key} title={i.name} text={i.summary} side={KIND_LABEL[i.kind]} />)}</Rows>
+          <Rows>{firstIdeas(open.schoolType).map((i) => <Row key={i.key} title={i.name} text={i.summary} side={KIND_LABEL[i.kind]} />)}</Rows>
         </section>
         <p className="text-base text-muted-foreground">Need help, or typed something wrong? Write to <a className={textLink} href={`mailto:${BRAND.email}`}>{BRAND.email}</a>.</p>
-        {project?.bookingUrl ? <p className="text-base text-muted-foreground">Rather talk? <a className={textLink} href={project.bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>.</p> : null}
+        {project?.bookingUrl ? <p className="text-base text-muted-foreground">Want to plan it together? <a className={textLink} href={project.bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>. You don&apos;t have to wait for us.</p> : null}
       </DashboardPage>
     );
   }

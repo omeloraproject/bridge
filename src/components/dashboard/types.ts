@@ -13,8 +13,6 @@ export type HoursSummary = {
 };
 
 export type DashboardData = {
-  leader: boolean;
-  pending: PendingCounts | null;
   hoursSummary: HoursSummary | null;
   claimed: ClaimedActivity[];
 };

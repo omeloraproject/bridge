@@ -41,7 +41,7 @@ export const leaderNav: NavigationItem[] = [
 export const yourClubsNav: NavigationItem[] = [{ label: "My club", icon: School, path: "/clubs", exact: true }];
 export const staffNav: NavigationItem[] = [{ label: "All clubs", icon: HeartHandshake, path: "/admin/clubs" }];
 export const clubNav = (teamId: string, advisor = false): NavigationItem[] => [
-  { label: "Overview", icon: Home, path: `/clubs/${teamId}`, exact: true },
+  { label: "Home", icon: Home, path: `/clubs/${teamId}`, exact: true },
   // Picking a fundraiser is for leaders.
   ...(advisor ? [] : [{ label: "Fundraise", icon: PlusCircle, path: `/clubs/${teamId}/fundraisers/new` }]),
   { label: "Projects", icon: Target, path: `/clubs/${teamId}/projects` },

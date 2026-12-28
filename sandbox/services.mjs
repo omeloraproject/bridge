@@ -1,9 +1,10 @@
-// A pretend Airtable, Givebutter, inbox and Postgres, all in memory. Nothing here reaches the internet, unless you turn on real codes for one address at /codes.
+// A pretend Airtable, Givebutter, Stripe, inbox and Postgres, all in memory. Nothing here reaches the internet, unless you turn on real codes for one address at /codes.
 //   node sandbox/services.mjs
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { stripe } from "./stripe.mjs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
@@ -37,7 +38,12 @@ const page = (res, body, status = 200) => { res.writeHead(status, { "content-typ
 const read = req => new Promise(done => { let s = ""; req.on("data", c => s += c); req.on("end", () => done(s)); });
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+/** Real Airtable is slow and has hundreds of clubs. SANDBOX_AIRTABLE_MS=250 SANDBOX_CLUBS=850 acts like it, for speed checks. */
+const SLOW = Number(process.env.SANDBOX_AIRTABLE_MS) || 0;
+for (let n = 0; n < (Number(process.env.SANDBOX_CLUBS) || 0); n++) { const rid = `recExtra${String(n).padStart(9, "0")}`; tables.get("Teams").set(rid, { id: rid, createdTime: started, fields: { "Team Name": `Extra Club ${n + 1}`, Status: "Prospect" } }); }
+
 async function airtable(req, res, url) {
+  if (SLOW) await new Promise((done) => setTimeout(done, SLOW));
   const [, , , table, rid] = url.pathname.split("/").map(decodeURIComponent);
   if (!tables.has(table)) return json(res, 404, { error: `No table ${table}` });
   const rows = tables.get(table);
@@ -45,7 +51,8 @@ async function airtable(req, res, url) {
   if (req.method === "GET") {
     const formula = url.searchParams.get("filterByFormula");
     const test = formula ? compile(formula) : () => true;
-    return json(res, 200, { records: [...rows.values()].filter(test) });
+    const all = [...rows.values()].filter(test), at = Number(url.searchParams.get("offset")) || 0;
+    return json(res, 200, { records: all.slice(at, at + 100), ...(all.length > at + 100 ? { offset: String(at + 100) } : {}) });
   }
   const body = JSON.parse(await read(req));
   const clean = fields => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined));
@@ -103,17 +110,19 @@ async function checkout(req, res, url) {
   return page(res, `<h1>Thank you!</h1><p>Payment ${t.id} for $${amount.toFixed(2)}.</p><p><small>Webhook: ${esc(hook)}<br>Sent twice on purpose: ${esc(again)}</small></p>`);
 }
 
+const till = stripe({ id, json, page, read, esc, web: `http://localhost:${PORTS.web}`, fundraise: FUNDRAISE });
 const byHand = tools({ db, tables, mail, id });
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (await byHand.handle(req, res, url, read)) return;
     const [, top, a, b] = url.pathname.split("/");
+    if (top.startsWith("stripe")) return await till(req, res, url);
     if (top === "v0") return await airtable(req, res, url);
     if (top === "gb") return await givebutter(req, res, url);
     if (top === "pay") return await checkout(req, res, url);
     if (top === "photos") { const file = join(here, "../../omelora-v2/public/imgs", a.replace(/[^\w.-]/g, "")); if (!existsSync(file)) return json(res, 404, {}); res.writeHead(200, { "content-type": extname(file) === ".png" ? "image/png" : "image/jpeg" }); return res.end(readFileSync(file)); }
-    if (top === "mail" && req.method === "POST") { const m = { ...JSON.parse(await read(req)), at: new Date().toISOString() }; mail.unshift(m); await byHand.deliver(m); return json(res, 200, { ok: true }); }
+    if (top === "mail" && req.method === "POST") { const m = { ...JSON.parse(await read(req)), at: new Date().toISOString() }; if (m.once && mail.some((x) => x.once === m.once)) return json(res, 200, { ok: true }); mail.unshift(m); await byHand.deliver(m); return json(res, 200, { ok: true }); }
     if (top === "mail.json") return json(res, 200, mail);
     if (top === "tables.json") return json(res, 200, Object.fromEntries([...tables].map(([t, rows]) => [t, [...rows.values()]])));
     if (top === "campaigns.json") return json(res, 200, [...campaigns.values()]);

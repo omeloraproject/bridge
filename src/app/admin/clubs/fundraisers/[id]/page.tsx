@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { DashboardHeader, DashboardPage, Figures, Notice, Row, Rows, SectionTitle, StatusBadge, Textarea, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { Preview } from "@/components/clubs/Preview";
-import { requireStaff } from "@/lib/clubs/access";
+import { staffPage } from "@/lib/clubs/access";
 import { ideaByKey } from "@/lib/clubs/catalog";
 import { dollars, shortDate, STATUS_LABEL, type Status } from "@/lib/clubs/domain";
-import { getFundraiser, getProfile, problemsWith, summary } from "@/lib/clubs/fundraisers";
+import { getFundraiser, getProfile, paysOnStripe, problemsWith, summary } from "@/lib/clubs/fundraisers";
 import { findProject } from "@/lib/clubs/records";
 import { publicPage } from "@/lib/urls";
 import { cancelLive, review } from "../../actions";
@@ -18,7 +18,7 @@ const PHONES: Record<string, string> = { allowed: "Allowed", limited: "Sometimes
 const personal = (email: string) => /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx)\./i.test(email);
 
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireStaff();
+  await staffPage();
   const f = await getFundraiser((await params).id);
   if (!f) notFound();
   const [profile, project, missing] = await Promise.all([getProfile(f.teamId), findProject(f.projectId), problemsWith(f)]);
@@ -42,7 +42,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
         {f.costs.length ? <section className="flex flex-col gap-3"><SectionTitle>Event costs</SectionTitle><Rows>{f.costs.map((c) => <Row key={c.id} title={c.label} text={c.note} side={`${dollars(c.amountCents)} · ${c.status}`} />)}</Rows></section> : null}
         {f.publishedAt ? <section className="flex flex-col gap-4"><SectionTitle>Money</SectionTitle><Figures items={[{ label: "Collected", value: dollars(money.collected) }, { label: "Refunded", value: dollars(money.refunds) }, { label: "Fees", value: dollars(money.fees) }, { label: "Event costs", value: dollars(money.costs) }, { label: "In the bank", value: dollars(money.settled) }]} />
           <p className="text-base"><a className={textLink} href={publicPage(f.slug!)}>Public page</a> · <Link className={textLink} href={`/clubs/${f.teamId}/fundraisers/${f.id}/orders`}>Orders</Link></p></section> : null}
-        {f.status === "published" ? <ActionForm className="items-start" confirm="Cancel this live fundraiser? Payments stop right away. Refunds have to be made in Givebutter." action={async () => { "use server"; return cancelLive(f.id); }}><SubmitButton variant="ghost">Cancel this fundraiser</SubmitButton></ActionForm> : null}
+        {f.status === "published" ? <ActionForm className="items-start" confirm={paysOnStripe(f.kind) ? "Cancel this live fundraiser? New orders stop right away. Someone already on the payment page can still finish for up to 30 minutes. Refunds have to be made in Stripe." : "Cancel this live fundraiser? Payments stop right away. Refunds have to be made in Givebutter."} action={async () => { "use server"; return cancelLive(f.id); }}><SubmitButton variant="ghost">Cancel this fundraiser</SubmitButton></ActionForm> : null}
         <SectionTitle>What supporters see</SectionTitle>
       </DashboardPage>
       <Preview f={f} project={project} action={<p className="rounded-full bg-muted px-6 py-4 text-center text-lg font-medium text-muted-foreground">Checkout goes here</p>} />

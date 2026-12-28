@@ -5,14 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { attempt, field } from "@/lib/clubs/action";
 import { leadersOf, requireClubAdvisor, requireClubEditor } from "@/lib/clubs/access";
 import { log } from "@/lib/clubs/db";
-import { pauseClub } from "@/lib/clubs/fundraisers";
+import { createFundraiser, pauseClub } from "@/lib/clubs/fundraisers";
 import { isEmail } from "@/lib/clubs/domain";
 import type { FormState } from "@/lib/clubs/form";
 import { olderPagesOf } from "@/lib/clubs/records";
+import { nudgeAdvisor } from "@/lib/clubs/reminders";
 import { tellStaff, trySendMail } from "@/lib/mail";
 import { BRIDGE_URL, SITE_URL } from "@/lib/urls";
 import { POLICY } from "@/lib/clubs/policy";
-import { ClubError, endTerms, inviteLeader, joinProject } from "@/lib/clubs/registration";
+import { ClubError, endTerms, inviteLeader, joinProject, planOf } from "@/lib/clubs/registration";
 
 const actor = (s: { as: string }) => (s.as === "staff" ? "staff" as const : "leader" as const);
 const oneOf = (form: FormData, name: string, options: string[], message: string) => {
@@ -61,9 +62,19 @@ export async function saveSetup(teamId: string, _: FormState, form: FormData): P
       to: data.advisorEmail, subject: `${me.club.name} changed what it asks you`, heading: "You won't be asked about each fundraiser",
       body: [`${me.email} told us you don't need to approve each of ${me.club.name}'s fundraisers. If that's wrong, turn it back on from the club's page.`], action: { label: "Open the club", url: `${BRIDGE_URL}/clubs/${teamId}` },
     });
-    if (!before?.activatedAt) { await log({ kind: "club_activated", actor: actor(me), teamId }); redirect(`/clubs/${teamId}/fundraisers/new`); }
+    if (!before?.activatedAt) { await log({ kind: "club_activated", actor: actor(me), teamId }); redirect(await firstPage(teamId, me) ?? `/clubs/${teamId}/fundraisers/new`); }
     redirect(`/clubs/${teamId}`);
   });
+}
+
+/** They picked an idea and a day when they signed up, so start that page for them. Null if they still have to choose. */
+async function firstPage(teamId: string, me: Awaited<ReturnType<typeof requireClubEditor>>) {
+  const plan = await planOf(teamId);
+  if (!plan?.idea || !plan.date || !plan.projectId || await prisma.clubFundraiser.count({ where: { teamId } })) return null;
+  try {
+    const f = await createFundraiser({ teamId, teamName: me.club.name, projectId: plan.projectId, ideaKey: plan.idea, date: plan.date, email: me.email, actor: actor(me) });
+    return `/clubs/${teamId}/fundraisers/${f.id}/edit`;
+  } catch (error) { if (!(error instanceof ClubError)) console.error("[clubs] first page", teamId, error); return null; }
 }
 
 /** The advisor's yes or no. A no stops anything new, pauses pages that are open, and tells us and the club. */
@@ -82,6 +93,22 @@ export async function advise(teamId: string, _: FormState, form: FormData): Prom
     })));
     if (advisorDecision === "no") await tellStaff({ subject: `${me.club.name}'s advisor said no`, heading: `${me.club.name}'s advisor asked us to stop`, body: [`${me.email === profile.advisorEmail && profile.advisorName ? profile.advisorName : me.email} said no. Nothing new can go live. ${changed ? `We paused ${changed} open ${changed === 1 ? "page" : "pages"}.` : "No pages were open."}`, ...(failed.length ? [`Givebutter didn't answer, so close these checkouts by hand: ${failed.join(", ")}.`] : []), ...(older.length ? [`Its older pages are paused on our site too: ${older.map((p) => p.name).join(", ")}. Their Givebutter forms are still open, so close those by hand if this is for good.`] : [])], action: { label: "Open the club", url: `${BRIDGE_URL}/clubs/${teamId}` } });
     redirect(`/clubs/${teamId}`);
+  });
+}
+
+/** Turn reminder emails for a club on or off. The latest choice counts. */
+export async function setReminders(teamId: string, on: boolean): Promise<FormState> {
+  return attempt(async () => { const me = await requireClubEditor(teamId); await log({ kind: on ? "reminders_on" : "reminders_off", actor: actor(me), teamId }); });
+}
+
+/** Email the advisor again. Once a day at most, so nobody gets buried. */
+export async function remindAdvisor(teamId: string, fundraiserId: string, title: string): Promise<FormState> {
+  return attempt(async () => {
+    const me = await requireClubEditor(teamId), profile = await prisma.clubProfile.findUnique({ where: { teamId } });
+    if (!profile?.advisorEmail) throw new ClubError("Add your advisor's email in your club details first.");
+    if (profile.advisorDecision === "no") throw new ClubError("Your advisor asked us to stop. Talk to them first.");
+    if (!(await nudgeAdvisor({ teamId, name: me.club.name, advisorEmail: profile.advisorEmail, fundraiserId, title }))) throw new ClubError("We already emailed them again today. Try asking in person.");
+    return { ok: `Sent to ${profile.advisorEmail}.` };
   });
 }
 

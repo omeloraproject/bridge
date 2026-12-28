@@ -12,7 +12,7 @@
     "test:activity-completion": "node --test scripts/test-activity-completion.mjs",
     "bridge:setup-activity-completion-config": "node scripts/setup-activity-completion-config.mjs",
     "postinstall": "prisma generate",
-    "test:clubs": "node --test tests/clubs.test.ts",
+    "test:clubs": "node --test tests/clubs.test.ts tests/follow-up.test.ts",
     "test:volunteering": "node --test tests/volunteering.test.ts",
     "sandbox": "node sandbox/services.mjs"
   },

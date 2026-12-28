@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, Notice, SectionTitle, SegmentedControl } from "@omelora/sunrise";
+import { Button, Checkbox, Notice, SectionTitle, SegmentedControl } from "@omelora/sunrise";
 import { draw, FORMATS, STYLES, toPdf, type Format, type PosterData, type Style } from "./poster";
 
 export function CopyText({ text, label, single = false }: { text: string; label?: string; single?: boolean }) {
@@ -52,6 +52,25 @@ export function Posters({ data, slug }: { data: PosterData; slug: string }) {
           {state === "failed" ? <Notice tone="error">We couldn&apos;t draw this one. Refresh the page and try again.</Notice> : null}
         </div>
       </div>
+    </section>
+  );
+}
+
+const TEN = {
+  highSchool: ["A parent or guardian", "A grandparent", "An aunt or uncle", "A cousin", "A neighbor", "A family friend", "A coach or tutor", "Your best friend", "Someone in another club", "Someone who said \"maybe\""],
+  college: ["Your roommate", "A friend from class", "Someone on your floor", "A friend at another school", "A parent or guardian", "A sibling or cousin", "Someone in another club", "A friend from work", "A friend from high school", "Someone who said \"maybe\""],
+};
+/** Ten people to text first. Ticks stay on this device only. We never ask for anyone's name. */
+export function FirstTen({ id, highSchool, sells, text }: { id: string; highSchool: boolean; sells: boolean; text: string }) {
+  const key = `first-ten:${id}`, [done, setDone] = useState<number[]>([]);
+  // The server can't know this device's ticks, so they're read after the page loads.
+  useEffect(() => { const read = setTimeout(() => { try { setDone(JSON.parse(localStorage.getItem(key) ?? "[]")); } catch {} }); return () => clearTimeout(read); }, [key]);
+  const flip = (n: number) => { const next = done.includes(n) ? done.filter((x) => x !== n) : [...done, n]; setDone(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch {} };
+  return (
+    <section className="flex flex-col gap-4">
+      <div><SectionTitle>Text these ten people first</SectionTitle><p className="mt-1 text-base text-muted-foreground" aria-live="polite">{done.length === 10 ? "All ten. Now ask each member to do the same." : done.length ? `${done.length} of 10 done.` : `One at a time works best. ${sells ? "Ask them to come or order." : "Ask them to give what they can."}`}</p></div>
+      <CopyText label="What to text" text={text} />
+      <ul className="grid gap-x-8 gap-y-1 sm:grid-cols-2">{TEN[highSchool ? "highSchool" : "college"].map((who, n) => <li key={who}><Checkbox name={`ten-${n}`} checked={done.includes(n)} onChange={() => flip(n)}>{who}</Checkbox></li>)}</ul>
     </section>
   );
 }

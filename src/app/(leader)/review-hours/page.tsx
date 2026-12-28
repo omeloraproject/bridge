@@ -12,19 +12,12 @@ import type { ReviewDecision } from "@/components/ReviewConfirmPanel";
 import type { HoursRequest } from "@/lib/airtable";
 import { loadHours } from "@/lib/directorResources";
 import { updateResource, useCachedResource, whileSaving } from "@/lib/useCachedResource";
+import { defaultAwardHours } from "@/lib/workReview";
 
 const PAGE_SIZE = 25;
 const STATUS_OPTIONS = ["Submitted", "Approved", "Rejected", "All"].map(
   (value) => ({ value, label: value })
 );
-
-function defaultHoursFor(row: HoursRequest): string {
-  const activityHours = row.linkedActivity?.hoursValue;
-  if (typeof activityHours === "number" && activityHours > 0) {
-    return String(activityHours);
-  }
-  return row.hoursRequested == null ? "" : String(row.hoursRequested);
-}
 
 /** Show a request's new status in every list that's already loaded. */
 function showHours(changed: HoursRequest) {
@@ -80,7 +73,7 @@ export default function ReviewHoursPage() {
     const row = rows.find((item) => item.id === id);
     setSelectedId(id);
     setDecision(nextDecision ?? null);
-    setHours(row ? defaultHoursFor(row) : "");
+    setHours(row ? defaultAwardHours(row) : "");
   };
 
   const handleRefresh = async () => {

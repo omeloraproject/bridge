@@ -2,11 +2,14 @@ import Link from "next/link";
 import { buttonClasses, DashboardHeader, DashboardPage, Figures, Input, Notice, Row, Rows, SectionTitle, StatusBadge, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { causePhrase, clock, dollars, isEditable, KIND_LABEL, longDate, STATUS_LABEL, type Kind, type Status } from "@/lib/clubs/domain";
+import { whenText } from "@/lib/clubs/commit";
 import type { FormState } from "@/lib/clubs/form";
 import { advisorChecks, BLOCKED, getProfile, problemsWith, schoolBlock, summary } from "@/lib/clubs/fundraisers";
-import { publicPage } from "@/lib/urls";
+import { BRIDGE_URL, publicPage, SITE_URL } from "@/lib/urls";
 import { approveAsAdvisor, close, goLive, requestCost, sendForReview, takeBack } from "../actions";
+import { remindAdvisor } from "../../actions";
 import { loadFundraiser } from "../load";
+import { CopyText } from "./share/ShareTools";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Fundraiser" };
@@ -26,7 +29,7 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
   return (
     <DashboardPage width="lg">
       <p className="-mb-6 text-base"><Link className="font-medium text-link" href={`/clubs/${f.teamId}`}>{f.teamName}</Link></p>
-      <DashboardHeader title={f.title} description={[KIND_LABEL[f.kind as Kind], f.eventDate && longDate(f.eventDate), f.startTime && clock(f.startTime)].filter(Boolean).join(" · ")} actions={<StatusBadge status={live && f.pausedAt ? "Paused" : STATUS_LABEL[f.status as Status]} />} />
+      <DashboardHeader title={f.title} description={[KIND_LABEL[f.kind as Kind], f.eventDate && (f.kind === "donation" ? `Until ${longDate(f.eventDate)}` : longDate(f.eventDate)), f.startTime && clock(f.startTime)].filter(Boolean).join(" · ")} actions={<StatusBadge status={live && f.pausedAt ? "Paused" : STATUS_LABEL[f.status as Status]} />} />
 
       {asksAdvisor ? <section aria-label="Your approval" className="rounded-3xl bg-muted p-6 sm:p-9">
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{f.advisorOkAt ? "You approved this fundraiser" : "Is this okay with your school?"}</h2>
@@ -48,12 +51,12 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
         </> : null}
         {f.status === "in_review" ? <>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">We&apos;re looking it over</h2>
-          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">We&apos;ll email your club&apos;s leaders, usually within two days.</p>
+          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">We&apos;ll email your club&apos;s leaders, usually within two days.{block === "advisor" ? " Your advisor needs to approve it too, so ask them now and you won't have to wait later." : ""}</p>
           <div className="mt-6 flex flex-wrap items-start gap-3"><Link className={buttonClasses({ size: "lg", variant: "outline" })} href={`${base}/preview`}>Preview</Link>{me.canEdit ? <ActionForm action={run(takeBack)}><SubmitButton size="lg" variant="ghost" pending="One moment…">Take it back to edit</SubmitButton></ActionForm> : null}</div>
         </> : null}
         {f.status === "approved" ? <>
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">You&apos;re approved. Go live.</h2>
-          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">Publishing opens your page to everyone and starts taking payments. Details and prices can&apos;t change after that.</p>
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{block === "advisor" ? "We said yes. Your advisor is next." : block ? "We said yes. Your school is next." : "You're approved. Go live."}</h2>
+          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{block === "advisor" ? "As soon as your advisor approves it, you can publish. We'll email you when they do." : block === "stopped" ? "Your advisor asked us to stop, so this can't go live yet. Talk to them first." : block ? "Once your school says yes to online payments, you can publish." : "Publishing opens your page to everyone and starts taking payments. Details and prices can't change after that."}</p>
           {f.publishError ? <div className="mt-4"><Notice tone="warning">The last try stopped partway. Nothing was lost. Publishing again picks up where it left off.</Notice></div> : null}
           {me.canEdit ? <div className="mt-6 flex flex-wrap items-start gap-3">
             {block === "school" ? <Link className={buttonClasses({ size: "lg" })} href={`/clubs/${f.teamId}/setup`}>Confirm your school said yes</Link> : block ? null : <ActionForm action={run(goLive)}><SubmitButton size="lg" pending="Publishing…">Publish</SubmitButton></ActionForm>}
@@ -77,7 +80,16 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
       </section>}
 
       {me.canEdit && block === "school" && f.status !== "approved" ? <Notice tone="warning">Your school still has to say yes to online payments before this can go live. <Link className={textLink} href={`/clubs/${f.teamId}/setup`}>Update it here</Link> when it does.</Notice> : null}
-      {me.as !== "advisor" && (block === "advisor" || block === "stopped") ? <Notice tone="warning">{BLOCKED[block]}{block === "advisor" && profile?.advisorEmail ? <> It went to {profile.advisorEmail}. <Link className={textLink} href={`/clubs/${f.teamId}/setup`}>Wrong address?</Link></> : null}</Notice> : null}
+      {me.as !== "advisor" && block === "stopped" ? <Notice tone="warning">{BLOCKED.stopped}</Notice> : null}
+      {me.canEdit && block === "school" && waiting ? <section className="flex flex-col gap-4">
+        <div><SectionTitle>Ask your school</SectionTitle><p className="mt-1 max-w-[60ch] text-base text-muted-foreground">Your advisor or student activities office can say yes. An email back is enough.</p></div>
+        <CopyText label="Message to send" text={`Hi! ${f.teamName} would like to run ${f.title}${f.eventDate ? ` ${whenText(f.kind, f.eventDate)}` : ""} for a nonprofit project. Every payment is online, straight to Omelora, so students never handle cash and nothing goes through a school or personal account. Is that okay with you?\n\nHow it works: ${SITE_URL}/advisors\nWho holds the money: ${SITE_URL}/fiscal-sponsorship`} />
+      </section> : null}
+      {me.canEdit && block === "advisor" && waiting ? <section className="flex flex-col gap-4">
+        <div><SectionTitle>Ask your advisor</SectionTitle><p className="mt-1 max-w-[60ch] text-base text-muted-foreground">In person is quickest. They sign in with {profile?.advisorEmail ?? "their email"} and tap Approve. <Link className={textLink} href={`/clubs/${f.teamId}/setup`}>Wrong address?</Link></p></div>
+        <CopyText label="Message to send" text={`Hi${profile?.advisorName ? ` ${profile.advisorName}` : ""}! ${f.teamName} wants to run ${f.title}${f.eventDate ? ` ${whenText(f.kind, f.eventDate)}` : ""}. People pay online, so students never handle money. It can't go live until you approve it, and it takes about a minute: ${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}\n\nHow it works, for advisors: ${SITE_URL}/advisors`} />
+        <ActionForm className="items-start" action={async () => { "use server"; return remindAdvisor(f.teamId, f.id, f.title); }}><SubmitButton variant="outline" pending="Sending…">Email them again</SubmitButton></ActionForm>
+      </section> : null}
 
       {f.publishedAt ? <section className="flex flex-col gap-5">
         <SectionTitle>Money</SectionTitle>

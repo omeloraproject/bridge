@@ -6,8 +6,19 @@ import { getPersonByEmailDirect } from "@/lib/airtable/people";
 import { prisma } from "@/lib/prisma";
 import { getClub, links, read, readFresh, str, today, type Club } from "./records";
 
-/** Staff can approve, publish and see money for every club. Checked against Airtable each time, not the saved session. */
-export async function isStaff(email: string) {
+const checked = new Map<string, { staff: boolean; at: number }>();
+/**
+ * Staff can approve, publish and see money for every club. Checked against Airtable, not the saved session. Anything that
+ * saves asks each time. Opening a page can use an answer from the last minute, so pages don't wait on it.
+ */
+export async function isStaff(email: string, { recent = false } = {}) {
+  const key = email.toLowerCase(), last = checked.get(key);
+  if (recent && last && Date.now() - last.at < 60_000) return last.staff;
+  const staff = await askStaff(email);
+  checked.set(key, { staff, at: Date.now() });
+  return staff;
+}
+async function askStaff(email: string) {
   const listed = (process.env.CLUB_ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (listed.includes(email.toLowerCase())) return true;
   return (await getPersonByEmailDirect(email))?.role === "Executive Director";
@@ -79,11 +90,18 @@ export async function requireClubAdvisor(teamId: string): Promise<ClubSession> {
 }
 async function clubSession(teamId: string, fresh: boolean): Promise<ClubSession | null> {
   const email = await requireEmail(`/clubs/${teamId}`);
-  const [mine, staff, club] = await Promise.all([clubsOf(email, { fresh }), isStaff(email), getClub(teamId)]);
+  const [mine, staff, club] = await Promise.all([clubsOf(email, { fresh }), isStaff(email, { recent: !fresh }), getClub(teamId)]);
   const as = mine.get(teamId) ?? (staff ? "staff" as const : null);
   return club && as ? { email, club, as, staff, canEdit: as === "leader" || staff } : null;
 }
 
+/** For pages. Load the page's data at the same time as this, since nothing shows until both are back. */
+export const staffPage = cache(async () => {
+  const email = await requireEmail("/admin/clubs");
+  if (!(await isStaff(email, { recent: true }))) notFound();
+  return email;
+});
+/** For anything that saves. */
 export const requireStaff = cache(async () => {
   const email = await requireEmail("/admin/clubs");
   if (!(await isStaff(email))) notFound();

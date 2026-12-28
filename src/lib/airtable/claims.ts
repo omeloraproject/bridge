@@ -20,7 +20,6 @@ export interface ClaimFields {
   "Claimed At"?: string;
   "Claimed Date"?: string;
   "External Claim ID"?: string;
-  "Linked Project"?: string[];
 }
 
 export interface Claim {

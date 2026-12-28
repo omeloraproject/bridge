@@ -4,9 +4,7 @@ Nothing here has been run. The live sites, database, Airtable and Givebutter are
 
 ## Before anything ships
 
-1. **Ask Hack Club (HCB)** whether ticket and product sales through Givebutter are fine under their sponsorship. We found
-   no written rule either way. Donation pages work the way Phase 1 did. If the answer is no, turn off the ticketed and
-   preorder ideas at `/admin/clubs/catalog`.
+1. **Hack Club (HCB): settled.** Ticket and product sales are a yes (confirmed December 2026).
 2. **Check Givebutter with the real key.** The code sends PATCH to update a campaign because the live site already does;
    their docs say PUT. Also confirm the account can create ticketed campaigns and set item limits through the API.
 3. **Take a database snapshot** in Neon (a branch from now). That is the way back for step 1 below.
@@ -27,6 +25,31 @@ sign-ups). Anything still needed has to be copied to Bridge's database first, or
 
 Later, if you want leaders in Member History: `node scripts/setup-club-fields.mjs` shows the change, `--apply` makes it,
 then set `LEADER_STINTS=1`.
+
+## Reminders, tracking and links
+
+- `/admin/clubs/track` shows every club in the open project, who it's waiting on, and for how long. `/admin/clubs/links`
+  has each club's personal link, grouped by liaison. Both use Airtable fields that already exist.
+- A fundraiser is **committed** when it has a named leader, an idea, a date in one of the two rounds, and a page
+  sent for review. High schools also need their advisor's yes. The rule, both rounds (February 1 to 26 and March 1 to 26,
+  50 fundraisers each) and the $250 starting goal are in `src/lib/clubs/commit.ts`. Sign-up asks for the idea and the date,
+  and setup then opens that page already started.
+- The computer lab's `Campaign End` in Airtable is 2027-03-31 (changed December 27, 2026), so clubs can pick March.
+- Directors see a card for every open project on Home, with its clubs and money. `/admin/clubs/projects` has every project.
+  The rules for green, orange and red are in `src/lib/clubs/health.ts`: 90% of the plan or more, 60% or more, and less.
+- Projects that are Active but not taking sign-ups are "closing out". `/admin/clubs/track?project=…` shows what each club
+  owes, a message to send, and a place for its answer. Saving writes `Event Date`, `Reported Cents` and `Funds Submitted`
+  in Teams History, and `Next Action` and `Next Action Date` in Teams. The rules are in `src/lib/clubs/close-out.ts`.
+- The dated plan on To do and Home comes from `src/lib/clubs/plan.ts`. We ask clubs in the first week of the month before.
+- `VIEW_AS_VOLUNTEER="director@…=volunteer@…"` in Bridge lets that director open their own volunteer account without
+  signing out. Without it, nobody sees the button. It only works from the director's side. Anything done in that view
+  counts as the volunteer account.
+- This adds one migration, `20261227000000_club_first_date`: two optional columns on `ClubRegistration`.
+- `vercel.json` runs `/api/cron/reminders` once a day at 21:00 UTC (4 PM in New York in winter). The rules are in
+  `src/lib/clubs/follow-up.ts`: at most one email a day to a club's leaders and one to its advisor.
+- Settings: `CRON_SECRET` (any long random text; without it the job answers 404), `CLUB_REMINDERS=1` (until then nothing
+  is sent, and the job only lists what it would send), and optionally `HIGH_SCHOOL_CHAT_URL` for a separate high school chat.
+- Turn it on in this order: deploy, set `CRON_SECRET`, read one day's list, then set `CLUB_REMINDERS=1`. To stop, unset it.
 
 ## Decisions, and why
 

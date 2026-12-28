@@ -7,6 +7,7 @@ import { BRIDGE_URL, publicPage } from "@/lib/urls";
 import { leadersOf } from "./access";
 import { available, ideaByKey, type SchoolType } from "./catalog";
 import { log, type EventKind } from "./db";
+import { daysText, GOAL_CENTS, inDays, openDays, ordersClose } from "./commit";
 import { canMove, freeSlug, isEditable, KIND_LABEL, longDate, moneyFor, problems, soldByItem, type Draft, type Kind, type Status } from "./domain";
 import * as givebutter from "./givebutter";
 import { POLICY } from "./policy";
@@ -22,23 +23,27 @@ export const isActivated = (p: ClubProfile | null) => !!p?.activatedAt && p.poli
 export const listFundraisers = (teamId: string) =>
   prisma.clubFundraiser.findMany({ where: { teamId }, orderBy: { createdAt: "desc" }, include: { items: { orderBy: { sort: "asc" } }, costs: true, payments: { include: { lines: true }, orderBy: { paidAt: "desc" } }, cover: { select: { updatedAt: true } } } });
 export type Listed = Awaited<ReturnType<typeof listFundraisers>>[number];
+export const listEveryFundraiser = (projectId: string) =>
+  prisma.clubFundraiser.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, include: { items: { orderBy: { sort: "asc" } }, costs: true, payments: { include: { lines: true }, orderBy: { paidAt: "desc" } }, cover: { select: { updatedAt: true } } } });
 export const getFundraiser = (id: string) =>
   prisma.clubFundraiser.findUnique({ where: { id }, include: { items: { orderBy: { sort: "asc" } }, costs: { orderBy: { createdAt: "asc" } }, payments: { include: { lines: true }, orderBy: { paidAt: "desc" } }, cover: { select: { updatedAt: true } } } });
 export const summary = (f: Pick<Listed, "payments" | "costs">) => ({ money: moneyFor(f.payments, f.costs), sold: soldByItem(f.payments), unfulfilled: f.payments.filter((p) => p.refundedCents < p.grossCents).flatMap((p) => p.lines).filter((l) => l.itemId && !l.fulfilledAt).length });
 
-export async function createFundraiser(input: { teamId: string; teamName: string; projectId: string; ideaKey: string; email: string; actor: "leader" | "staff" }) {
+export async function createFundraiser(input: { teamId: string; teamName: string; projectId: string; ideaKey: string; date: string; email: string; actor: "leader" | "staff" }) {
   const [profile, project, settings] = await Promise.all([getProfile(input.teamId), findProject(input.projectId), prisma.clubCatalogSetting.findMany()]);
   if (!isActivated(profile)) throw new ClubError("Finish setting up your club first.");
   if (!project?.open) throw new ClubError("This project isn't taking new fundraisers.");
   const idea = ideaByKey(input.ideaKey);
   if (!idea || !available(settings, project.id, profile!.schoolType as SchoolType).includes(idea)) throw new ClubError("That idea isn't available for your club. Pick another.");
+  const days = openDays(project, today());
+  if (days.length && !inDays(input.date, days)) throw new ClubError(`Pick a day from ${daysText(days)}.`);
   // Joining the project is part of starting a fundraiser for it. It can't happen twice.
   const participationId = await joinProject(input.teamId, project.id, input.actor);
   const leader = (await leadersOf(input.teamId)).find((l) => l.email === input.email);
   const f = await prisma.clubFundraiser.create({ data: {
     teamId: input.teamId, teamName: input.teamName, projectId: project.id, projectName: project.name, participationId, ideaKey: idea.key, kind: idea.kind,
-    title: idea.starter.title, description: idea.starter.description.replace("{project}", project.name), pickup: idea.starter.pickup, cancellation: idea.starter.cancellation,
-    goalCents: project.goal && project.clubTarget ? Math.ceil(project.goal / project.clubTarget) * 100 : 20000,
+    title: idea.starter.title, description: idea.starter.description.replace("{project}", project.name), eventDate: input.date || null, orderDeadline: idea.kind === "product" && input.date ? ordersClose(input.date, today()) || null : null, pickup: idea.starter.pickup, cancellation: idea.starter.cancellation,
+    goalCents: GOAL_CENTS,
     contactName: leader?.name ?? null, contactEmail: leader?.email ?? null, createdBy: input.email,
     items: { create: idea.starter.items.map((item, sort) => ({ ...item, sort })) },
   } });
@@ -89,7 +94,7 @@ export async function submit(f: Full, by: "leader" | "staff") {
   const profile = await getProfile(f.teamId), advisor = profile?.advisorEmail, asks = advisorChecks(profile);
   if (advisor) await trySendMail({
     to: advisor, subject: asks ? `Please check ${f.teamName}'s fundraiser` : `${f.teamName} is planning ${f.title}`, heading: `${f.teamName} sent us a fundraiser`,
-    body: [`It's called ${f.title}${f.eventDate ? `, planned for ${longDate(f.eventDate)}` : ""}. We're checking it now, and it isn't live yet.`, asks ? "It can't go live until you approve it. Check the date, place, prices and wording, then say yes on its page." : "Take a look. If it isn't okay with your school, you can stop the club from its page."],
+    body: [`It's called ${f.title}${f.eventDate ? `, ${f.kind === "donation" ? "open until" : "planned for"} ${longDate(f.eventDate)}` : ""}. We're checking it now, and it isn't live yet.`, asks ? "It can't go live until you approve it. Check the date, place, prices and wording, then say yes on its page." : "Take a look. If it isn't okay with your school, you can stop the club from its page."],
     action: { label: asks ? "Check it" : "See the plan", url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` },
   });
 }
@@ -135,6 +140,9 @@ export const BLOCKED = {
   stopped: "Your advisor asked us to stop. Talk to them first.",
 } as const;
 
+/** Tickets and orders are paid on Stripe, from the public page itself, so they need no Givebutter form. Turn this on once Fundraise has its Stripe key. */
+export const paysOnStripe = (kind: string) => kind !== "donation" && process.env.STRIPE_CHECKOUT === "1";
+
 /**
  * Open the checkout, then the page. Each finished step is saved, so if Givebutter or Airtable is down halfway,
  * publishing again picks up where it stopped instead of making a second campaign.
@@ -156,12 +164,13 @@ export async function publish(id: string, by: "leader" | "staff") {
   try {
     // Saved outside one long transaction on purpose: a later failure must not forget what Givebutter already made.
     let { givebutterId, slug, airtableId } = f;
-    if (!givebutterId) {
+    const onStripe = paysOnStripe(f.kind);
+    if (!givebutterId && !onStripe) {
       const c = await givebutter.createCampaign({ title: `${f.teamName}: ${f.title}`, sells: f.kind !== "donation" });
       await prisma.clubFundraiser.update({ where: { id }, data: { givebutterId: c.id, givebutterCode: c.code } });
       givebutterId = c.id;
     }
-    for (const item of f.items) if (!item.givebutterItemId) {
+    if (givebutterId && !onStripe) for (const item of f.items) if (!item.givebutterItemId) {
       const made = await givebutter.createItem(givebutterId, { ...item, physical: f.kind === "product" });
       await prisma.clubFundraiserItem.update({ where: { id: item.id }, data: { givebutterItemId: made } });
     }
@@ -174,7 +183,7 @@ export async function publish(id: string, by: "leader" | "staff") {
     const fields = {
       Name: `${f.teamName}: ${f.title}`, Slug: slug, "Linked Team": [f.teamId], "Linked Project": [f.projectId], ...(f.participationId ? { "Teams History": [f.participationId] } : {}),
       "Fundraising Goal": f.goalCents / 100, "Fundraiser Idea": f.title, "Fundraiser Type": { ticketed: "ticketed-event", product: "product-sale", donation: "donation" }[f.kind], ...(f.eventDate ? { "Fundraiser Date": f.eventDate } : {}),
-      "Givebutter Campaign ID": givebutterId, "Givebutter Code": code,
+      ...(givebutterId ? { "Givebutter Campaign ID": givebutterId, "Givebutter Code": code } : {}),
     };
     // Already there if an earlier try stopped after this step. The campaign may have changed since.
     if (airtableId) await updateRecord("Team Fundraisers", airtableId, fields, { typecast: true });
@@ -182,10 +191,10 @@ export async function publish(id: string, by: "leader" | "staff") {
       airtableId = (await createRecord("Team Fundraisers", fields, { typecast: true })).id;
       await prisma.clubFundraiser.update({ where: { id }, data: { airtableId } });
     }
-    await givebutter.setOpen(givebutterId, true);
+    if (givebutterId && !onStripe) await givebutter.setOpen(givebutterId, true);
     const { count } = await prisma.clubFundraiser.updateMany({ where: { id, status: "approved" }, data: { status: "published", publishedAt: new Date(), publishError: null } });
     // Cancelled while we were working. Close the checkout again.
-    if (!count) await givebutter.setOpen(givebutterId, false);
+    if (!count) { if (givebutterId && !onStripe) await givebutter.setOpen(givebutterId, false); }
     // The advisor said no while we were working.
     else if ((await getProfile(f.teamId))?.advisorDecision === "no") await pauseClub(f.teamId, true);
     else {
@@ -210,7 +219,8 @@ export async function pauseClub(teamId: string, pause: boolean) {
   const failed: string[] = [];
   for (const f of open) {
     if (pause) await prisma.clubFundraiser.update({ where: { id: f.id }, data: { pausedAt: new Date() } });
-    try { if (f.givebutterId) await givebutter.setOpen(f.givebutterId, !pause); }
+    // One made before Stripe can still have a Givebutter form. Close it, but never open it again.
+    try { if (f.givebutterId && (pause || !paysOnStripe(f.kind))) await givebutter.setOpen(f.givebutterId, !pause); }
     catch (error) { console.error("[clubs] pause", f.id, error); failed.push(f.title); continue; }
     if (!pause) await prisma.clubFundraiser.updateMany({ where: { id: f.id, status: "published" }, data: { pausedAt: null } });
   }
@@ -227,9 +237,9 @@ export async function finish(f: Full, to: "ended" | "cancelled", by: "leader" | 
   if (f.airtableId && to === "cancelled") await updateRecord("Team Fundraisers", f.airtableId, { Name: `${f.teamName}: ${f.title} (cancelled)` }).catch((e) => console.error("[clubs] cancel note", e));
 }
 
-/** Ask Givebutter which payments have reached the bank. Returns how many newly have. */
+/** Ask Givebutter which payments have reached the bank. Returns how many newly have. Stripe (pi_) tells Fundraise by itself. */
 export async function refreshSettlements(limit = 60) {
-  const waiting = await prisma.clubPayment.findMany({ where: { settledAt: null }, orderBy: { paidAt: "asc" }, take: limit });
+  const waiting = await prisma.clubPayment.findMany({ where: { settledAt: null, NOT: { id: { startsWith: "pi_" } } }, orderBy: { paidAt: "asc" }, take: limit });
   let settled = 0;
   for (const p of waiting) {
     if (p.refundedCents >= p.grossCents) continue;

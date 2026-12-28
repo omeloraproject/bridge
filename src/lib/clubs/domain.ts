@@ -73,12 +73,13 @@ export function problems(draft: Draft, project: { start?: string; end?: string }
     need("startTime", isTime(draft.startTime), "Add a start time.");
     need("location", draft.location.trim(), "Say where it is.");
   }
+  if (draft.kind === "donation") need("eventDate", draft.eventDate, "Pick the last day people can give.");
   if (draft.kind === "product") {
     need("orderDeadline", draft.orderDeadline, "Pick the last day to order.");
     need("pickup", draft.pickup.trim(), "Tell buyers when and where to pick up.");
     if (isDate(draft.orderDeadline) && isDate(draft.eventDate) && draft.orderDeadline > draft.eventDate) out.push({ field: "orderDeadline", message: "Orders have to close on or before pickup day." });
   }
-  within("eventDate", draft.eventDate, draft.kind === "product" ? "pickup day" : "event date");
+  within("eventDate", draft.eventDate, draft.kind === "product" ? "pickup day" : draft.kind === "donation" ? "last day to give" : "event date");
   within("orderDeadline", draft.orderDeadline, "order deadline");
   if (isTime(draft.startTime) && isTime(draft.endTime) && draft.endTime <= draft.startTime) out.push({ field: "endTime", message: "The end time has to be after the start time." });
 
@@ -110,7 +111,7 @@ export function moneyFor(payments: PaymentRow[], costs: CostRow[] = []) {
   const gross = sum((p) => p.grossCents), refunds = sum((p) => p.refundedCents), fees = sum((p) => p.feeCents);
   const cost = costs.filter((c) => c.status === "approved" || c.status === "paid").reduce((n, c) => n + c.amountCents, 0);
   const collected = gross - refunds;
-  // Our estimate: Hack Club takes its share from the account, after Givebutter has taken its fee.
+  // Our estimate: Hack Club takes its share from the account, after the card fee.
   const sponsor = Math.round(Math.max(0, collected - fees) * SPONSOR_SHARE);
   const left = (list: PaymentRow[]) => list.reduce((n, p) => n + p.grossCents - p.refundedCents - p.feeCents, 0);
   // A refund still costs its fee. Until a payout covers it, that comes out of what's on the way, then out of the bank.
@@ -133,21 +134,22 @@ export function freeSlug(team: string, title: string, taken: Set<string>) {
   throw new Error("No free address");
 }
 
-export type StepKey = "activate" | "join" | "choose" | "finish" | "review" | "changes" | "publish" | "share" | "handout" | "close" | "again";
+export type StepKey = "activate" | "join" | "choose" | "finish" | "review" | "changes" | "advisor" | "school" | "publish" | "share" | "handout" | "close" | "again";
 export type StepInput = {
   activated: boolean; inOpenProject: boolean; openProject: boolean; today: string;
-  fundraisers: { id: string; status: string; eventDate: string | null; orderDeadline: string | null; unfulfilled: number }[];
+  fundraisers: { id: string; status: string; eventDate: string | null; orderDeadline: string | null; unfulfilled: number; /** Approved by us, but its advisor or school hasn't said yes. */ needs?: "advisor" | "school" | null }[];
 };
 /** The one thing a club should do now. */
 export function nextStep(input: StepInput): { key: StepKey; fundraiserId?: string } {
   const has = (status: string) => input.fundraisers.find((f) => f.status === status);
   const changes = has("changes_requested"); if (changes) return { key: "changes", fundraiserId: changes.id };
-  const approvedOne = has("approved"); if (approvedOne) return { key: "publish", fundraiserId: approvedOne.id };
+  const ready = input.fundraisers.find((f) => f.status === "approved" && !f.needs); if (ready) return { key: "publish", fundraiserId: ready.id };
   for (const f of input.fundraisers) if (f.status === "published") {
     const last = [f.eventDate, f.orderDeadline].filter(Boolean).sort().pop();
     if (last && last < input.today) return f.unfulfilled ? { key: "handout", fundraiserId: f.id } : { key: "close", fundraiserId: f.id };
     return { key: "share", fundraiserId: f.id };
   }
+  const held = has("approved"); if (held) return { key: held.needs === "school" ? "school" : "advisor", fundraiserId: held.id };
   if (!input.activated) return { key: "activate" };
   const draft = has("draft"); if (draft) return { key: "finish", fundraiserId: draft.id };
   const waiting = has("in_review"); if (waiting) return { key: "review", fundraiserId: waiting.id };
