@@ -11,19 +11,12 @@ import { ReviewToolbar } from "@/components/reviews/shared/ReviewToolbar";
 import type { ReviewDecision } from "@/components/ReviewConfirmPanel";
 import type { HoursRequest } from "@/lib/airtable";
 import { useCachedResource } from "@/lib/useCachedResource";
+import { defaultAwardHours } from "@/lib/workReview";
 
 const PAGE_SIZE = 25;
 const STATUS_OPTIONS = ["Submitted", "Approved", "Rejected", "All"].map(
   (value) => ({ value, label: value })
 );
-
-function defaultHoursFor(row: HoursRequest): string {
-  const activityHours = row.linkedActivity?.hoursValue;
-  if (typeof activityHours === "number" && activityHours > 0) {
-    return String(activityHours);
-  }
-  return row.hoursRequested == null ? "" : String(row.hoursRequested);
-}
 
 export default function ReviewHoursPage() {
   const { push: toast } = useToast();
@@ -77,7 +70,7 @@ export default function ReviewHoursPage() {
     const row = rows.find((item) => item.id === id);
     setSelectedId(id);
     setDecision(nextDecision ?? null);
-    setHours(row ? defaultHoursFor(row) : "");
+    setHours(row ? defaultAwardHours(row) : "");
   };
 
   const handleRefresh = async () => {

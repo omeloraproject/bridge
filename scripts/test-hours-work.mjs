@@ -88,6 +88,18 @@ test("resubmission gets a new stable retry key and leaves rejected history intac
   assert.equal(previous[0].status, "Rejected");
 });
 
+test("approving starts from the requested hours, not the activity's own value", () => {
+  const start = (requestedHours, hoursRequested, hoursValue) =>
+    rules.defaultAwardHours({ requestedHours, hoursRequested, linkedActivity: hoursValue == null ? null : { hoursValue } });
+  assert.equal(start(10, 10, 1), "10"); // 30 letters on a 1-hour activity
+  assert.equal(start(1, 1, 3), "1");
+  assert.equal(start(null, 2, 5), "2"); // older rows without Requested Hours
+  assert.equal(start(null, null, 5), "5");
+  assert.equal(start(0, 0, 5), "5");
+  assert.equal(start(0, 0, null), "0");
+  assert.equal(start(null, null, null), "");
+});
+
 test("submission requirements enforce exact target, format, and nonempty evidence", () => {
   const text = { content: "A letter", files: [] };
   assert.equal(rules.submissionValidationError(2, "Text", [text, text]), null);
@@ -330,7 +342,10 @@ test("signed external endpoint validates HMAC and writes direct verified Hours",
 });
 
 test("middleware permits HMAC endpoints without exposing normal review endpoints", () => {
-  const { authConfig } = load("src/auth.config.ts");
+  const { authConfig } = load("src/auth.config.ts", {
+    "@/lib/linked-accounts": { volunteerAccountOf: () => null },
+    "@/lib/roles": { isLeaderRole: () => false },
+  });
   const authorized = (pathname) => authConfig.callbacks.authorized({ auth: null, request: { nextUrl: { pathname } } });
   assert.equal(authorized("/api/hours/external"), true);
   assert.equal(authorized("/api/contributions/external"), true);
