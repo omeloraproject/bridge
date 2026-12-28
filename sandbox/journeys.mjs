@@ -25,6 +25,9 @@ async function person(options = {}) {
 async function code(email) { for (let i = 0; i < 40; i++) { const m = (await json("/mail.json")).find((m) => m.to === email && /^\d{3}-\d{3} is your /.test(m.subject)); if (m) return m.subject.slice(0, 7); await new Promise((r) => setTimeout(r, 250)); } throw new Error(`No code for ${email}`); }
 async function enter(page, email) { await page.getByLabel("Six-digit code").waitFor(); await page.getByLabel("Six-digit code").fill(await code(email)); await page.waitForURL((u) => !/\/(signin|join)/.test(u.pathname)); }
 async function signIn(page, email, next = "") { await page.goto(`${BRIDGE}/signin${next && `?callbackUrl=${encodeURIComponent(next)}`}`, { waitUntil: "networkidle" }); await page.getByLabel("Email").fill(email); await page.getByRole("button", { name: "Continue" }).click(); await enter(page, email); }
+/** Sign in from the sandbox's own page, with no code. One at a time, since a person's newest code replaces the last one. */
+let turn = Promise.resolve();
+function viewAs(page, name) { return turn = turn.catch(() => {}).then(async () => { await page.goto(BOX); await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.waitForURL((u) => u.origin === BRIDGE && !u.pathname.startsWith("/signin")); await page.waitForLoadState("networkidle"); }); }
 async function register(page, path, a) {
   await page.goto(BRIDGE + path, { waitUntil: "networkidle" });
   await page.getByText(a.pay ?? "Yes, our school allows it").click(); await page.getByRole("button", { name: "Continue" }).click();
@@ -32,6 +35,8 @@ async function register(page, path, a) {
   if (a.club) await page.getByLabel("Club", { exact: true }).fill(a.club);
   if (a.place) await page.getByLabel("City and state").fill(a.place);
   await page.getByText(a.high ? "High school" : "College", { exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click(); await page.getByRole("heading", { name: "Pick your fundraiser and your day" }).waitFor();
+  if (a.idea) { await page.getByRole("radio", { name: new RegExp(`^${a.idea}`) }).click(); await page.getByRole("radio", { name: "February" }).check(); await page.locator('input[name="plannedDate"]').fill(DATE); } else await page.getByText("We haven't picked a day yet").click();
   await page.getByRole("button", { name: "Continue" }).click(); await page.getByRole("heading", { name: "Join the Instagram group chat" }).waitFor();
   if (a.chat) await a.chat(page);
   await page.getByRole("button", { name: "Continue" }).click(); await enter(page, a.email);
@@ -43,9 +48,10 @@ async function setup(page, { phones = "Yes", people = "50 to 200", school = "Yes
   if (high) ok("advisor approval is on unless the club says no", await page.getByRole("radio", { name: "Yes, each one" }).isChecked());
   else ok("a college isn't asked about advisor approval", !(await page.getByText("Does your advisor need to approve each fundraiser?").isVisible()));
   await pick("Can students use phones at school?", phones); await pick("How many people could you reach?", people); await pick("Has your school said yes to this?", school);
-  await page.getByText("Our club will take every payment online.").click(); await page.getByRole("button", { name: /Save/ }).click(); await page.waitForURL(/fundraisers\/new/);
+  await page.getByText("Our club will take every payment online.").click(); await page.getByRole("button", { name: /Save/ }).click(); await page.waitForURL(/fundraisers\/(new|[^/]+\/edit)/); await page.waitForLoadState("networkidle");
 }
-async function choose(page, idea) { await page.waitForLoadState("networkidle"); await page.getByRole("button", { name: new RegExp(`^${idea}`) }).click(); await page.getByRole("button", { name: "Start with this" }).click(); await page.waitForURL(/\/edit/); await page.waitForLoadState("networkidle"); }
+/** `day` is only typed when the sign-up didn't already give one. */
+async function choose(page, idea) { await page.waitForLoadState("networkidle"); await page.getByRole("button", { name: new RegExp(`^${idea}`) }).click(); const day = page.locator('form input[type="date"]'); if (!(await day.count())) await page.getByRole("radio", { name: "February" }).check(); if (!(await day.inputValue())) await day.fill(DATE); await page.getByRole("button", { name: "Start with this" }).click(); await page.waitForURL(/\/edit/); await page.waitForLoadState("networkidle"); }
 const home = (page) => page.url().match(/(.*\/fundraisers\/[^/]+)/)[1];
 async function sendIn(page) { await page.getByRole("button", { name: "Save and continue" }).click(); await page.waitForURL((u) => !u.pathname.endsWith("/edit")); await page.getByRole("button", { name: "Send for review" }).click(); await page.getByText("We're looking it over").waitFor(); }
 /** Turned away: the "can't find" page, with nothing from the real one. Pages with a loading state have already sent a 200 by then. */
@@ -76,7 +82,7 @@ const finish = async () => { await browser.close(); console.log(`\n${passed} pas
 /** Later steps need the earlier ones, so stop here instead of waiting on things that can't happen. */
 const gate = async () => { if (failures.length) await finish(); };
 const journey = async (name, work) => { try { await work(); } catch (e) { failures.push(`${name}: ${String(e.message).split("\n").slice(0, 4).join(" | ")}`); console.log("  FAIL", name, e.message.split("\n").slice(0, 6).join("\n")); } };
-const DATE = "2027-01-29", BEFORE = "2027-01-27";
+const DATE = "2027-02-05", BEFORE = "2027-02-03";
 
 const jordan = await person(), riley = await person(), alex = await person(), boss = await person(), vol = await person(), phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 let ticketHome, productHome, giveHome;
@@ -100,14 +106,15 @@ await Promise.all([
     await riley.waitForLoadState("networkidle"); const ideas = await riley.locator("button.sr-row .sr-row-title").allTextContents();
     ok("no-phones school: the QR drive is last", /QR/.test(ideas.at(-1))); ok("high schools aren't offered billiards", !ideas.some((i) => /Billiards/.test(i)));
     await choose(riley, "Flower or candy"); productHome = home(riley);
+    { const note = riley.getByText(/^If everything sells/); ok("prices are checked against $250", /that's \$1,450\. Fees and costs/.test(await note.innerText())); const amount = riley.getByLabel("How many"); const before = await amount.first().inputValue(), second = await amount.nth(1).inputValue(); await amount.first().fill("10"); await amount.nth(1).fill("5"); ok("low prices get a nudge", /that's \$85\. Charge more/.test(await note.innerText())); await amount.first().fill(before); await amount.nth(1).fill(second); }
     await riley.getByLabel("Last day to order").fill(DATE); await riley.getByLabel("Pickup day").fill(BEFORE); await riley.getByRole("button", { name: "Save and continue" }).click(); await riley.waitForURL((u) => !u.pathname.endsWith("/edit"));
     ok("an order deadline after pickup is caught", await riley.getByText("Orders have to close on or before pickup day.").isVisible());
     await riley.getByRole("link", { name: "Fill it in" }).click(); await riley.waitForURL(/edit/); await riley.waitForLoadState("networkidle"); await riley.getByLabel("Last day to order").fill(BEFORE); await riley.getByLabel("Pickup day").fill(DATE); await sendIn(riley);
   }),
   journey("new club without an invite", async () => {
-    await register(alex, "/join/computer-lab", { name: "Alex Kim", email: "alex@example.test", school: "Foothill College", club: "Foothill Rotaract", place: "Los Altos, CA", pay: "I need to ask", chat: async (page) => {
+    await register(alex, "/join/computer-lab", { name: "Alex Kim", email: "alex@example.test", school: "Foothill College", club: "Foothill Rotaract", idea: "Ask your people", place: "Los Altos, CA", pay: "I need to ask", chat: async (page) => {
       ok("a computer gets a code to scan for the group chat", await page.getByAltText("Code to join the Instagram group chat").waitFor().then(() => true) && !(await page.getByRole("link", { name: "Open in Instagram" }).isVisible()));
-      ok("the side list shows step 3", /Group chat/.test(await page.locator('[aria-current="step"]').innerText()));
+      ok("the side list shows step 4", /Group chat/.test(await page.locator('[aria-current="step"]').innerText()));
       await page.getByRole("button", { name: "Back" }).click(); ok("going back keeps the answers", (await page.getByLabel("Your name").inputValue()) === "Alex Kim"); await page.getByRole("button", { name: "Continue" }).click();
       await page.getByText("I joined the group chat").click(); await page.shot("group-chat");
     } });
@@ -121,7 +128,7 @@ await Promise.all([
   }),
   journey("tools for trying Bridge", async () => {
     const page = await person(), who = async () => (await (await page.context().request.get(`${BRIDGE}/api/auth/session`)).json())?.user;
-    const as = async (name) => { await page.goto(BOX); await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.waitForURL((u) => u.origin === BRIDGE && !u.pathname.startsWith("/signin")); return who(); };
+    const as = async (name) => { await viewAs(page, name); return who(); };
     ok("view as admin, with no code", (await as("Dana Director"))?.staff === true); await page.waitForLoadState("networkidle"); await page.shot("view-as-admin");
     ok("then switch to a volunteer, who isn't staff", await as("Vic Volunteer").then((u) => u?.email === "volunteer@example.test" && !u.staff)); await page.waitForLoadState("networkidle"); await page.shot("view-as-volunteer");
     ok("then a club advisor", (await as("Avery Advisor"))?.clubs === true);
@@ -171,7 +178,7 @@ await Promise.all([
     await riley.goto(productHome, { waitUntil: "networkidle" }); ok("the leader sees the note", await riley.getByText("Add the flower shop's name.").isVisible());
     await riley.getByRole("link", { name: "Edit" }).click(); await riley.waitForURL(/edit/); await riley.waitForLoadState("networkidle"); await riley.getByLabel("What is it, and why is your club doing it?").fill("Send a friend a rose from Rosie's Flowers. Every order helps our project."); await sendIn(riley);
     await boss.goto(`${BRIDGE}/admin/clubs/fundraisers/${productHome.split("/").at(-1)}`, { waitUntil: "networkidle" }); await boss.getByRole("button", { name: "Approve" }).click(); await boss.getByText("Approved", { exact: true }).waitFor();
-    await riley.goto(productHome, { waitUntil: "networkidle" }); ok("a high school club can't publish before its advisor approves", await riley.getByText("Your advisor has to approve it first", { exact: false }).first().isVisible() && !(await riley.getByRole("button", { name: "Publish" }).count()));
+    await riley.goto(productHome, { waitUntil: "networkidle" }); ok("a high school club can't publish before its advisor approves", await riley.getByText("Your advisor is next", { exact: false }).first().isVisible() && !(await riley.getByRole("button", { name: "Publish" }).count()));
     const moss = await person(), clubPage = `${BRIDGE}/clubs/recTeamReturning1`; await signIn(moss, "moss@example.test", "/clubs/recTeamReturning1"); await moss.waitForLoadState("networkidle");
     await moss.getByRole("button", { name: "No, not now" }).click(); await moss.getByRole("heading", { name: "You asked us to stop" }).first().waitFor(); await riley.goto(productHome, { waitUntil: "networkidle" }); ok("an advisor's no stops it", await riley.getByText("Your advisor asked us to stop", { exact: false }).first().isVisible() && !(await riley.getByRole("button", { name: "Publish" }).count()));
     moss.once("dialog", (d) => d.accept()); await moss.getByRole("button", { name: "Let them go ahead" }).click(); await moss.getByRole("heading", { name: "You approved this club" }).first().waitFor(); await moss.shot("advisor-approved"); ok("an advisor isn't told to publish", !(await moss.getByRole("link", { name: "Publish it" }).count())); ok("a leader isn't offered the advisor's buttons", await riley.goto(clubPage, { waitUntil: "networkidle" }).then(async () => !(await riley.getByRole("button", { name: /Stop this club|Yes, they can/ }).count())));
@@ -190,7 +197,7 @@ await Promise.all([
     await shopper.goto(shop, { waitUntil: "networkidle" }); ok("their yes opens it again", await shopper.getByRole("link", { name: "Order now" }).isVisible() && await checkout());
   }),
   journey("donation club", async () => {
-    await alex.goto(`${BRIDGE}/clubs`, { waitUntil: "networkidle" }); await alex.waitForURL(/\/clubs\/rec/); await alex.shot("workspace-new"); await alex.getByRole("link", { name: "Set up your club" }).click(); await setup(alex); await choose(alex, "Ask your people"); giveHome = home(alex);
+    await alex.goto(`${BRIDGE}/clubs`, { waitUntil: "networkidle" }); await alex.waitForURL(/\/clubs\/rec/); await alex.shot("workspace-new"); await alex.getByRole("link", { name: "Set up your club" }).click(); await setup(alex); ok("the idea and day from sign-up start the page", (await alex.getByLabel("Last day to give").inputValue()) === DATE); giveHome = home(alex);
     ok("a donation page doesn't ask for tickets", !(await alex.getByText("If plans change").count())); await sendIn(alex);
   }),
 ]);
@@ -285,14 +292,39 @@ await Promise.all([
       await menu.click(); await button.click(); await page.waitForURL(/\/signin/); await page.waitForLoadState("networkidle");
       ok(`${who} can sign out on a phone`, !(await (await page.context().request.get(`${BRIDGE}/api/auth/session`)).json())?.user);
     };
-    const as = async (name) => { await page.goto(BOX); await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.waitForURL((u) => u.origin === BRIDGE && !u.pathname.startsWith("/signin")); };
+    const as = async (name) => { await viewAs(page, name); };
     for (const [name, who] of [["Dana Director", "director"], ["Vic Volunteer", "volunteer"], ["Avery Advisor", "advisor"]]) { await as(name); await signOut(who); }
     await as("Dana Director"); await page.goto(`${FUND}/admin`); await signOut("fundraise-admin");
   }),
   journey("look at the site", () => inspect("site", [["home", SITE], ["clubs", `${SITE}/clubs`], ["projects", `${SITE}/projects`], ["project", `${SITE}/projects/computer-lab`], ["activities", `${SITE}/activities`], ["teams", `${SITE}/teams`], ["leadership", `${SITE}/team`], ["volunteer", `${SITE}/volunteer`], ["donate", `${SITE}/donate`], ["about", `${SITE}/about`], ["advisors", `${SITE}/advisors`], ["privacy", `${SITE}/privacy`], ["sponsorship", `${SITE}/fiscal-sponsorship`], ["bridge", `${SITE}/bridge`], ["delivered project", `${SITE}/projects/rectGEGtmhox34xT4`], ["project on its way", `${SITE}/projects/rec7DT2ErkNy30Ekf`], ["finished project", `${SITE}/projects/care-supplies-for-100-bronx-kids-recST5oEjd6o9GOwv`]])),
   journey("look at public pages", () => inspect("public", [["fundraisers", FUND], ["product", `${FUND}/give/${slugOf("flower")}`], ["tickets", `${FUND}/give/${slugOf("Movie night")}`], ["phase 1", `${FUND}/give/riverside-key-club`], ["sign in", `${BRIDGE}/signin`], ["register", `${BRIDGE}/join/computer-lab`]])),
   journey("look at the workspace", () => inspect("club", [["home", club], ["fundraise", `${club}/fundraisers/new`], ["fundraiser", productHome], ["orders", `${productHome}/orders`], ["share", `${productHome}/share`], ["projects", `${club}/projects`], ["leaders", `${club}/people`]], asRiley)),
-  journey("look at staff pages", () => inspect("staff", [["to do", `${BRIDGE}/admin/clubs`], ["review", fund(giveHome)], ["money", `${BRIDGE}/admin/clubs/numbers`], ["ideas", `${BRIDGE}/admin/clubs/catalog`]], asBoss)),
+  journey("close out the holiday projects", async () => {
+    const page = await person(), row = async (table, id) => (await json("/tables.json"))[table].find((r) => r.id === id).fields; await viewAs(page, "Dana Director");
+    await page.goto(`${BRIDGE}/dashboard?today=2027-01-04`, { waitUntil: "networkidle" }); const cards = page.locator("article");
+    ok("Home shows all three open projects", (await cards.count()) === 3); ok("with each project's clubs", (await page.getByRole("article", { name: /Amina/ }).getByRole("listitem").count()) === 5 && (await page.getByRole("article", { name: /Wasima/ }).getByRole("listitem").count()) === 4);
+    ok("and what they reported", /\$70 more reported, not received yet/.test(await page.getByRole("article", { name: /Wasima/ }).innerText())); ok("and what to do on January 4", await page.getByRole("heading", { name: "This week" }).isVisible() && await page.getByText("February stint: outreach").isVisible()); await page.shot("director-home");
+    await page.goto(`${BRIDGE}/admin/clubs?today=2027-01-04`, { waitUntil: "networkidle" }); ok("the whole plan is on To do", (await page.locator("#plan li").count()) === 8);
+    const track = `${BRIDGE}/admin/clubs/track?project=recProjectHoliday&today=2027-01-04`, club = (name) => page.locator("details", { hasText: name }), open = async (name) => { await page.goto(track, { waitUntil: "networkidle" }); await club(name).locator("summary").click(); return club(name); };
+    ok("December's old note is replaced by today's question", /Confirm the plan and get a date/.test(await (await open("Bayfront Key Club")).locator("summary").innerText()));
+    let c = await open("Oakridge Key Club"); await c.getByLabel("They sent the money").check(); await c.getByRole("button", { name: "Save" }).click(); await c.getByText("Add how much they raised first.").waitFor(); ok("money can't be sent before there's an amount", true);
+    c = await open("Oakridge Key Club"); await c.getByLabel("Next step").fill("Book the screen"); await c.getByLabel("On", { exact: true }).fill("2027-01-06"); await c.getByRole("button", { name: "Save" }).click(); await c.getByText("Saved.").waitFor(); ok("a next step saves to Airtable", (await row("Teams", "recTeamHoliday008"))["Next Action"] === "Book the screen");
+    c = await open("Eastview Key Club"); await c.getByLabel("The money arrived").check(); await c.getByRole("button", { name: "Save" }).click(); await c.getByText("Saved.").waitFor(); const h = await row("Teams History", "recHistHoliday006"); ok("money that arrived is saved, and the amount stays", h["Reported Cents"] === 7000 && !!h["Funds Submitted"]);
+    ok("a suggested step is never saved as a note", !(await row("Teams", "recTeamHoliday006"))["Next Action"]);
+    await page.goto(track, { waitUntil: "networkidle" }); ok("and the club is settled", /Settled/.test(await club("Eastview Key Club").locator("summary").innerText())); await page.shot("track-holiday");
+    await page.goto(`${BRIDGE}/dashboard?today=2027-01-04`); ok("Home counts the money once", /\$70 raised/.test((await page.getByRole("article", { name: /Wasima/ }).innerText()).replace(/\s+/g, " ")));
+    await page.goto(`${BRIDGE}/admin/clubs?find=hillcrest`); ok("any club can be found", await page.getByText("Hillcrest UNICEF Club").last().isVisible()); ok("no page errors closing out", !page.errors.length || console.log(page.errors.slice(0, 3)));
+  }),
+  journey("a director's volunteer view", async () => {
+    const page = await person(), who = async () => (await (await page.context().request.get(`${BRIDGE}/api/auth/session`)).json())?.user; await viewAs(page, "Dana Director");
+    await page.getByRole("button", { name: "Volunteer view" }).click(); await page.getByText("You're in your volunteer account", { exact: false }).waitFor(); const v = await who();
+    ok("a director can open their volunteer account", v.email === "volunteer@example.test" && v.role === "Volunteer" && !v.staff); ok("and sees no director pages there", (await status(page, `${BRIDGE}/admin/clubs`)) === 404 && (await page.context().request.get(`${BRIDGE}/api/admin/volunteers`)).status() === 403);
+    await page.goto(`${BRIDGE}/activities`); await page.getByRole("button", { name: "Back to director" }).click(); await page.getByRole("button", { name: "Volunteer view" }).waitFor(); ok("and comes back without signing in", (await who()).email === "director@example.test");
+    const ask = (p, view) => p.evaluate(async (view) => { const { csrfToken } = await (await fetch("/api/auth/csrf")).json(); await fetch("/api/auth/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ csrfToken, data: { view, viewingFrom: "director@example.test", email: "director@example.test" } }) }); return (await (await fetch("/api/auth/session")).json()).user; }, view);
+    const other = await person(); await viewAs(other, "Vic Volunteer"); ok("someone signed in as a volunteer can't become the director", (await ask(other, "director")).email === "volunteer@example.test"); ok("and isn't offered a switch", !(await other.getByRole("button", { name: "Volunteer view" }).count()));
+    ok("no page errors switching", !page.errors.length || console.log(page.errors.slice(0, 3)));
+  }),
+  journey("look at staff pages", () => inspect("staff", [["to do", `${BRIDGE}/admin/clubs`], ["review", fund(giveHome)], ["track", `${BRIDGE}/admin/clubs/track`], ["links", `${BRIDGE}/admin/clubs/links`], ["holiday clubs", `${BRIDGE}/admin/clubs/track?project=recProjectWinter1`], ["director home", `${BRIDGE}/dashboard`], ["projects", `${BRIDGE}/admin/clubs/projects`], ["money", `${BRIDGE}/admin/clubs/numbers`], ["ideas", `${BRIDGE}/admin/clubs/catalog`]], asBoss)),
 ]);
 for (const [name, page] of Object.entries({ jordan, riley, alex, boss, vol })) ok(`no page errors for ${name}`, !page.errors.length || console.log(page.errors.slice(0, 3)));
 await finish();

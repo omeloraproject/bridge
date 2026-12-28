@@ -47,10 +47,21 @@ export function cachedRecords<TFields>(table: string, filterByFormula?: string, 
   )();
 }
 
+/** The big lists' tag. A change makes them old, not gone, so the page opens right away while a new copy loads. */
+const listTag = (table: string) => `${tableTag(table)}:list`;
+/**
+ * A table too big to read while someone waits, such as People with thousands of rows. Always answers from the last copy,
+ * then gets a new one in the background. Use it only for lists people look at, never to decide access.
+ */
+export function cachedList<TFields>(table: string, fields: string[]): Promise<AirtableRecord<TFields>[]> {
+  return unstable_cache(() => listAllRecords<TFields>(table, { fields }), ["airtable-list-v1", table, ...fields], { tags: [listTag(table)], revalidate: 300 })();
+}
+
 /** Drop the cached copies of a table after it changes. */
 export function invalidateTable(table: string) {
   try {
     revalidateTag(tableTag(table), { expire: 0 });
+    revalidateTag(listTag(table), "max");
   } catch (error) {
     // Outside a Next.js request (scripts, tests) there is no cache to clear.
     if (LOG_TIMING) console.warn(`[airtable] could not invalidate ${table}:`, error instanceof Error ? error.message : error);

@@ -18,6 +18,10 @@ declare module "next-auth" {
       staff: boolean;
       /** Only an advisor, in every club they belong to. */
       advises: boolean;
+      /** Has a volunteer account of their own to look at. */
+      hasVolunteerView: boolean;
+      /** The director account this person is looking from, while they look at their volunteer account. */
+      viewingFrom: string | null;
     } & DefaultSession["user"];
   }
 
@@ -38,5 +42,6 @@ declare module "@auth/core/jwt" {
     clubs?: boolean;
     staff?: boolean;
     advises?: boolean;
+    viewingFrom?: string | null;
   }
 }

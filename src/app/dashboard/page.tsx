@@ -1,82 +1,74 @@
-"use client";
-
-import { useSession } from "next-auth/react";
-import { DashboardView } from "@/components/dashboard/DashboardView";
-import type { DashboardData } from "@/components/dashboard/types";
+import { Suspense } from "react";
+import Link from "next/link";
+import { after } from "next/server";
+import { SectionTitle, textLink } from "@omelora/sunrise";
+import type { Session } from "next-auth";
+import { auth } from "@/auth";
+import { KnownSession } from "@/components/KnownSession";
+import { Plan } from "@/components/clubs/Plan";
+import { ProjectSummary } from "@/components/clubs/ProjectHealth";
+import { Dashboard } from "@/components/dashboard/Dashboard";
+import { DirectorHome } from "@/components/dashboard/DirectorHome";
+import { LeaderSummary } from "@/components/dashboard/SummaryCards";
+import { fetchPeopleDirectory } from "@/lib/airtable/people";
+import { upNext } from "@/lib/clubs/plan";
+import { isActive, planFor, projectCards } from "@/lib/clubs/project-health";
+import { allClubs, read } from "@/lib/clubs/records";
+import { pretendToday } from "@/lib/clubs/reminders";
+import { getPendingReviewCounts } from "@/lib/pendingReview";
 import { isLeaderRole } from "@/lib/roles";
-import type { ClaimedActivity } from "@/lib/airtable";
-import { useCachedResource } from "@/lib/useCachedResource";
 
-async function readJson(response: Response) {
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error || "Dashboard request failed");
-  return body;
+export const dynamic = "force-dynamic";
+
+/** Directors' Home is drawn here, on the server, so it arrives filled in instead of asking for each part afterward. */
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ today?: string }> }) {
+  const [session, { today }] = await Promise.all([auth(), searchParams]), user = session?.user;
+  if (!isLeaderRole(user?.role)) return <KnownSession session={session}><Dashboard /></KnownSession>;
+  const clubs = process.env.CLUBS_ENABLED === "1";
+  after(() => getOthersReady(clubs));
+  const pending = drawPending(user!), projects = clubs ? drawProjects(!!user?.staff, today ?? null) : null;
+  // A placeholder stays up for about a third of a second once it's shown, so only show one when Airtable is slow to answer.
+  const ready = await Promise.race([Promise.all([pending, projects]), new Promise<null>((done) => setTimeout(() => done(null), 200))]);
+  return (
+    <KnownSession session={session}>
+      <DirectorHome
+        name={user?.firstName || "there"} hasVolunteerView={!!user?.hasVolunteerView}
+        pending={ready ? ready[0] : <Suspense fallback={<LeaderSummary loading pending={null} />}>{pending}</Suspense>}
+        projects={ready || !projects ? ready?.[1] : <Suspense fallback={<div role="status" aria-label="Loading your projects" className="grid animate-pulse gap-6 lg:grid-cols-3">{[1, 2, 3].map((n) => <div key={n} className="h-96 rounded-2xl bg-muted" />)}</div>}>{projects}</Suspense>}
+      />
+    </KnownSession>
+  );
 }
 
-export default function DashboardPage() {
-  const { data: session, status: sessionStatus } = useSession();
-  const firstName = session?.user?.firstName || "there";
-  const personId = session?.user?.personId || "";
-  const leader = isLeaderRole(session?.user?.role);
-  const { data, loading, refreshing, refresh } = useCachedResource<DashboardData>(
-    `dashboard:${leader ? "director" : `volunteer:${personId}`}`,
-    async () => {
-      if (leader) {
-        const body = await readJson(await fetch("/api/pending-review-counts"));
-        return {
-          pending: {
-            applications: body.applications ?? 0,
-            hours: body.hours ?? 0,
-            activitiesInProgress: body.activitiesInProgress ?? 0,
-          },
-          hoursSummary: null,
-          claimed: [],
-        };
-      }
-      if (!personId) {
-        return {
-          pending: null,
-          hoursSummary: { approvedThisMonth: 0, pendingReview: 0, lifetimeTotal: 0 },
-          claimed: [],
-        };
-      }
+/** Load what the other director pages need once Home has been sent, one at a time so Airtable isn't rushed. */
+let lastReady = 0;
+async function getOthersReady(clubs: boolean) {
+  if (Date.now() - lastReady < 60_000) return;
+  lastReady = Date.now();
+  try {
+    if (clubs) { await allClubs(); await read("Recruitments"); await read("Liaisons History"); await read("Liaisons"); }
+    await fetchPeopleDirectory();
+  } catch (error) { console.error("[dashboard] getting other pages ready", error); }
+}
 
-      const body = await readJson(await fetch("/api/dashboard"));
-      return {
-        pending: null,
-        hoursSummary: {
-          approvedThisMonth: body.hoursSummary?.approvedThisMonth ?? 0,
-          pendingReview: body.hoursSummary?.pendingReview ?? 0,
-          lifetimeTotal: body.hoursSummary?.lifetimeTotal ?? 0,
-        },
-        claimed: (body.activities ?? []) as ClaimedActivity[],
-      };
-    },
-    {
-      enabled: sessionStatus !== "loading",
-      onError: (error) => console.error("[dashboard]", error),
-    }
-  );
+async function drawPending(user: Session["user"]) {
+  const pending = await getPendingReviewCounts(user).catch((error) => { console.error("[dashboard] counts", error); return null; });
+  return pending ? <LeaderSummary loading={false} pending={pending} /> : <p className="text-base text-muted-foreground">We couldn&apos;t load what&apos;s waiting for you. Refresh to try again.</p>;
+}
 
-  const handleRefresh = async () => {
-    // Volunteers' own changes clear the cache as they happen; only directors force a reload.
-    const endpoints = leader
-      ? ["/api/refresh-applications-cache", "/api/refresh-hours-cache"]
-      : [];
-    await Promise.all(endpoints.map((endpoint) => fetch(endpoint, { method: "POST" }))).catch(() => undefined);
-    await refresh();
-  };
-
+/** The rest of Home still works if this can't load. `staff` only decides which links show. Those pages check for themselves. */
+async function drawProjects(staff: boolean, today: string | null) {
+  const day = pretendToday(today), all = await projectCards(day).catch((error) => { console.error("[dashboard] projects", error); return null; });
+  if (!all) return <p className="text-base text-muted-foreground">We couldn&apos;t load your projects. Refresh to try again.</p>;
+  // The ones closing out come first, since clubs there owe us an answer.
+  const cards = all.filter((c) => isActive(c.project)).sort((a, b) => Number(a.project.open) - Number(b.project.open)), next = staff ? upNext(planFor(all, day)) : [];
   return (
-    <DashboardView
-      firstName={firstName}
-      leader={leader}
-      loading={loading}
-      refreshing={refreshing}
-      pending={data?.pending ?? null}
-      summary={data?.hoursSummary ?? null}
-      activities={data?.claimed ?? []}
-      onRefresh={() => void handleRefresh()}
-    />
+    <>
+      <section aria-labelledby="open-projects" className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1" id="open-projects"><SectionTitle>Open projects</SectionTitle>{staff ? <Link className={`${textLink} text-base`} href="/admin/clubs/projects">See every project</Link> : null}</div>
+        {cards.length ? <div className="grid items-start gap-6 lg:grid-cols-3">{cards.map((c) => <ProjectSummary key={c.project.id} card={c} links={staff} />)}</div> : <p className="text-base text-muted-foreground">No open projects right now.</p>}
+      </section>
+      {next.length ? <section className="flex flex-col gap-2"><div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><SectionTitle>{next[0].state === "next" ? "Coming up" : "This week"}</SectionTitle><Link className={`${textLink} text-base`} href="/admin/clubs#plan">See the whole plan</Link></div><Plan steps={next} /></section> : null}
+    </>
   );
 }

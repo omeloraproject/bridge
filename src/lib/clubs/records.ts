@@ -1,5 +1,5 @@
 import "server-only";
-import { cachedRecords, getRecord, listAllRecords, type AirtableRecord } from "@/lib/airtable/client";
+import { cachedRecords, getRecord, listAllRecords, recordIdOrFormula, type AirtableRecord } from "@/lib/airtable/client";
 
 /** The Airtable tables clubs need, read in one place. Field names match the live base. */
 export type Fields = Record<string, unknown>;
@@ -13,13 +13,16 @@ export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America
 
 const NEEDED = {
   Projects: ["Project Name", "Slug", "Status", "Summary", "Project Summary", "Fundraising Goal", "Club Target", "Campaign Start", "Campaign End", "Registration Open", "Thumbnail", "Booking URL", "Group Chat URL"],
-  Teams: ["Team Name", "Status", "City", "State", "Location", "Notes", "Reported Raised"],
+  Teams: ["Team Name", "Status", "City", "State", "Location", "Notes", "Reported Raised", "Next Action", "Next Action Date"],
   Captains: ["Name", "Email", "Identity Key"],
   "Captains History": ["Key", "Captain", "Team", "Participation", "Start Date", "End Date", "Access Status", "Evidence"],
   Advisors: ["Name", "Email"],
   "Advisors History": ["Advisor", "Team", "Start Date", "End Date", "Verification"],
-  "Teams History": ["Key", "Team", "Project", "Stage", "Registered Date", "Reported Cents", "Goal Cents", "Funds Submitted", "Cancelled", "Fundraiser Idea"],
+  "Teams History": ["Key", "Team", "Project", "Stage", "Registered Date", "Reported Cents", "Goal Cents", "Funds Submitted", "Cancelled", "Fundraiser Idea", "Meeting Completed", "Event Date"],
   "Team Fundraisers": ["Name", "Slug", "Linked Team", "Linked Project", "Teams History", "Fundraising Goal", "Givebutter Code", "Givebutter Campaign ID", "Money Collected", "Money Spent", "Results Sent", "Payment Reported"],
+  Recruitments: ["Key", "Project", "Team", "Club Name", "Club Location", "Liaison Term", "Distribution Date"],
+  Liaisons: ["Name", "Email"],
+  "Liaisons History": ["Liaison", "Division", "End Date"],
   Donations: ["Value", "Status", "Donation Date", "Refunded At", "Linked Project", "Linked Team Project", "Givebutter Transaction ID"],
 } satisfies Record<string, string[]>;
 
@@ -52,9 +55,15 @@ export type Club = { id: string; name: string; location: string };
 export const HIDDEN_TEAM = ["Rejected", "Archived"];
 const toClub = (row: Row): Club => ({ id: row.id, name: str(row.fields["Team Name"]) || "Club", location: [str(row.fields.City), str(row.fields.State)].filter(Boolean).join(", ") || str(row.fields.Location) });
 export const allClubs = async () => (await read("Teams")).filter((t) => str(t.fields["Team Name"]) && !HIDDEN_TEAM.includes(str(t.fields.Status))).map(toClub);
+/** Only these clubs. There are hundreds in Airtable and pages show a few, so this is much quicker than reading them all. */
+export async function teamRows(ids: string[]): Promise<Row[]> {
+  const unique = [...new Set(ids)].sort(), parts = Array.from({ length: Math.ceil(unique.length / 50) }, (_, i) => unique.slice(i * 50, i * 50 + 50));
+  return (await Promise.all(parts.map((part) => cachedRecords<Fields>("Teams", recordIdOrFormula(part), NEEDED.Teams)))).flat();
+}
+export const clubsNamed = async (ids: string[]) => (await teamRows(ids)).filter((t) => str(t.fields["Team Name"]) && !HIDDEN_TEAM.includes(str(t.fields.Status))).map(toClub);
 export async function getClub(id: string): Promise<Club | null> {
   if (!isRecordId(id)) return null;
-  const known = (await read("Teams")).find((t) => t.id === id) ?? (await getRecord<Fields>("Teams", id));
+  const known = (await teamRows([id])).find((t) => t.id === id) ?? (await getRecord<Fields>("Teams", id));
   return known && !HIDDEN_TEAM.includes(str(known.fields.Status)) ? toClub(known) : null;
 }
 

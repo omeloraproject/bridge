@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchAllHours } from "@/lib/airtable/hours";
-import { fetchAllPeople } from "@/lib/airtable/people";
+import { fetchPeopleDirectory } from "@/lib/airtable/people";
 import { requireAdminDirector } from "@/lib/directorAuth";
 
 export const dynamic = "force-dynamic";
@@ -10,12 +10,14 @@ function sixMonthsAgo() {
   return date.toISOString().slice(0, 10);
 }
 export async function GET() {
-  if (!await requireAdminDirector()) return NextResponse.json({ error: "Director access required" }, { status: 403 });
+  if (!await requireAdminDirector({ recent: true })) return NextResponse.json({ error: "Director access required" }, { status: 403 });
   try {
-    const [people, hours] = await Promise.all([fetchAllPeople(), fetchAllHours()]);
+    const [people, hours] = await Promise.all([fetchPeopleDirectory(), fetchAllHours()]);
     const cutoff = sixMonthsAgo();
+    const byPerson = new Map<string, typeof hours>();
+    for (const h of hours) for (const id of h.personIds) byPerson.set(id, [...(byPerson.get(id) ?? []), h]);
     const memberRows = people.map(person => {
-      const rows = hours.filter(h => h.personIds.includes(person.id));
+      const rows = byPerson.get(person.id) ?? [];
       const approved = rows.filter(h => h.status === "Approved");
       const active = approved.some(h => (h.endDate || h.date || h.submittedAt).slice(0, 10) >= cutoff);
       return {

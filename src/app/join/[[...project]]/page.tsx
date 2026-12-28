@@ -4,12 +4,15 @@ import Link from "next/link";
 import { AuthCard, BRAND, buttonClasses, textLink } from "@omelora/sunrise";
 import { auth } from "@/auth";
 import { clubsOf } from "@/lib/clubs/access";
-import { clubFromInvite, findProject, openProjects } from "@/lib/clubs/records";
-import { GROUP_CHAT_URL, SITE_URL } from "@/lib/urls";
-import { JoinForm } from "./JoinForm";
+import { available, firstIdeas, type SchoolType } from "@/lib/clubs/catalog";
+import { daysText, openDays } from "@/lib/clubs/commit";
+import { clubFromInvite, findProject, openProjects, today } from "@/lib/clubs/records";
+import { prisma } from "@/lib/prisma";
+import { GROUP_CHAT_URL, HIGH_SCHOOL_CHAT_URL, SITE_URL } from "@/lib/urls";
+import { JoinForm, type Dates } from "./JoinForm";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: { absolute: "Register your club" }, description: "Bring your club in. It takes about two minutes, and you only do it once." };
+export const metadata: Metadata = { title: { absolute: "Register your club" }, description: "Bring your club in. It takes about three minutes, and you only do it once." };
 
 /** The same three photos as the site's page for clubs. */
 const PHOTOS = [
@@ -39,20 +42,26 @@ export default async function JoinPage({ params, searchParams }: Props) {
     if (mine.length) redirect(mine.length === 1 ? `/clubs/${mine[0]}${project ? `?join=${project.id}` : ""}` : "/clubs");
   }
 
-  const closed = !!project && !project.open;
+  const closed = !!project && !project.open, day = today(), days = project && !closed ? openDays(project, day) : [];
+  let dates: Dates | null = null;
+  if (project && days.length) {
+    const settings = await prisma.clubCatalogSetting.findMany();
+    const ideas = (school: SchoolType) => { const allowed = available(settings, project.id, school); return firstIdeas(school).filter((i) => allowed.includes(i)).map(({ key, name, summary, kind, weeks }) => ({ key, name, summary, kind, weeks })); };
+    dates = { days, text: daysText(days), today: day, ideas: { college: ideas("college"), "high-school": ideas("high-school"), other: ideas("other") } };
+  }
   return (
     <AuthCard
       wide
       photos={PHOTOS}
       photosCaption="Columbia UNICEF, a student club that raises money with us, at two of its fundraisers. In the middle, volunteers at a supply drive in Houston."
       title={invite ? `${invite.club.name}, let's fundraise together` : "Register your club"}
-      description={closed ? "Sign-ups for this project have closed, but you can register for the next one." : project ? <>{invite ? "Omelora is run by students. We find out what a learning center needs, and clubs raise the money for it. " : ""}You&apos;ll start with <strong className="font-medium text-foreground">{project.name}</strong>.{invite ? "" : " Register once, and your club can join any project after that."}</> : "Register once, and your club can join any project after that."}
+      description={closed ? "Sign-ups for this project have closed, but you can register for the next one." : project ? <>Omelora is run by students. We find out what a learning center needs, and clubs raise the money for it.{" "}You&apos;ll start with <strong className="font-medium text-foreground">{project.name}</strong>.{project.summary ? <> {project.summary}</> : null}</> : "Register once, and your club can join any project after that."}
       actions={<Link className={buttonClasses({ variant: "ghost" })} href="/signin">Sign in</Link>}
       footer={<div className="flex flex-col gap-4"><p>Already registered? <Link className={textLink} href="/signin">Sign in</Link>. Not sure yet? <a className={textLink} href={`${SITE_URL}/clubs`}>See how it works</a>.</p>
         <p>{BRAND.legalLine} <a className={textLink} href={`${SITE_URL}/fiscal-sponsorship`}>How the money moves</a>, <a className={textLink} href={`${SITE_URL}/about`}>why we exist</a>, <a className={textLink} href={`${SITE_URL}/advisors`}>for advisors and parents</a>, <a className={textLink} href={`${SITE_URL}/privacy`}>privacy</a>.</p></div>}
     >
       {code && !invite ? <p role="status" className="text-base text-muted-foreground">That invite link doesn&apos;t work anymore, but you can still register here. We&apos;ll look at it within a couple of days.</p> : null}
-      <JoinForm siteUrl={SITE_URL} chatUrl={project?.chatUrl || GROUP_CHAT_URL} projectId={closed ? "" : project?.id ?? ""} invite={invite ? { code: invite.code, clubName: invite.club.name, location: invite.club.location } : null} />
+      <JoinForm siteUrl={SITE_URL} chatUrl={project?.chatUrl || GROUP_CHAT_URL} highSchoolChatUrl={HIGH_SCHOOL_CHAT_URL} dates={dates} projectId={closed ? "" : project?.id ?? ""} invite={invite ? { code: invite.code, clubName: invite.club.name, location: invite.club.location } : null} />
     </AuthCard>
   );
 }

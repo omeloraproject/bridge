@@ -1,6 +1,6 @@
 import { Checkbox, Choice, ChoiceGroup, DashboardHeader, DashboardPage, Input } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
-import { requireStaff } from "@/lib/clubs/access";
+import { staffPage } from "@/lib/clubs/access";
 import { CATALOG } from "@/lib/clubs/catalog";
 import { KIND_LABEL } from "@/lib/clubs/domain";
 import { openProjects } from "@/lib/clubs/records";
@@ -11,8 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Fundraiser ideas" };
 
 export default async function CatalogPage() {
-  await requireStaff();
-  const [settings, projects] = await Promise.all([prisma.clubCatalogSetting.findMany(), openProjects()]);
+  const [, settings, projects] = await Promise.all([staffPage(), prisma.clubCatalogSetting.findMany(), openProjects()]);
   return (
     <DashboardPage>
       <DashboardHeader title="Fundraiser ideas" description="Choose what clubs can pick. Fundraisers that already started aren't affected." />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DashboardHeader, DashboardPage, DataCell, DataRow, DataTable, Figures, Row, Rows, SectionTitle, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
-import { requireStaff } from "@/lib/clubs/access";
+import { staffPage } from "@/lib/clubs/access";
 import { dollars } from "@/lib/clubs/domain";
 import { outstanding, seasonNumbers } from "@/lib/clubs/numbers";
 import { checkBank } from "../actions";
@@ -10,8 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Money and results" };
 
 export default async function NumbersPage() {
-  await requireStaff();
-  const [n, owed] = await Promise.all([seasonNumbers(), outstanding()]);
+  const [, n, owed] = await Promise.all([staffPage(), seasonNumbers(), outstanding()]);
   return (
     <DashboardPage width="lg">
       <DashboardHeader title="Money and results" description="Collected and in the bank are confirmed by Givebutter. Goals and reported amounts are what clubs told us." />

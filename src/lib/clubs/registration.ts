@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { tellStaff, trySendMail } from "@/lib/mail";
 import { BRIDGE_URL } from "@/lib/urls";
 import { leadersOf } from "./access";
+import { available, ideaByKey, type SchoolType } from "./catalog";
+import { daysText, inDays, openDays, whenText } from "./commit";
 import { log, withLock } from "./db";
 import { isEmail } from "./domain";
 import { clubFromInvite, findProject, getClub, HIDDEN_TEAM, isRecordId, links, readFresh, str, today, type Fields } from "./records";
@@ -48,13 +50,29 @@ export async function startRegistration(form: FormData): Promise<{ registrationI
   if (!SCHOOLS.includes(data.schoolType)) throw new ClubError("Pick your kind of school.");
   if (!data.location) throw new ClubError("Add your city and state.");
 
+  // Their first idea and date. They can say they haven't picked yet, but a date we can't use is a mistake to fix now.
+  const days = project ? openDays(project, today()) : [], undecided = form.get("undecided") === "yes", plannedDate = undecided ? "" : clean(form.get("plannedDate"), 10), ideaKey = clean(form.get("ideaKey"), 40);
+  if (days.length && !undecided && !inDays(plannedDate, days)) throw new ClubError(`Pick a day from ${daysText(days)}, or tell us you haven't picked yet.`);
+  const fits = project && ideaByKey(ideaKey) && available(await prisma.clubCatalogSetting.findMany(), project.id, data.schoolType as SchoolType).some((i) => i.key === ideaKey);
+
   // Trying again from the same address continues the same sign-up instead of starting another.
   const before = await prisma.clubRegistration.findFirst({ where: { email: data.email, status: "unverified", createdAt: { gt: new Date(Date.now() - 7 * 86400_000) } }, orderBy: { createdAt: "desc" } });
-  const values = { ...data, onlinePayments, inGroupChat: form.get("inGroupChat") === "yes", teamId: club?.id ?? null, projectId: project?.id ?? null, inviteId: invite?.recruitmentId ?? null };
+  const values = { ...data, ideaKey: fits ? ideaKey : null, plannedDate: days.length && plannedDate ? plannedDate : null, onlinePayments, inGroupChat: form.get("inGroupChat") === "yes", teamId: club?.id ?? null, projectId: project?.id ?? null, inviteId: invite?.recruitmentId ?? null };
   const saved = before ? await prisma.clubRegistration.update({ where: { id: before.id }, data: values }) : await prisma.clubRegistration.create({ data: values });
   if (!before) await log({ kind: "registration_started", actor: "leader", registrationId: saved.id, projectId: project?.id });
   return { registrationId: saved.id, email: data.email };
 }
+
+/** One line about the day they picked, for emails. Nothing if they haven't. */
+const planned = (r: ClubRegistration, then: string) => {
+  const idea = r.ideaKey ? ideaByKey(r.ideaKey) : null;
+  return r.plannedDate ? [`Your plan: ${idea ? idea.name : "a fundraiser"} ${whenText(idea?.kind ?? "", r.plannedDate)}.${then}`] : [];
+};
+/** What the club's own leader picked at sign-up, for its first page. */
+export const planOf = async (teamId: string, projectId?: string) => {
+  const r = await prisma.clubRegistration.findFirst({ where: { teamId, status: "approved", plannedDate: { not: null }, ...(projectId ? { projectId } : {}) }, orderBy: { decidedAt: "desc" }, select: { ideaKey: true, plannedDate: true, projectId: true } });
+  return r ? { idea: r.ideaKey, date: r.plannedDate, projectId: r.projectId } : null;
+};
 
 /** The email is proven. Save the application, and let the club in if its own invite link was used. Safe to repeat. */
 export async function finishRegistration(id: string, email: string): Promise<ClubRegistration | null> {
@@ -81,7 +99,7 @@ export async function finishRegistration(id: string, email: string): Promise<Clu
   }
   if (result.first) await trySendMail({
     to: result.r.email, subject: `We got ${result.r.clubName}'s registration`, heading: `Thanks, ${result.r.name.split(" ")[0]}. You're registered.`,
-    body: [`We're looking over ${result.r.clubName} now. We'll email you when it's ready, usually within two days.`, "Everything for your club lives in Bridge, our site for planning fundraisers. You sign in with this email address."],
+    body: [`We're looking over ${result.r.clubName} now. We'll email you when it's ready, usually within two days.`, ...planned(result.r, result.r.schoolType === "high-school" ? " Ask your advisor about it now, so you're not waiting on them later." : " Check that it works for your club while you wait."), "Everything for your club lives in Bridge, our site for planning fundraisers. You sign in with this email address."],
     action: { label: "See where it stands", url: `${BRIDGE_URL}/clubs` },
   });
   if (result.first) await tellStaff({ subject: `New club: ${result.r.clubName}`, heading: `${result.r.clubName} wants to join`, body: [`${result.r.name}, ${result.r.position}, ${result.r.schoolName}`], action: { label: "Review it", url: `${BRIDGE_URL}/admin/clubs` } });
@@ -113,9 +131,10 @@ export async function approveRegistration(id: string, input: { teamId: string | 
     await log({ kind: "registration_approved", actor: input.actor, registrationId: id, teamId: team.id, projectId: r.projectId }, tx);
     return { r: next, first: true };
   });
+  const bookingUrl = saved.first && saved.r.projectId ? (await findProject(saved.r.projectId))?.bookingUrl : "";
   if (saved.first) await trySendMail({
     to: saved.r.email, subject: `${saved.r.clubName} is in`, heading: `${saved.r.clubName} is in`,
-    body: ["Your club now has its own workspace in Bridge, our site for planning fundraisers. Next, tell us a little about your school, then pick a fundraiser. It takes a few minutes."],
+    body: [`Your club now has its own workspace in Bridge, our site for planning fundraisers. Next, tell us a little about your school, then ${saved.r.ideaKey && saved.r.plannedDate ? "check your page and send it to us" : "pick a fundraiser and a day"}. It takes a few minutes.`, ...planned(saved.r, " It counts once you send us the page" + (saved.r.schoolType === "high-school" ? " and your advisor says yes." : ".")), ...(bookingUrl ? [`Want to plan it together? Book a short call: ${bookingUrl}`] : [])],
     action: { label: "Open your workspace", url: `${BRIDGE_URL}/clubs/${saved.r.teamId}` },
   });
   return saved.r;

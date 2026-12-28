@@ -39,7 +39,8 @@ test("each kind asks for its own details", () => {
   assert.deepEqual(fields({ items: [{ name: "Ticket", priceCents: 1500, quantity: 5 }, { name: "ticket ", priceCents: 500, quantity: 5 }] }), ["items"], "names tell payments apart");
   assert.deepEqual(fields({ kind: "product" }).sort(), ["orderDeadline", "pickup"]);
   assert.deepEqual(fields({ kind: "product", pickup: "Table", orderDeadline: "2027-02-02" }), ["orderDeadline"]);
-  assert.deepEqual(fields({ kind: "donation", items: [], eventDate: "", startTime: "", endTime: "", location: "", cancellation: "" }), []);
+  assert.deepEqual(fields({ kind: "donation", items: [], eventDate: "", startTime: "", endTime: "", location: "", cancellation: "" }), ["eventDate"], "even a giving page needs a last day");
+  assert.deepEqual(fields({ kind: "donation", items: [], eventDate: "2027-02-12", startTime: "", endTime: "", location: "", cancellation: "" }), []);
 });
 
 test("collected, net and settled stay separate", () => {

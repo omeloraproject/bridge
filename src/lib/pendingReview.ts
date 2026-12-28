@@ -21,9 +21,8 @@ export async function getPendingReviewCounts(
     return { applications: 0, hours: 0, activitiesInProgress: 0 };
   }
 
-  const resolvedReviewer = await resolveReviewerIdentity(reviewer);
-
-  const [applications, hours, activities] = await Promise.all([
+  const [resolvedReviewer, applications, hours, activities] = await Promise.all([
+    resolveReviewerIdentity(reviewer),
     getApplications("Submitted"),
     getHoursRequests("Submitted"),
     getAllActivities(),

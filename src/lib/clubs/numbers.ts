@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { median, moneyFor } from "./domain";
-import { allClubs, allProjects, links, num, read, str } from "./records";
+import { clubsNamed, allProjects, links, num, read, str } from "./records";
 
 const DAY = 86_400_000;
 
@@ -46,7 +46,8 @@ export async function seasonNumbers() {
 
 /** Phase 1 clubs that told us they raised more than has arrived. Compares their word with verified donations. */
 export async function outstanding() {
-  const [history, pages, donations, clubs, projects, own] = await Promise.all([read("Teams History"), read("Team Fundraisers"), read("Donations"), allClubs(), allProjects(), prisma.clubFundraiser.findMany({ where: { airtableId: { not: null } }, select: { airtableId: true } })]);
+  const [history, pages, donations, clubs, projects, own] = await Promise.all([read("Teams History"), read("Team Fundraisers"), read("Donations"), read("Teams History").then((all) => clubsNamed(all.filter((h) => num(h.fields["Reported Cents"])).flatMap((h) => links(h.fields.Team)))), allProjects(), prisma.clubFundraiser.findMany({ where: { airtableId: { not: null } }, select: { airtableId: true } })]);
+  const events = await prisma.clubEvent.findMany({ where: { kind: { in: ["money_arrived", "money_undone"] } }, orderBy: { at: "asc" } });
   const phase2 = new Set(own.map((f) => f.airtableId));
   return history.flatMap((h) => {
     const reported = num(h.fields["Reported Cents"]);
@@ -54,6 +55,8 @@ export async function outstanding() {
     const mine = new Set(pages.filter((p) => !phase2.has(p.id) && links(p.fields["Teams History"]).includes(h.id)).map((p) => p.id));
     const received = Math.round(donations.filter((d) => str(d.fields.Status) === "Verified" && !str(d.fields["Refunded At"]) && links(d.fields["Linked Team Project"]).some((id) => mine.has(id))).reduce((n, d) => n + num(d.fields.Value) * 100, 0));
     const teamId = links(h.fields.Team)[0];
+    // Staff already saw this money arrive.
+    if (events.filter((e) => e.teamId === teamId && e.projectId === links(h.fields.Project)[0]).pop()?.kind === "money_arrived") return [];
     return reported > received ? [{ id: h.id, teamId, club: clubs.find((c) => c.id === teamId)?.name ?? "A club", project: projects.find((p) => p.id === links(h.fields.Project)[0])?.name ?? "", reported, received, submitted: str(h.fields["Funds Submitted"]) }] : [];
   }).sort((a, b) => b.reported - b.received - (a.reported - a.received));
 }

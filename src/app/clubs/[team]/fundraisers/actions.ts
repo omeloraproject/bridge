@@ -11,10 +11,10 @@ import { ClubError } from "@/lib/clubs/registration";
 import { FUNDRAISER_COLORS } from "@omelora/sunrise";
 import { editable } from "./load";
 
-export async function start(teamId: string, projectId: string, ideaKey: string): Promise<FormState> {
+export async function start(teamId: string, projectId: string, ideaKey: string, date: string): Promise<FormState> {
   return attempt(async () => {
     const me = await requireClubEditor(teamId);
-    const f = await createFundraiser({ teamId, teamName: me.club.name, projectId, ideaKey, email: me.email, actor: me.as === "staff" ? "staff" : "leader" });
+    const f = await createFundraiser({ teamId, teamName: me.club.name, projectId, ideaKey, date, email: me.email, actor: me.as === "staff" ? "staff" : "leader" });
     redirect(`/clubs/${teamId}/fundraisers/${f.id}/edit`);
   });
 }

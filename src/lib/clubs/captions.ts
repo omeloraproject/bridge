@@ -7,12 +7,12 @@ export function captions(f: Facts) {
   const helps = causePhrase(f.projectName), to = helps.startsWith("helps ") ? helps.replace("helps ", "to help ") : helps.replace("supports ", "to support ");
   const why = `Every dollar after costs ${helps}.`;
   if (f.kind === "ticketed") return [
-    { label: "Instagram", text: `${f.title} is ${when}${f.location ? ` at ${f.location}` : ""}. Tickets start at ${price}.\n\n${why}\n\nLink in bio to get yours.` },
-    { label: "Group chat", text: `Hey! ${f.teamName} is hosting ${f.title} on ${when}. Come with us: ${f.link}` },
+    { label: "Instagram", text: `${f.title} is ${when}${f.location ? ` at ${f.location}` : ""}. Tickets start at ${price}, online only.\n\n${why}\n\nLink in bio to get yours.` },
+    { label: "Group chat", text: `Hey! ${f.teamName} is hosting ${f.title} on ${when}. Come with us! Tickets are online only: ${f.link}` },
     { label: "Email or newsletter", text: `Join ${f.teamName} for ${f.title} on ${when}${f.location ? ` at ${f.location}` : ""}. Tickets start at ${price} and are sold online only. ${why}\n\nGet tickets: ${f.link}` },
   ];
   if (f.kind === "product") return [
-    { label: "Instagram", text: `${f.title} is open. Order by ${f.orderDeadline ? longDate(f.orderDeadline) : "the deadline"}, starting at ${price}.\n\n${why}\n\nLink in bio to order.` },
+    { label: "Instagram", text: `${f.title} is open. Order by ${f.orderDeadline ? longDate(f.orderDeadline) : "the deadline"}, starting at ${price}. Orders are online only.\n\n${why}\n\nLink in bio to order.` },
     { label: "Group chat", text: `${f.teamName} is taking orders for ${f.title}! Get yours by ${f.orderDeadline ? longDate(f.orderDeadline) : "the deadline"}: ${f.link}` },
     { label: "Last call", text: `Last chance to order from ${f.title}. Orders close ${f.orderDeadline ? longDate(f.orderDeadline) : "soon"}: ${f.link}` },
   ];

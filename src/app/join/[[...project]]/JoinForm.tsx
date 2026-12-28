@@ -2,17 +2,22 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Button, Choice, ChoiceGroup, InstagramIcon, Input, Notice, QRCode, StepList, buttonClasses } from "@omelora/sunrise";
 import { CodeForm } from "@/components/clubs/CodeForm";
+import { DATE_LABEL, GOAL_CENTS, tightTiming, type Days } from "@/lib/clubs/commit";
+import { DayPicker } from "@/components/clubs/DayPicker";
+import { dollars, type Kind } from "@/lib/clubs/domain";
 import { POLICY } from "@/lib/clubs/policy";
 import { register, type JoinResult } from "./actions";
 
 type Club = { id: string; name: string; location: string };
+export type FirstIdea = { key: string; name: string; summary: string; kind: Kind; weeks: number };
+/** The days they can pick and quick ideas for each kind of school. */
+export type Dates = { days: Days[]; text: string; today: string; ideas: Record<string, FirstIdea[]> };
 
-
-export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: string; siteUrl: string; chatUrl: string; invite: { code: string; clubName: string; location: string } | null }) {
-  // No link, no group chat step.
-  const steps = ["Payments", "Your club", ...(chatUrl ? ["Group chat"] : []), "Confirm email"], last = steps.length - 1;
+export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates, invite }: { projectId: string; siteUrl: string; chatUrl: string; highSchoolChatUrl: string; dates: Dates | null; invite: { code: string; clubName: string; location: string } | null }) {
+  // No project to plan for, no date step. No link, no group chat step.
+  const steps = ["Payments", "Your club", ...(dates ? ["Your date"] : []), ...(chatUrl ? ["Group chat"] : []), "Confirm email"], last = steps.length - 1, chatStep = dates ? 4 : 3;
   const [payments, setPayments] = useState("");
-  const [highSchool, setHighSchool] = useState(false);
+  const [school, setSchool] = useState(""), highSchool = school === "high-school";
   const [result, setResult] = useState<JoinResult | null>(null);
   const [club, setClub] = useState<Club | null>(null);
   const [busy, start] = useTransition();
@@ -74,9 +79,9 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
             {invite ? <p className="text-base"><span className="text-muted-foreground">Club: </span><strong className="font-medium">{invite.clubName}</strong></p> : <ClubName club={club} onPick={setClub} />}
             <Input label="School" name="schoolName" autoComplete="organization" required maxLength={160} />
             <ChoiceGroup legend="What kind of school?" columns={3}>
-              <Choice name="schoolType" value="college" required onChange={() => setHighSchool(false)}>College</Choice>
-              <Choice name="schoolType" value="high-school" onChange={() => setHighSchool(true)}>High school</Choice>
-              <Choice name="schoolType" value="other" onChange={() => setHighSchool(false)}>Other</Choice>
+              <Choice name="schoolType" value="college" required onChange={() => setSchool("college")}>College</Choice>
+              <Choice name="schoolType" value="high-school" onChange={() => setSchool("high-school")}>High school</Choice>
+              <Choice name="schoolType" value="other" onChange={() => setSchool("other")}>Other</Choice>
             </ChoiceGroup>
             {highSchool ? <Notice>High school clubs need an advisor, who has to approve before you go live. You&apos;ll add their name and email once your club is in, so it&apos;s good to ask someone now. They can read <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/advisors`} target="_blank" rel="noopener noreferrer">how it all works</a> first.</Notice> : null}
             <Input key={club?.id ?? ""} label="City and state" name="location" placeholder="Columbus, OH" defaultValue={invite?.location || club?.location || ""} required maxLength={160} />
@@ -84,7 +89,9 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
           </div>
         </section>
 
-        {chatUrl ? <section {...part(3)}><GroupChat url={chatUrl} highSchool={highSchool} /></section> : null}
+        {dates ? <section {...part(3)}><FirstDate key={school} dates={dates} ideas={dates.ideas[school] ?? []} highSchool={highSchool} /></section> : null}
+
+        {chatUrl ? <section {...part(chatStep)}><GroupChat url={(highSchool && highSchoolChatUrl) || chatUrl} highSchool={highSchool} /></section> : null}
 
         <div className="mt-6 flex flex-col gap-4">
           {result?.error ? <Notice tone="error">{result.error}</Notice> : null}
@@ -94,6 +101,25 @@ export function JoinForm({ projectId, siteUrl, chatUrl, invite }: { projectId: s
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Pick a fundraiser and a day now. "We're interested" is where clubs used to stall. */
+function FirstDate({ dates, ideas, highSchool }: { dates: Dates; ideas: FirstIdea[]; highSchool: boolean }) {
+  const [picked, setPicked] = useState(""), [date, setDate] = useState(""), [undecided, setUndecided] = useState(false);
+  const idea = ideas.find((i) => i.key === picked), late = idea && !undecided ? tightTiming(idea, date, dates.today) : null;
+  return (
+    <div className="flex flex-col gap-6">
+      <div><h2 className="text-xl font-semibold tracking-tight">Pick your fundraiser and your day</h2><p className="mt-1 text-base text-muted-foreground">Choose any day from {dates.text}. Plan to raise about {dollars(GOAL_CENTS)}, and we&apos;ll help you set prices that get you there. You can change it all until you send us your page.</p></div>
+      <ChoiceGroup legend="What do you want to run?">
+        {ideas.map((i) => <Choice key={i.key} name="ideaKey" value={i.key} required={!undecided} checked={picked === i.key} onChange={() => setPicked(i.key)} hint={i.summary}>{i.name}</Choice>)}
+        <Choice name="ideaKey" value="other" checked={picked === "other"} onChange={() => setPicked("other")} hint="We'll show you every idea after you sign up.">Something else</Choice>
+      </ChoiceGroup>
+      {undecided ? null : <DayPicker id="plannedDate" name="plannedDate" days={dates.days} label={idea ? DATE_LABEL[idea.kind] : "What day?"} value={date} onChange={setDate} />}
+      {late ? <Notice tone="warning">{late}</Notice> : null}
+      <Choice multiple name="undecided" value="yes" checked={undecided} onChange={(e) => setUndecided(e.target.checked)} hint="You can still sign up. Your club is in once it has a day.">We haven&apos;t picked a day yet</Choice>
+      <Notice><p className="font-medium">Your club is in when it has:</p><p className="mt-1">a leader, a fundraiser, a day, and a page sent to us{highSchool ? ", plus your advisor's yes" : ""}. We help you with the page.</p></Notice>
     </div>
   );
 }

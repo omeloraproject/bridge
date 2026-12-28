@@ -5,7 +5,9 @@ import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { getPersonByEmailDirect } from "@/lib/airtable";
 import { isVolunteer } from "@/lib/airtable/people";
+import { volunteerAccountOf } from "@/lib/linked-accounts";
 import { sendMail } from "@/lib/mail";
+import { isLeaderRole } from "@/lib/roles";
 import { canSendCode, newCode, withCodes } from "@/lib/sign-in-code";
 import { clubsOf, isStaff, memberships } from "@/lib/clubs/access";
 import { BRAND } from "@omelora/sunrise/brand";
@@ -19,6 +21,22 @@ async function hasClubBusiness(email: string) {
   return !!registration || !!invite || (await clubsOf(email, { fresh: true })).size > 0;
 }
 const clubsOn = () => process.env.CLUBS_ENABLED === "1";
+
+/** What the session remembers about someone. */
+async function claimsFor(email: string) {
+  const key = email.toLowerCase(), on = clubsOn();
+  const [person, own, business, staff] = await Promise.all([getPersonByEmailDirect(email), on ? clubsOf(key) : null, on && hasClubBusiness(key), on && isStaff(key)]);
+  // Club leaders without a volunteer profile still have a name, from their club's records.
+  const asLeader = person || !on ? "" : (await memberships()).find((m) => m.email === key)?.name
+    // Someone who just registered isn't in those records yet.
+    ?? (await prisma.clubRegistration.findFirst({ where: { email: key }, orderBy: { createdAt: "desc" }, select: { name: true } }))?.name ?? "";
+  const volunteer = !!person && isVolunteer(person), roles = [...(own?.values() ?? [])];
+  return {
+    email, firstName: person?.fields["First Name"]?.trim() || asLeader.split(" ")[0] || "", lastName: person?.fields["Last Name"]?.trim() || asLeader.split(" ").slice(1).join(" "),
+    personId: volunteer ? person.id : "", role: volunteer ? person.role : null,
+    clubs: business, advises: roles.length > 0 && roles.every((as) => as === "advisor"), staff,
+  };
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -66,27 +84,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return "/auth/no-profile";
     },
 
-    async jwt({ token, user, trigger }) {
-      // Populate Bridge profile fields on initial sign-in
-      if (user?.email || (trigger === "signIn" && token.email)) {
-        const email = (user?.email ?? token.email)?.toString().trim();
-        if (email) {
-          const person = await getPersonByEmailDirect(email);
-          token.email = email;
-          // Club leaders without a volunteer profile still have a name, from their club's records.
-          const asLeader = person || !clubsOn() ? "" : (await memberships()).find((m) => m.email === email.toLowerCase())?.name
-            // Someone who just registered isn't in those records yet.
-            ?? (await prisma.clubRegistration.findFirst({ where: { email: email.toLowerCase() }, orderBy: { createdAt: "desc" }, select: { name: true } }))?.name ?? "";
-          token.firstName = person?.fields["First Name"]?.trim() || asLeader.split(" ")[0] || "";
-          token.lastName = person?.fields["Last Name"]?.trim() || asLeader.split(" ").slice(1).join(" ");
-          const volunteer = !!person && isVolunteer(person);
-          token.personId = volunteer ? person.id : "";
-          token.role = volunteer ? person.role : null;
-          token.clubs = clubsOn() && (await hasClubBusiness(email.toLowerCase()));
-          const roles = clubsOn() ? [...(await clubsOf(email.toLowerCase())).values()] : [];
-          token.advises = roles.length > 0 && roles.every((as) => as === "advisor");
-          token.staff = clubsOn() && (await isStaff(email.toLowerCase()));
+    async jwt({ token, user, trigger, session }) {
+      const own = (user?.email ?? token.email)?.toString().trim();
+      // Fill in who this is when they sign in.
+      if (own && (user?.email || trigger === "signIn")) return Object.assign(token, await claimsFor(own), { viewingFrom: null });
+      // A director opening their own volunteer account, or coming back. The pair is checked again each time.
+      if (trigger === "update" && own) {
+        const view = (session as { view?: unknown } | null)?.view;
+        if (view === "volunteer" && !token.viewingFrom && isLeaderRole(token.role)) {
+          const other = volunteerAccountOf(own), claims = other ? await claimsFor(other) : null;
+          if (claims?.personId) return Object.assign(token, claims, { viewingFrom: own });
         }
+        if (view === "director" && token.viewingFrom && volunteerAccountOf(token.viewingFrom) === own.toLowerCase()) return Object.assign(token, await claimsFor(token.viewingFrom), { viewingFrom: null });
       }
       return token;
     },

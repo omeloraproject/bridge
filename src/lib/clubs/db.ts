@@ -14,7 +14,7 @@ export type EventKind =
   | "registration_started" | "registration_verified" | "registration_approved" | "registration_declined" | "policy_declined"
   | "club_activated" | "project_joined" | "leader_invited" | "leader_joined" | "leader_removed"
   | "fundraiser_created" | "fundraiser_submitted" | "fundraiser_changes" | "fundraiser_approved" | "fundraiser_published" | "fundraiser_ended" | "fundraiser_cancelled"
-  | "cost_added" | "cost_decided";
+  | "cost_added" | "cost_decided" | "reminders_off" | "reminders_on" | "contacted" | "contact_undone" | "money_arrived" | "money_undone";
 type Event = { kind: EventKind; actor: "leader" | "staff" | "system"; teamId?: string | null; projectId?: string | null; registrationId?: string; fundraiserId?: string };
 /** Remember that something happened. Pass `tx` inside withLock. */
 export const log = (event: Event, db: Prisma.TransactionClient = prisma) => db.clubEvent.create({ data: event });

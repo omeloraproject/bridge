@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DashboardHeader, DashboardPage, Figures, Notice, Row, Rows, SectionTitle, StatusBadge, Textarea, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { Preview } from "@/components/clubs/Preview";
-import { requireStaff } from "@/lib/clubs/access";
+import { staffPage } from "@/lib/clubs/access";
 import { ideaByKey } from "@/lib/clubs/catalog";
 import { dollars, shortDate, STATUS_LABEL, type Status } from "@/lib/clubs/domain";
 import { getFundraiser, getProfile, problemsWith, summary } from "@/lib/clubs/fundraisers";
@@ -18,7 +18,7 @@ const PHONES: Record<string, string> = { allowed: "Allowed", limited: "Sometimes
 const personal = (email: string) => /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx)\./i.test(email);
 
 export default async function ReviewPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireStaff();
+  await staffPage();
   const f = await getFundraiser((await params).id);
   if (!f) notFound();
   const [profile, project, missing] = await Promise.all([getProfile(f.teamId), findProject(f.projectId), problemsWith(f)]);

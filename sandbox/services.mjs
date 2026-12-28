@@ -37,7 +37,12 @@ const page = (res, body, status = 200) => { res.writeHead(status, { "content-typ
 const read = req => new Promise(done => { let s = ""; req.on("data", c => s += c); req.on("end", () => done(s)); });
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+/** Real Airtable is slow and has hundreds of clubs. SANDBOX_AIRTABLE_MS=250 SANDBOX_CLUBS=850 acts like it, for speed checks. */
+const SLOW = Number(process.env.SANDBOX_AIRTABLE_MS) || 0;
+for (let n = 0; n < (Number(process.env.SANDBOX_CLUBS) || 0); n++) { const rid = `recExtra${String(n).padStart(9, "0")}`; tables.get("Teams").set(rid, { id: rid, createdTime: started, fields: { "Team Name": `Extra Club ${n + 1}`, Status: "Prospect" } }); }
+
 async function airtable(req, res, url) {
+  if (SLOW) await new Promise((done) => setTimeout(done, SLOW));
   const [, , , table, rid] = url.pathname.split("/").map(decodeURIComponent);
   if (!tables.has(table)) return json(res, 404, { error: `No table ${table}` });
   const rows = tables.get(table);
@@ -45,7 +50,8 @@ async function airtable(req, res, url) {
   if (req.method === "GET") {
     const formula = url.searchParams.get("filterByFormula");
     const test = formula ? compile(formula) : () => true;
-    return json(res, 200, { records: [...rows.values()].filter(test) });
+    const all = [...rows.values()].filter(test), at = Number(url.searchParams.get("offset")) || 0;
+    return json(res, 200, { records: all.slice(at, at + 100), ...(all.length > at + 100 ? { offset: String(at + 100) } : {}) });
   }
   const body = JSON.parse(await read(req));
   const clean = fields => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined));

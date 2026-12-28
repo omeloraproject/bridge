@@ -1,4 +1,4 @@
-import { asStringArray, escapeFormulaString, getRecord, listAllRecords, updateRecord } from "./client";
+import { asStringArray, cachedList, escapeFormulaString, getRecord, listAllRecords, updateRecord } from "./client";
 
 export interface PersonFields {
   Email?: string;
@@ -80,6 +80,11 @@ export function getPersonTemplateName(person: Person): string {
 
 export async function fetchAllPeople(): Promise<Person[]> {
   return (await listAllRecords<PersonFields>("People")).map(mapPersonRecord);
+}
+
+/** Everyone, with only what the Volunteers page shows. Can be a few minutes old. */
+export async function fetchPeopleDirectory(): Promise<Person[]> {
+  return (await cachedList<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Status", "Country"])).map(mapPersonRecord);
 }
 
 export async function getPersonByEmailDirect(email: string): Promise<Person | null> {

@@ -1,7 +1,8 @@
 "use client";
 import { startTransition, useActionState, useState, useTransition } from "react";
 import { Button, FUNDRAISER_COLORS, Input, Notice, Textarea } from "@omelora/sunrise";
-import type { Draft } from "@/lib/clubs/domain";
+import { GOAL_CENTS } from "@/lib/clubs/commit";
+import { dollars, parseDollars, type Draft } from "@/lib/clubs/domain";
 import { save, saveCover } from "../../actions";
 
 type Line = { key: number; name: string; description: string; price: string; quantity: string };
@@ -22,9 +23,10 @@ export function Editor({ team, id, draft, accent, cover, fallback, min, max }: {
         <Part title="The basics">
           <Input label="Name" name="title" defaultValue={draft.title} maxLength={90} required />
           <Textarea label="What is it, and why is your club doing it?" name="description" defaultValue={draft.description} maxLength={3000} rows={6} hint="Write it the way you'd tell a friend." />
-          <Input label="Goal" name="goal" inputMode="decimal" defaultValue={price(draft.goalCents)} hint="In dollars. Pick something your club can reach. You can always pass it." />
+          <Input label="Goal" name="goal" inputMode="decimal" defaultValue={price(draft.goalCents)} hint={`We start every club at ${dollars(GOAL_CENTS)}. Change it if another number fits your club better.`} />
         </Part>
 
+        {draft.kind === "donation" ? <Part title="When"><div className="max-w-xs"><Input label="Last day to give" name="eventDate" type="date" min={min} max={max} defaultValue={draft.eventDate} /></div></Part> : null}
         {event ? <Part title="When and where">
           <div className="grid gap-5 sm:grid-cols-3">
             <Input label="Date" name="eventDate" type="date" min={min} max={max} defaultValue={draft.eventDate} />
@@ -58,6 +60,7 @@ export function Editor({ team, id, draft, accent, cover, fallback, min, max }: {
               </li>
             ))}
           </ul>
+          <PriceNote lines={lines} event={event} />
           <div><Button variant="secondary" disabled={lines.length >= 20} onClick={() => setLines((all) => [...all, { key: Math.max(-1, ...all.map((l) => l.key)) + 1, name: "", description: "", price: "", quantity: "" }])}>{event ? "Add a ticket" : "Add a product"}</Button></div>
           <Textarea label="If plans change" name="cancellation" defaultValue={draft.cancellation} maxLength={600} rows={2} hint="Buyers see this before they pay." />
         </Part> : null}
@@ -81,6 +84,17 @@ export function Editor({ team, id, draft, accent, cover, fallback, min, max }: {
       </form>
     </div>
   );
+}
+
+/** Do these prices get the club to the goal? Changes as they type. */
+function PriceNote({ lines, event }: { lines: Line[]; event: boolean }) {
+  const goal = dollars(GOAL_CENTS), priced = lines.map((l) => ({ cents: parseDollars(l.price) ?? 0, many: Number(l.quantity) || 0 })).filter((l) => l.cents);
+  const open = priced.filter((l) => !l.many), total = priced.reduce((n, l) => n + l.cents * l.many, 0), low = open.length ? Math.min(...open.map((l) => l.cents)) : 0;
+  const short = !!priced.length && !low && total < GOAL_CENTS;
+  return <Notice tone={short ? "warning" : undefined}><p aria-live="polite">{!priced.length ? `Set prices so your club raises about ${goal} after costs.`
+    : low ? `At ${dollars(low)} each, you'd sell about ${Math.ceil(GOAL_CENTS / low)} to raise ${goal}. If you have costs, charge a little more so you still get there.`
+    : short ? `If everything sells, that's ${dollars(total)}. Charge more or add more ${event ? "tickets" : "to sell"} so you raise about ${goal}.`
+    : `If everything sells, that's ${dollars(total)}. Fees and costs come out of it, so check that about ${goal} is left. If not, raise the price a little.`}</p></Notice>;
 }
 
 function Part({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) {

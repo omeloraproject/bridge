@@ -1,8 +1,10 @@
-import { Checkbox, Choice, ChoiceGroup, DashboardHeader, DashboardPage, Input, Textarea } from "@omelora/sunrise";
+import { Checkbox, Choice, ChoiceGroup, DashboardHeader, DashboardPage, Input, Textarea, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { requireClub } from "@/lib/clubs/access";
 import { getProfile } from "@/lib/clubs/fundraisers";
 import { POLICY } from "@/lib/clubs/policy";
+import { openProjects } from "@/lib/clubs/records";
+import { planOf } from "@/lib/clubs/registration";
 import { saveSetup } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -10,11 +12,13 @@ export const metadata = { title: "Set up your club" };
 
 export default async function SetupPage({ params }: { params: Promise<{ team: string }> }) {
   const { team } = await params;
-  const [me, p] = await Promise.all([requireClub(team), getProfile(team)]);
+  const [me, p, projects, plan] = await Promise.all([requireClub(team), getProfile(team), openProjects(), planOf(team)]);
+  const bookingUrl = projects.find((x) => x.bookingUrl)?.bookingUrl;
   const pick = (name: "schoolType" | "schoolPermission" | "phones" | "audienceSize" | "advisorApproval", value: string) => ({ name, value, required: true, defaultChecked: p?.[name] === value });
   return (
     <DashboardPage>
       <DashboardHeader title={p?.activatedAt ? "Club details" : `Welcome, ${me.club.name}`} description="A few things about your school, so we only suggest fundraisers that will work there." />
+      {bookingUrl && !p?.activatedAt ? <p className="-mt-4 text-base text-muted-foreground">Rather do this together? <a className={textLink} href={bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>.</p> : null}
       <ActionForm action={saveSetup.bind(null, team)} className="gap-9">
         <fieldset disabled={!me.canEdit} className="group/setup flex min-w-0 flex-col gap-9">
           <ChoiceGroup legend="What kind of school?" columns={3}>
@@ -49,7 +53,7 @@ export default async function SetupPage({ params }: { params: Promise<{ team: st
             </div>
           </section>
         </fieldset>
-        {me.canEdit ? <div><SubmitButton size="lg">{p?.activatedAt ? "Save" : "Save and find a fundraiser"}</SubmitButton></div> : null}
+        {me.canEdit ? <div><SubmitButton size="lg">{p?.activatedAt ? "Save" : plan?.idea && plan.date ? "Save and see your page" : "Save and find a fundraiser"}</SubmitButton></div> : null}
       </ActionForm>
     </DashboardPage>
   );

@@ -2,12 +2,15 @@ import Link from "next/link";
 import { BRAND, buttonClasses, DashboardHeader, DashboardPage, Figures, Notice, ProgressBar, Row, Rows, SectionTitle, StatusBadge, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { leadersOf, requireClub } from "@/lib/clubs/access";
-import { dollars, KIND_LABEL, moneyFor, nextStep, shortDate, STATUS_LABEL, type Kind, type Status, type StepKey } from "@/lib/clubs/domain";
-import { advisorChecks, summary, workspace } from "@/lib/clubs/fundraisers";
+import { dollars, KIND_LABEL, longDate, moneyFor, nextStep, shortDate, STATUS_LABEL, type Kind, type Status, type StepKey } from "@/lib/clubs/domain";
+import { advisorChecks, schoolBlock, summary, workspace } from "@/lib/clubs/fundraisers";
 import { olderPagesOf, openProjects, today } from "@/lib/clubs/records";
-import { advise, askEachTime, join } from "./actions";
+import { commitment, daysFor, whenText } from "@/lib/clubs/commit";
+import { advise, askEachTime, join, setReminders } from "./actions";
 import { getProfile } from "@/lib/clubs/fundraisers";
-import { FUNDRAISE_URL, GROUP_CHAT_URL, publicPage, SITE_URL } from "@/lib/urls";
+import { fundraiserState, remindersOff } from "@/lib/clubs/reminders";
+import { planOf } from "@/lib/clubs/registration";
+import { FUNDRAISE_URL, GROUP_CHAT_URL, HIGH_SCHOOL_CHAT_URL, publicPage, SITE_URL } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +18,11 @@ const STEP: Record<StepKey, { title: string; text: string; button: string; to: (
   activate: { title: "Set up your club", text: "Tell us about your school so we can suggest fundraisers that will work there. It takes two minutes.", button: "Set up your club", to: (t) => `/clubs/${t}/setup` },
   join: { title: "Join the next project", text: "Your club is already registered, so this is all it takes.", button: "See the project", to: (t) => `/clubs/${t}/projects` },
   choose: { title: "Pick your fundraiser", text: "Answer a few questions and we'll show you what fits your school, your crowd and your calendar.", button: "Find a fundraiser", to: (t) => `/clubs/${t}/fundraisers/new` },
-  finish: { title: "Finish your draft", text: "Your page is started. Add the details and send it to us.", button: "Keep going", to: (t, f) => `/clubs/${t}/fundraisers/${f}/edit` },
+  finish: { title: "Finish your draft", text: "Your page is started. Check the details and send it to us, so your club is in.", button: "Keep going", to: (t, f) => `/clubs/${t}/fundraisers/${f}/edit` },
   review: { title: "We're reviewing it", text: "We'll email you, usually within two days. This is a good time to tell members the date.", button: "Look it over", to: (t, f) => `/clubs/${t}/fundraisers/${f}` },
   changes: { title: "One thing to change", text: "We left a note on your fundraiser. Update it and send it back.", button: "See the note", to: (t, f) => `/clubs/${t}/fundraisers/${f}` },
+  advisor: { title: "We said yes. Your advisor is next.", text: "It can't go live until your advisor approves it. Ask in person if you can. We have a message ready for you to send.", button: "Ask your advisor", to: (t, f) => `/clubs/${t}/fundraisers/${f}` },
+  school: { title: "We said yes. Your school is next.", text: "Your school has to be okay with online payments before you go live. We have a message ready for you to send.", button: "Ask your school", to: (t, f) => `/clubs/${t}/fundraisers/${f}` },
   publish: { title: "You're approved. Go live.", text: "Take one last look, then publish. Your page and posters are ready as soon as you do.", button: "Publish it", to: (t, f) => `/clubs/${t}/fundraisers/${f}` },
   share: { title: "Get the word out", text: "Your page is live. Posters, graphics and captions are ready to use.", button: "Share it", to: (t, f) => `/clubs/${t}/fundraisers/${f}/share` },
   handout: { title: "Finish handing out orders", text: "A few orders haven't been checked off yet.", button: "Open the order list", to: (t, f) => `/clubs/${t}/fundraisers/${f}/orders` },
@@ -35,14 +40,21 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   const joined = new Set(participations.map((p) => p.project.id));
   const step = nextStep({
     activated, openProject: open.length > 0, inOpenProject: open.some((p) => joined.has(p.id)), today: today(),
-    fundraisers: fundraisers.map((f) => ({ id: f.id, status: f.status, eventDate: f.eventDate, orderDeadline: f.orderDeadline, unfulfilled: f.kind === "product" ? summary(f).unfulfilled : 0 })),
+    fundraisers: fundraisers.map((f) => ({ id: f.id, status: f.status, eventDate: f.eventDate, orderDeadline: f.orderDeadline, unfulfilled: f.kind === "product" ? summary(f).unfulfilled : 0, needs: ({ advisor: "advisor", school: "school", stopped: "advisor" } as const)[schoolBlock(profile, f) ?? ("" as "advisor")] })),
   });
   const { button, title, text, to } = STEP[step.key];
   // They came from a project's link but the club isn't in that project yet.
   const invited = me.canEdit ? open.find((p) => p.id === query.join && !joined.has(p.id)) : undefined;
+  // What's left before this season's fundraiser counts. Same rule as Track clubs.
+  const current = open.find((p) => joined.has(p.id)), signUp = current && me.as !== "advisor" ? await planOf(team, current.id) : null;
+  const inFor = current && me.as !== "advisor" ? commitment({
+    teamId: team, name: me.club.name, projectEnd: current.end, highSchool: profile?.schoolType === "high-school", advisorEmail: profile?.advisorEmail ?? null, advisorDecision: answer ?? null, advisorDecidedOn: null,
+    advisorChecks: !!advisorChecks(profile), schoolOk: profile?.schoolPermission === "yes", joinedOn: current.start, activatedOn: null, remindersOff: false, fundraisers: fundraisers.filter((f) => f.projectId === current.id).map((f) => fundraiserState(f)),
+  }, leaders.length, daysFor(current), signUp) : null;
   const money = moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap((f) => f.costs));
 
-  const chatUrl = participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl || GROUP_CHAT_URL;
+  const chatUrl = (profile?.schoolType === "high-school" && HIGH_SCHOOL_CHAT_URL) || participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl || GROUP_CHAT_URL;
+  const bookingUrl = open.find((p) => p.bookingUrl)?.bookingUrl, quiet = me.canEdit && await remindersOff(team);
   return (
     <DashboardPage width="lg">
       <DashboardHeader title={me.club.name} />
@@ -76,8 +88,15 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
           <h2 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h2>
           <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{text}</p>
           <Link className={`${buttonClasses({ size: "lg" })} mt-6`} href={to(team, step.fundraiserId)}>{button}</Link>
+          {bookingUrl && !fundraisers.some((f) => f.publishedAt) ? <p className="mt-5 text-base text-muted-foreground">Want to plan it together? <a className={textLink} href={bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>.</p> : null}
         </section>
       )}
+
+      {inFor && answer !== "no" && !fundraisers.some((f) => f.publishedAt) ? <section className="flex flex-col gap-3">
+        <SectionTitle>{inFor.count ? "Your club is in" : "Before your club is in"}</SectionTitle>
+        <p className="text-base text-muted-foreground">{inFor.count ? `We have you down for ${inFor.fundraiser!.title} ${whenText(inFor.fundraiser!.kind, inFor.date!)}.` : inFor.date ? `Your day is ${longDate(inFor.date)}. Here's what's left.` : "Pick a day and send us your page, and you're in."}</p>
+        {inFor.count ? null : <Rows>{inFor.steps.map((s) => <Row key={s.key} title={s.label} side={s.done ? "Done" : "To do"} />)}</Rows>}
+      </section> : null}
 
       {fundraisers.length ? <Figures large items={[{ label: "Collected", value: dollars(money.collected) }, { label: "Fees and event costs", value: dollars(money.fees + money.sponsor + money.costs) }, { label: "To the project", value: dollars(money.net) }, { label: "In the bank", value: dollars(money.settled) }]} /> : null}
       {money.collected ? <p className="-mt-4 text-base text-muted-foreground">Fees and costs so far: {dollars(money.fees)} to process payments, about {dollars(money.sponsor)} for Hack Club, which holds our money and keeps 7%, and {dollars(money.costs)} in event costs. What&apos;s in the bank is before Hack Club&apos;s 7%.</p> : null}
@@ -87,7 +106,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
         {fundraisers.length ? <Rows>{fundraisers.map((f) => {
           const { money: m } = summary(f);
           return <Row key={f.id} link={Link} href={`/clubs/${team}/fundraisers/${f.id}`} title={f.title}
-            text={<>{KIND_LABEL[f.kind as Kind]}{f.eventDate ? ` · ${shortDate(f.eventDate)}` : ""}{f.publishedAt ? <span className="mt-3 block max-w-sm"><ProgressBar value={m.collected} max={f.goalCents} label={`${dollars(m.collected)} of ${dollars(f.goalCents)}`} /><span className="mt-1.5 block">{dollars(m.collected)} of {dollars(f.goalCents)}</span></span> : null}</>}
+            text={<>{KIND_LABEL[f.kind as Kind]}{f.eventDate ? ` · ${f.kind === "donation" ? "Until " : ""}${shortDate(f.eventDate)}` : ""}{f.publishedAt ? <span className="mt-3 block max-w-sm"><ProgressBar value={m.collected} max={f.goalCents} label={`${dollars(m.collected)} of ${dollars(f.goalCents)}`} /><span className="mt-1.5 block">{dollars(m.collected)} of {dollars(f.goalCents)}</span></span> : null}</>}
             side={<StatusBadge status={f.status === "published" && f.pausedAt ? "Paused" : me.as === "advisor" && advisorChecks(profile) && !f.advisorOkAt && (f.status === "in_review" || f.status === "approved") ? "Needs your OK" : STATUS_LABEL[f.status as Status]} />} />;
         })}</Rows> : <p className="text-base text-muted-foreground">Nothing yet. Your first one will show up here.</p>}
         {older.length ? <><p className="mt-3 text-base text-muted-foreground">Pages from before you planned fundraisers here. The totals above don&apos;t include them.</p><Rows>{older.map((p) => <Row key={p.id} title={p.name} text="See its page for what it raised" href={publicPage(p.slug)} side={answer === "no" ? <StatusBadge status="Paused" /> : undefined} />)}</Rows></> : null}
@@ -109,11 +128,16 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
       <section className="flex flex-col gap-3">
         <SectionTitle>Need help?</SectionTitle>
         <Rows>
+          {bookingUrl && me.as !== "advisor" ? <Row title="Book a short call" text="We'll pick a date and build your page together." href={bookingUrl} /> : null}
           <Row title="Write to us" text={BRAND.email} href={`mailto:${BRAND.email}`} />
           {me.as === "advisor" || !chatUrl ? null : <Row title="Instagram group chat" text="Optional. Swap ideas with leaders of other clubs. Opens on your phone." href={chatUrl} />}
           <Row title="Our EIN, and how the money moves" text="Who the money belongs to, and what to give your school." href={`${SITE_URL}/fiscal-sponsorship`} />
           <Row title="For advisors and parents" text="The money, the fees, and what we ask of a school." href={`${SITE_URL}/advisors`} />
         </Rows>
+        {me.canEdit && activated ? <ActionForm className="items-start gap-3" action={setReminders.bind(null, team, quiet)}>
+          <p className="text-base text-muted-foreground">{quiet ? "Reminder emails are off for this club." : "We email a short reminder when something's due, at most one a day."}</p>
+          <SubmitButton variant="outline" size="sm">{quiet ? "Turn reminders on" : "Turn reminders off"}</SubmitButton>
+        </ActionForm> : null}
       </section>
     </DashboardPage>
   );
