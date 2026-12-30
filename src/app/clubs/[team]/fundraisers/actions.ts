@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { attempt, field } from "@/lib/clubs/action";
 import { requireClubAdvisor, requireClubEditor } from "@/lib/clubs/access";
 import { log } from "@/lib/clubs/db";
+import { addPerson, changeChaperone } from "@/lib/clubs/events";
 import { isDate, isEditable, isTime, parseDollars, type Item } from "@/lib/clubs/domain";
 import type { FormState } from "@/lib/clubs/form";
 import { advisorApprove, createFundraiser, finish, getFundraiser, publish, saveDraft, submit, withdraw } from "@/lib/clubs/fundraisers";
@@ -100,6 +101,18 @@ export async function requestCost(teamId: string, id: string, _: FormState, form
     await log({ kind: "cost_added", actor: by, teamId, projectId: f.projectId, fundraiserId: id });
     return { ok: "We got it. We'll email you before anything is booked or paid." };
   });
+}
+
+/** The advisor, or whoever leads the group, for a shared event. */
+export async function savePerson(teamId: string, id: string, _: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => { await editable(teamId, id); await addPerson(teamId, id, { name: field(form, "personName", 120), email: field(form, "personEmail"), phone: field(form, "personPhone", 40) }); });
+}
+/** The school is okay with online payments. High schools hear that from their advisor instead. */
+export async function schoolSaidYes(teamId: string, id: string): Promise<FormState> {
+  return attempt(async () => { await editable(teamId, id); await prisma.clubProfile.update({ where: { teamId }, data: { schoolPermission: "yes" } }); });
+}
+export async function newChaperone(teamId: string, id: string, _: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => { await editable(teamId, id); await changeChaperone(teamId, id, { chaperoneName: field(form, "chaperoneName", 120), chaperonePhone: field(form, "chaperonePhone", 40) }); return { ok: "Saved." }; });
 }
 
 /** Check one line of an order off, or back on. */

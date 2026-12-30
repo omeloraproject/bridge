@@ -11,7 +11,7 @@ import type { FormState } from "@/lib/clubs/form";
 import { approve, finish, getFundraiser, refreshSettlements, requestChanges } from "@/lib/clubs/fundraisers";
 import { personalMessage, position } from "@/lib/clubs/follow-up";
 import { findProject, getClub, links, readFresh, str, today } from "@/lib/clubs/records";
-import { nudgeAdvisor, season } from "@/lib/clubs/reminders";
+import { nudgeAdvisor, season, seasonOf } from "@/lib/clubs/reminders";
 import { approveRegistration, ClubError, declineRegistration } from "@/lib/clubs/registration";
 import { BRIDGE_URL } from "@/lib/urls";
 
@@ -33,6 +33,7 @@ export async function inviteClub(_: FormState, form: FormData): Promise<FormStat
     const by = await requireStaff();
     const project = await findProject(field(form, "projectId", 20)), name = field(form, "name", 160), picked = field(form, "teamId", 20);
     if (!project?.open) throw new ClubError("Pick an open project.");
+    const event = field(form, "event", 40) ? await prisma.sharedEvent.findFirst({ where: { id: field(form, "event", 40), status: "open" } }) : null;
     const url = await withLock("clubs:admit", async () => {
       let club = picked ? await getClub(picked) : null;
       if (!club) {
@@ -42,18 +43,20 @@ export async function inviteClub(_: FormState, form: FormData): Promise<FormStat
         club = { id: made.id, name, location: "" };
       }
       const row = await createRecord("Recruitments", { "Club Name": club.name, Project: [project.id], Team: [club.id] });
-      return `${BRIDGE_URL}/join/${project.slug || project.id}?invite=${row.id.slice(3)}`;
+      return event ? `${BRIDGE_URL}/join?event=${event.slug}&invite=${row.id.slice(3)}` : `${BRIDGE_URL}/join/${project.slug || project.id}?invite=${row.id.slice(3)}`;
     });
     return { ok: `Send this link to the club's leader: ${url}` };
   });
 }
 
-/** One reminder now, to whoever the club is waiting on. At most one a day for each club. */
-export async function remindNow(teamId: string): Promise<FormState> {
+/** One reminder now, to whoever the club is waiting on. At most one a day for each club. With a fundraiser, it's about that one, whichever project it's for. */
+export async function remindNow(teamId: string, fundraiserId: string | null): Promise<FormState> {
   return attempt(async () => {
     await requireStaff();
-    const t = (await season())?.clubs.find((c) => c.state.teamId === teamId);
-    if (!t) throw new ClubError("That club isn't in this project.");
+    const f = fundraiserId ? await prisma.clubFundraiser.findFirst({ where: { id: fundraiserId, teamId }, select: { id: true, projectId: true } }) : null;
+    const found = (fundraiserId ? f && await seasonOf(f.projectId) : await season())?.clubs.find((c) => c.state.teamId === teamId);
+    if (!found) throw new ClubError("That club isn't in this project.");
+    const t = f ? { ...found, state: { ...found.state, fundraisers: found.state.fundraisers.filter((x) => x.id === f.id) } } : found;
     const day = today(), p = position(t.state, day);
     if (p.waitingOn === "us") throw new ClubError("This one is waiting on you, not the club.");
     if (p.stage === "with-advisor") {

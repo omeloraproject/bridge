@@ -131,8 +131,13 @@ export function moneyFor(payments: PaymentRow[], costs: CostRow[] = []) {
   return { gross, refunds, collected, fees, sponsor, costs: cost, net: collected - fees - sponsor - cost, settled: Math.max(0, left(payments.filter((p) => p.settledAt)) + Math.min(0, waiting)), pending };
 }
 
+type Sold = { grossCents: number; refundedCents: number; lines: { itemId: string | null; quantity: number }[] };
+/** Everything a fundraiser costs. For a shared event that includes what the venue charges for each ticket it has sold. */
+export const costsOf = (f: { costs: CostRow[]; unitCostCents: number; payments: Sold[] }): CostRow[] => (f.unitCostCents ? [...f.costs, { amountCents: f.unitCostCents * ticketsSold(f.payments), status: "approved" }] : f.costs);
+export const ticketsSold = (payments: Sold[]) => [...soldByItem(payments).values()].reduce((n, x) => n + x, 0);
+
 /** How many of each item have sold. A fully refunded payment gives its places back. */
-export function soldByItem(payments: { grossCents: number; refundedCents: number; lines: { itemId: string | null; quantity: number }[] }[]) {
+export function soldByItem(payments: Sold[]) {
   const sold = new Map<string, number>();
   for (const p of payments) if (p.refundedCents < p.grossCents) for (const l of p.lines) if (l.itemId) sold.set(l.itemId, (sold.get(l.itemId) ?? 0) + l.quantity);
   return sold;
@@ -146,10 +151,10 @@ export function freeSlug(team: string, title: string, taken: Set<string>) {
   throw new Error("No free address");
 }
 
-export type StepKey = "activate" | "join" | "choose" | "finish" | "review" | "changes" | "advisor" | "school" | "publish" | "share" | "handout" | "close" | "again";
+export type StepKey = "activate" | "event" | "join" | "choose" | "finish" | "review" | "changes" | "advisor" | "school" | "publish" | "share" | "handout" | "thanks" | "close" | "again";
 export type StepInput = {
-  activated: boolean; inOpenProject: boolean; openProject: boolean; today: string;
-  fundraisers: { id: string; status: string; eventDate: string | null; orderDeadline: string | null; unfulfilled: number; /** Approved by us, but its advisor or school hasn't said yes. */ needs?: "advisor" | "school" | null }[];
+  activated: boolean; inOpenProject: boolean; openProject: boolean; today: string; /** There's a shared event this club can still join. */ event?: boolean;
+  fundraisers: { id: string; status: string; eventDate: string | null; orderDeadline: string | null; unfulfilled: number; /** Part of a shared event. We close those. */ shared?: boolean; /** Approved by us, but its advisor or school hasn't said yes. */ needs?: "advisor" | "school" | null }[];
 };
 /** The one thing a club should do now. */
 export function nextStep(input: StepInput): { key: StepKey; fundraiserId?: string } {
@@ -158,13 +163,15 @@ export function nextStep(input: StepInput): { key: StepKey; fundraiserId?: strin
   const ready = input.fundraisers.find((f) => f.status === "approved" && !f.needs); if (ready) return { key: "publish", fundraiserId: ready.id };
   for (const f of input.fundraisers) if (f.status === "published") {
     const last = [f.eventDate, f.orderDeadline].filter(Boolean).sort().pop();
-    if (last && last < input.today) return f.unfulfilled ? { key: "handout", fundraiserId: f.id } : { key: "close", fundraiserId: f.id };
+    if (last && last < input.today) return f.shared ? { key: "thanks", fundraiserId: f.id } : f.unfulfilled ? { key: "handout", fundraiserId: f.id } : { key: "close", fundraiserId: f.id };
     return { key: "share", fundraiserId: f.id };
   }
   const held = has("approved"); if (held) return { key: held.needs === "school" ? "school" : "advisor", fundraiserId: held.id };
-  if (!input.activated) return { key: "activate" };
+  // Joining a shared event takes everything it needs, so there's no setup before it.
+  if (!input.activated) return { key: input.event ? "event" : "activate" };
   const draft = has("draft"); if (draft) return { key: "finish", fundraiserId: draft.id };
   const waiting = has("in_review"); if (waiting) return { key: "review", fundraiserId: waiting.id };
+  if (input.event) return { key: "event" };
   if (input.openProject && !input.inOpenProject) return { key: "join" };
   return { key: input.fundraisers.some((f) => f.status === "ended") ? "again" : "choose" };
 }
@@ -175,3 +182,12 @@ export function causePhrase(name: string) {
   return /^(build|send|give|support|fund|equip|provide|help|bring|deliver|stock|repair|buy|donate|create|open|feed|teach|plant|make)\b/.test(lower) ? `helps ${lower}` : `supports ${name}`;
 }
 export const median = (values: number[]) => { const s = [...values].sort((a, b) => a - b), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
+
+/**
+ * Which project a new fundraiser is for. Starting one joins its project, so use the one they asked for or the open one they're in
+ * (newest first). Null means they have to pick, because we never choose between projects for them.
+ */
+export function projectFor<P extends { id: string }>(open: P[], joined: string[], asked?: string): P | null {
+  const byId = (id?: string) => open.find((p) => p.id === id);
+  return byId(asked) ?? byId(joined.find((id) => byId(id))) ?? (open.length === 1 ? open[0] : null);
+}

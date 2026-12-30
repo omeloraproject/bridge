@@ -47,7 +47,8 @@ function toProject(row: Row): Project {
   };
 }
 export const allProjects = async () => (await read("Projects")).map(toProject);
-export const openProjects = async () => (await allProjects()).filter((p) => p.open);
+/** The one with a club target first, because that's the season everything counts toward. Airtable's own order isn't fixed. */
+export const openProjects = async () => (await allProjects()).filter((p) => p.open).sort((a, b) => b.clubTarget - a.clubTarget);
 /** By slug or record ID. */
 export const findProject = async (key: string) => (await allProjects()).find((p) => p.id === key || (!!p.slug && p.slug === key)) ?? null;
 

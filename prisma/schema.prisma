@@ -85,6 +85,8 @@ model ClubRegistration {
   inGroupChat    Boolean   @default(false) // they said they joined the Instagram group chat
   ideaKey        String? // the fundraiser they picked while signing up
   plannedDate    String? // YYYY-MM-DD, the day they picked for it
+  sharedEventId  String? // the shared event whose link they signed up from
+  advisorPlan    String? // yes | unsure: can they bring an advisor to the event
   source         String?
   status         String    @default("unverified") // unverified | pending | approved | declined | ineligible
   recruitmentId  String? // the Recruitments application row
@@ -151,6 +153,7 @@ model ClubFundraiser {
   reviewNote      String?
   givebutterId    String?   @unique
   givebutterCode  String?
+  givebutterPath  String? // where people pay, like "riverside-key-club-movie-night-ab12cd". givebutter.com/CODE is a dead link
   airtableId      String?
   publishError    String?
   publishingAt    DateTime? // someone is publishing it right now
@@ -166,6 +169,14 @@ model ClubFundraiser {
   advisorOkBy     String?
   pausedAt        DateTime? // the advisor said stop: the page shows, but nobody can pay
   endedAt         DateTime?
+  /// Set when this is a club's page for a shared event. The event owns its date, place and price.
+  sharedEventId   String?
+  unitCostCents   Int       @default(0) // what the venue charges us for each ticket
+  advisorBy      String? // the day the event needs its advisor or group leader by
+  chaperoneName   String?
+  chaperonePhone  String?
+
+  sharedEvent SharedEvent? @relation(fields: [sharedEventId], references: [id], onDelete: Restrict)
 
   items     ClubFundraiserItem[]
   cover     ClubFundraiserCover?
@@ -175,9 +186,43 @@ model ClubFundraiser {
 
   @@index([teamId])
   @@index([status])
+  @@index([sharedEventId])
 }
 
 /// A ticket type or a product.
+/// One event we run that many clubs sell tickets to, like a skate night. Each club has its own ClubFundraiser under it.
+model SharedEvent {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  status         String   @default("draft") // draft | open | ended | cancelled
+  title          String
+  description    String   @default("")
+  buttonText     String?
+  projectIds     String[] // each club raises money for one of these
+  eventDate      String // YYYY-MM-DD
+  startTime      String? // HH:MM
+  endTime        String?
+  location       String?
+  ticketName     String   @default("Ticket")
+  priceCents     Int
+  costCents      Int      @default(0) // what the venue charges us for each ticket
+  capacity       Int? // how many people the venue holds for us
+  ticketsPerClub Int // the most one club can sell
+  ticketGoal     Int // what we ask each club to aim for
+  minTickets     Int? // fewest tickets we need to go ahead
+  joinBy         String // last day a club can join
+  advisorBy      String // the day each club\'s advisor details are due
+  decideBy       String? // the day we go ahead or cancel
+  depositDue     String? // the day the venue wants its deposit
+  waiverUrl      String?
+  cancellation   String   @default("")
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  fundraisers ClubFundraiser[]
+}
+
 model ClubFundraiserItem {
   id               String  @id @default(cuid())
   fundraiserId     String

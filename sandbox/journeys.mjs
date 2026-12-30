@@ -105,7 +105,9 @@ await Promise.all([
     ok("a returning club joins without registering again", (await json("/tables.json")).Teams.length >= 3);
     await riley.waitForLoadState("networkidle"); const ideas = await riley.locator("button.sr-row .sr-row-title").allTextContents();
     ok("no-phones school: the QR drive is last", /QR/.test(ideas.at(-1))); ok("high schools aren't offered billiards", !ideas.some((i) => /Billiards/.test(i)));
+    await riley.goto(`${BRIDGE}/clubs/recTeamReturning1/fundraisers/new`); ok("the menu's Fundraise link keeps the club's own project", await riley.getByText("For Build a computer lab in Nigeria.", { exact: false }).isVisible());
     await choose(riley, "Flower or candy"); productHome = home(riley);
+    ok("starting a fundraiser joins no other project", !Object.values((await json("/tables.json"))["Teams History"]).some((r) => r.fields.Team?.includes("recTeamReturning1") && r.fields.Project?.includes("recProjectHoliday")));
     { const note = riley.getByText(/^If everything sells/); ok("prices are checked against $250", /that's \$1,450\. Fees and costs/.test(await note.innerText())); const amount = riley.getByLabel("How many"); const before = await amount.first().inputValue(), second = await amount.nth(1).inputValue(); await amount.first().fill("10"); await amount.nth(1).fill("5"); ok("low prices get a nudge", /that's \$85\. Charge more/.test(await note.innerText())); await amount.first().fill(before); await amount.nth(1).fill(second); }
     await riley.getByLabel("Last day to order").fill(DATE); await riley.getByLabel("Pickup day").fill(BEFORE); await riley.getByRole("button", { name: "Save and continue" }).click(); await riley.waitForURL((u) => !u.pathname.endsWith("/edit"));
     ok("an order deadline after pickup is caught", await riley.getByText("Orders have to close on or before pickup day.").isVisible());
@@ -212,7 +214,7 @@ await journey("buying", async () => {
   ok("a declined card says so", /didn't go through/.test(await buy(buyer, slug, { q0: 1 }, "Pay with a card that fails")));
   ok("a payment goes through", /Thank you/.test(await buy(buyer, slug, { q0: 2, name: "Dana Cruz", email: "dana@example.test" })));
 const till = campaigns.find((c) => /Movie Night/.test(c.title) && c.published);
-  ok("asking for more than are left is refused", /Sold out/.test(await (await fetch(`${BOX}/pay/${till.code}`, { method: "POST", body: new URLSearchParams({ q0: "2", gift: "0", name: "Too Many", email: "x@example.test" }) })).text()));
+  ok("asking for more than are left is refused", /Sold out/.test(await (await fetch(`${BOX}/pay/${till.path}`, { method: "POST", body: new URLSearchParams({ q0: "2", gift: "0", name: "Too Many", email: "x@example.test" }) })).text()));
   await jordan.goto(ticketHome, { waitUntil: "networkidle" }); const text = await jordan.locator("body").innerText();
   ok("the club sees it, counted once even though Givebutter said it twice", /\$30\b/.test(text) && !/\$60\b/.test(text)); await jordan.shot("fundraiser-live");
   const d = (await json("/tables.json")).Donations.filter((x) => x.fields.Value === 30); ok("Airtable has it once, on the right project", d.length === 1 && d[0].fields["Linked Project"][0] === "recK4yJnH8E1buTX6");

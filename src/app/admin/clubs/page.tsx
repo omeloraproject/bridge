@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Button, Checkbox, DashboardHeader, DashboardPage, Input, Row, Rows, SectionTitle, Select, StatusBadge } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { memberships, staffPage } from "@/lib/clubs/access";
+import { listEvents } from "@/lib/clubs/events";
 import { dollars, KIND_LABEL, moneyFor, shortDate, STATUS_LABEL, STATUSES, type Kind, type Status } from "@/lib/clubs/domain";
 import { allClubs, clubsNamed, links, openProjects, participationsOf, read } from "@/lib/clubs/records";
 import { prisma } from "@/lib/prisma";
@@ -30,6 +31,7 @@ export default async function StaffHome({ searchParams }: { searchParams: Promis
   const review = fundraisers.filter((f) => f.status === "in_review").sort((a, b) => Number(a.submittedAt) - Number(b.submittedAt)), stuck = fundraisers.filter((f) => f.status === "approved" && f.publishError);
   const shown = fundraisers.filter((f) => !status || f.status === status);
   const likely = (name: string) => clubs.filter((c) => { const w = words(c.name); return [...words(name)].some((x) => w.has(x)); }).slice(0, 5);
+  const titles = new Map((pending.some((r) => r.sharedEventId) ? await listEvents() : []).map((e) => [e.id, e.title]));
   const past = new Map(await Promise.all(pending.filter((r) => r.teamId).map(async (r) => [r.id, await participationsOf(r.teamId!)] as const)));
   const todo = pending.length + review.length + costs.length + stuck.length;
 
@@ -42,7 +44,7 @@ export default async function StaffHome({ searchParams }: { searchParams: Promis
           const known = r.teamId ? clubs.find((c) => c.id === r.teamId) : null, similar = known ? [] : likely(r.clubName), current = known ? leaders.filter((l) => l.teamId === known.id && l.as === "leader") : [];
           return <article key={r.id} className="rounded-2xl bg-muted p-5 sm:p-7">
             <h3 className="text-xl font-semibold tracking-tight">{r.clubName}</h3>
-            <p className="mt-1 text-base text-muted-foreground">{r.name}, {r.position} · {r.email}<br />{r.schoolName} · {r.location} · {PAY[r.onlinePayments]}{r.inGroupChat ? " · Says they joined the group chat" : " · Not in the group chat yet"}{r.verifiedAt ? ` · ${shortDate(r.verifiedAt)}` : ""}</p>
+            <p className="mt-1 text-base text-muted-foreground">{r.name}, {r.position} · {r.email}<br />{r.schoolName} · {r.location} · {PAY[r.onlinePayments]}{r.sharedEventId ? ` · Signing up for ${titles.get(r.sharedEventId) ?? "an event"}${r.advisorPlan ? r.advisorPlan === "yes" ? ", can bring an advisor" : ", not sure about an advisor" : ""}` : r.inGroupChat ? " · Says they joined the group chat" : " · Not in the group chat yet"}{r.verifiedAt ? ` · ${shortDate(r.verifiedAt)}` : ""}</p>
             {known ? <p className="mt-3 text-base">{past.get(r.id)?.length ? `Joined ${past.get(r.id)!.map((p) => p.project.name).join(", ")} before. ` : ""}{current.length ? `Current ${current.length === 1 ? "leader" : "leaders"}: ${current.map((l) => l.name).join(", ")}.` : "Nobody leads this club right now."}</p> : similar.length ? <p className="mt-3 text-base">We already know {similar.length === 1 ? "a club" : "clubs"} with a similar name. Check before you add a new one.</p> : null}
             <ActionForm className="mt-5" action={decide.bind(null, r.id)}>
               <div className="grid gap-4 sm:grid-cols-2">

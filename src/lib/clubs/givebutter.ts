@@ -44,21 +44,25 @@ export async function createItem(campaignId: string, item: { name: string; descr
 }
 
 /** The address Fundraise sends people to when they pay. */
-const payLink = (code: string) => `${(process.env.GIVEBUTTER_CHECKOUT_URL || "https://givebutter.com").replace(/\/$/, "")}/${encodeURIComponent(code)}`;
+const payLink = (path: string) => `${(process.env.GIVEBUTTER_CHECKOUT_URL || "https://givebutter.com").replace(/\/$/, "")}/${encodeURIComponent(path)}`;
+/** The end of the page's own address. Givebutter makes it from the title and the code, and the code alone leads nowhere. */
+const pathOf = (url: unknown) => (typeof url === "string" && URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).at(-1) ?? "") : "");
 
 /**
  * Start or stop taking payments. Opening checks that people can really reach the page, because Givebutter can
  * accept the change and still have nothing at the link. Without this, a fundraiser goes live with a dead button.
+ * Returns the end of the page's address, for the link buyers use.
  */
-export async function setOpen(campaignId: string, open: boolean) {
+export async function setOpen(campaignId: string, open: boolean): Promise<string | null> {
   const c = await call(at(campaignId), { method: "PUT", body: { published: open, public: false } });
-  if (!open) return;
-  if (!c?.code) throw new Error(`Givebutter has no campaign ${campaignId}`);
-  const link = payLink(String(c.code));
+  if (!open) return null;
+  const path = pathOf(c?.url);
+  if (!c || !path) throw new Error(`Givebutter gave no address for campaign ${campaignId}`);
+  const link = payLink(path);
   for (let tries = 0; tries < 3; tries++) {
     if (tries) await new Promise((done) => setTimeout(done, 1500));
     // Only a clear "not found" counts. Givebutter turning away our server says nothing about buyers.
-    if ((await fetch(link, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null))?.status !== 404) return;
+    if ((await fetch(link, { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null))?.status !== 404) return path;
   }
   throw new Error(`Nothing at ${link}. Givebutter says campaign ${campaignId} is "${c.status}" at ${c.url}`);
 }

@@ -5,9 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { clubsOf, isStaff, requireEmail } from "@/lib/clubs/access";
 import { firstIdeas, ideaByKey } from "@/lib/clubs/catalog";
 import { daysFor, daysText, whenText } from "@/lib/clubs/commit";
-import { KIND_LABEL } from "@/lib/clubs/domain";
+import { KIND_LABEL, longDate } from "@/lib/clubs/domain";
+import { findEvent } from "@/lib/clubs/events";
 import { clubsNamed, findProject } from "@/lib/clubs/records";
-import { SITE_URL } from "@/lib/urls";
+import { GROUP_CHAT_URL, HIGH_SCHOOL_CHAT_URL, SITE_URL } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
 
@@ -35,25 +36,26 @@ export default async function ClubsPage({ searchParams }: { searchParams: Promis
     </DashboardPage>
   );
   if (open) {
-    const project = open.projectId ? await findProject(open.projectId) : null, idea = open.ideaKey ? ideaByKey(open.ideaKey) : null;
+    const project = open.projectId ? await findProject(open.projectId) : null, idea = open.ideaKey ? ideaByKey(open.ideaKey) : null, event = open.sharedEventId ? await findEvent(open.sharedEventId) : null, chat = (open.schoolType === "high-school" && HIGH_SCHOOL_CHAT_URL) || project?.chatUrl || GROUP_CHAT_URL;
     return (
       <DashboardPage>
-        <DashboardHeader title={`You're registered, ${open.name.split(" ")[0]}`} description={`We're looking over ${open.clubName}. We'll email ${email} when it's ready, usually within two days.`} />
+        <DashboardHeader title={`You're ${event ? "signed up" : "registered"}, ${open.name.split(" ")[0]}`} description={event ? `We'll look over ${open.clubName} and email ${email} when you're in. You don't have to do anything until then.` : `We're looking over ${open.clubName}. We'll email ${email} when it's ready, usually within two days.`} />
         <section className="flex flex-col gap-3">
           <SectionTitle>While you wait</SectionTitle>
           <Rows>
             {open.onlinePayments === "asking" ? <Row title="Ask your school about online payments" text="Your advisor or student activities office can tell you. You'll need a yes before your fundraiser goes live." /> : null}
-            <Row title={open.schoolType === "high-school" ? "Find your advisor" : "Show your advisor how it works"} text={open.schoolType === "high-school" ? "High school clubs need one to approve before going live. This page answers what they'll ask." : "One page on the money, the fees and what we ask of a school."} href={`${SITE_URL}/advisors`} />
-            {open.plannedDate ? <Row title={`Your plan: ${idea?.name ?? "a fundraiser"} ${whenText(idea?.kind ?? "", open.plannedDate)}`} text="Check your school calendar, and tell your members to save the day." /> : <Row title={project ? `Pick a day from ${daysText(daysFor(project))}` : "Pick a day"} text="Check your school calendar for a week without exams. Your club is in once it has a day and you've sent us your page." />}
+            <Row title={open.schoolType === "high-school" ? "Find your advisor" : "Show your advisor how it works"} text={event && open.schoolType === "high-school" ? `We need their name and email by ${longDate(event.advisorBy)}. This page answers what they'll ask, and we'll help if you're stuck.` : open.schoolType === "high-school" ? "High school clubs need one to approve before going live. This page answers what they'll ask." : "One page on the money, the fees and what we ask of a school."} href={`${SITE_URL}/advisors`} />
+            {event ? <Row title={`Save the day: ${event.title}, ${longDate(event.eventDate)}`} text="Tell your members, and start a list of who's coming." /> : open.plannedDate ? <Row title={`Your plan: ${idea?.name ?? "a fundraiser"} ${whenText(idea?.kind ?? "", open.plannedDate)}`} text="Check your school calendar, and tell your members to save the day." /> : <Row title={project ? `Pick a day from ${daysText(daysFor(project))}` : "Pick a day"} text="Check your school calendar for a week without exams. Your club is in once it has a day and you've sent us your page." />}
+            {event && chat ? <Row title="Join the Instagram group chat" text="Optional. It's for leaders of clubs raising money with us. Opens on your phone." href={chat} /> : null}
             {project ? <Row title={`Tell your club about ${project.name}`} text={project.summary} href={`${SITE_URL}/projects/${project.slug || project.id}`} /> : null}
           </Rows>
         </section>
-        <section className="flex flex-col gap-3">
+        {event ? null : <section className="flex flex-col gap-3">
           <SectionTitle>Ideas to bring to your next meeting</SectionTitle>
           <Rows>{firstIdeas(open.schoolType).map((i) => <Row key={i.key} title={i.name} text={i.summary} side={KIND_LABEL[i.kind]} />)}</Rows>
-        </section>
+        </section>}
         <p className="text-base text-muted-foreground">Need help, or typed something wrong? Write to <a className={textLink} href={`mailto:${BRAND.email}`}>{BRAND.email}</a>.</p>
-        {project?.bookingUrl ? <p className="text-base text-muted-foreground">Want to plan it together? <a className={textLink} href={project.bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>. You don&apos;t have to wait for us.</p> : null}
+        {project?.bookingUrl && !event ? <p className="text-base text-muted-foreground">Want to plan it together? <a className={textLink} href={project.bookingUrl} target="_blank" rel="noopener noreferrer">Book a short call</a>. You don&apos;t have to wait for us.</p> : null}
       </DashboardPage>
     );
   }

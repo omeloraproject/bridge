@@ -63,7 +63,7 @@ function stepsFor(c: ClubState, leaders: number, days: Days[], f: FundraiserStat
   return [
     { key: "leader", label: "A leader", done: leaders > 0 },
     { key: "idea", label: "An idea", done: !!f || !!plan?.idea },
-    { key: "date", label: days.length ? `A date from ${daysText(days)}` : "A date", done: days.length ? inDays(date, days) : !!date },
+    { key: "date", label: days.length && !f?.event ? `A date from ${daysText(days)}` : "A date", done: days.length && !f?.event ? inDays(date, days) : !!date },
     { key: "page", label: "Your page sent to us", done: !!f && SENT.includes(f.status) },
     ...(c.highSchool ? [{ key: "advisor" as const, label: "Your advisor's yes", done: f ? !needsAdvisor(c, f) : c.advisorDecision === "yes" && !c.advisorChecks }] : []),
   ];

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BUTTON_MAX, buttonFor, canMove, freeSlug, isEditable, moneyFor, nextStep, pageTitle, parseDollars, problems, soldByItem, type Draft } from "../src/lib/clubs/domain.ts";
+import { BUTTON_MAX, buttonFor, canMove, freeSlug, isEditable, moneyFor, nextStep, pageTitle, parseDollars, problems, projectFor, soldByItem, type Draft } from "../src/lib/clubs/domain.ts";
 import { available, CATALOG, recommend } from "../src/lib/clubs/catalog.ts";
 import { isAdminDirectorRole, isLeaderRole } from "../src/lib/roles.ts";
 
@@ -93,4 +93,14 @@ test("the button says what the club is selling, and fits", () => {
   assert.equal(buttonFor({ kind: "ticketed", buttonText: null }), "Get tickets");
   assert.deepEqual(fields({ buttonText: "Order a dozen cookies" }), ["buttonText"]);
   for (const i of CATALOG) assert.ok(i.kind === "donation" ? !i.starter.button : i.starter.button && i.starter.button.length <= BUTTON_MAX, i.key);
+});
+
+test("a new fundraiser stays in the club's own project", () => {
+  const holiday = { id: "holiday" }, lab = { id: "lab" };
+  assert.equal(projectFor([holiday, lab], ["lab"]), lab);
+  assert.equal(projectFor([holiday, lab], ["closed", "lab", "holiday"]), lab);
+  assert.equal(projectFor([holiday, lab], ["lab"], "holiday"), holiday);
+  assert.equal(projectFor([holiday, lab], []), null);
+  assert.equal(projectFor([lab], []), lab);
+  assert.equal(projectFor([], ["lab"]), null);
 });

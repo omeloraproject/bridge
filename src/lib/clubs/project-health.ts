@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { memberships } from "./access";
 import { byUrgency, closing, type Closing } from "./close-out";
 import { inDays, roundsFor } from "./commit";
-import { longDate, moneyFor } from "./domain";
+import { costsOf, longDate, moneyFor } from "./domain";
 import { counts, COUNTS_AT, position, STAGE_LABEL } from "./follow-up";
 import { healthOf, moneyByDay, roundHealth, type Health, type MoneyDay, type RoundHealth } from "./health";
 import { planSteps } from "./plan";
@@ -25,7 +25,7 @@ export const isActive = (p: Project) => p.status !== "Completed";
 export const projectCards = cache(async (day = today()): Promise<ProjectCard[]> => {
   const [projects, history, pages, donations, all, s, people, events] = await Promise.all([
     allProjects(), read("Teams History"), read("Team Fundraisers"), read("Donations"),
-    prisma.clubFundraiser.findMany({ select: { teamId: true, projectId: true, participationId: true, airtableId: true, status: true, eventDate: true, orderDeadline: true, endedAt: true, payments: true, costs: true } }), season(), memberships(),
+    prisma.clubFundraiser.findMany({ select: { teamId: true, projectId: true, participationId: true, airtableId: true, status: true, eventDate: true, orderDeadline: true, endedAt: true, payments: { include: { lines: true } }, costs: true, unitCostCents: true } }), season(), memberships(),
     prisma.clubEvent.findMany({ where: { kind: { in: ["contacted", "contact_undone", "money_arrived", "money_undone"] } }, orderBy: { at: "asc" } }),
   ]);
   const holding = new Set(projects.filter((p) => isActive(p) && !p.open).map((p) => p.id)), rows = history.filter((h) => !str(h.fields.Cancelled));
@@ -34,7 +34,7 @@ export const projectCards = cache(async (day = today()): Promise<ProjectCard[]> 
   // Pages made here are paid through Bridge, so their donations are already in `payments`.
   const verified = donations.filter((d) => str(d.fields.Status) === "Verified" && !str(d.fields["Refunded At"]) && !links(d.fields["Linked Team Project"]).some((id) => ours.has(id)));
   return projects.map((project): ProjectCard => {
-    const own = all.filter((f) => f.projectId === project.id), payments = own.flatMap((f) => f.payments), bridge = moneyFor(payments, own.flatMap((f) => f.costs));
+    const own = all.filter((f) => f.projectId === project.id), payments = own.flatMap((f) => f.payments), bridge = moneyFor(payments, own.flatMap(costsOf));
     const pageOf = (d: (typeof verified)[number]) => links(d.fields["Linked Team Project"]).map((id) => older.get(id)).find(Boolean);
     const gifts = verified.filter((d) => links(d.fields["Linked Project"]).includes(project.id) || links(pageOf(d)?.fields["Linked Project"]).includes(project.id)).map((d) => ({ date: dayOf(new Date(str(d.fields["Donation Date"]) || d.createdTime))!, cents: Math.round(num(d.fields.Value) * 100), row: links(pageOf(d)?.fields["Teams History"])[0] }));
 

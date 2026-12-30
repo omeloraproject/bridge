@@ -1,6 +1,8 @@
+import { redirect } from "next/navigation";
 import { Checkbox, Choice, ChoiceGroup, DashboardHeader, DashboardPage, Input, Textarea, textLink } from "@omelora/sunrise";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { requireClub } from "@/lib/clubs/access";
+import { firstEvent } from "@/lib/clubs/events";
 import { getProfile } from "@/lib/clubs/fundraisers";
 import { POLICY } from "@/lib/clubs/policy";
 import { openProjects } from "@/lib/clubs/records";
@@ -13,6 +15,8 @@ export const metadata = { title: "Set up your club" };
 export default async function SetupPage({ params }: { params: Promise<{ team: string }> }) {
   const { team } = await params;
   const [me, p, projects, plan] = await Promise.all([requireClub(team), getProfile(team), openProjects(), planOf(team)]);
+  // A shared event asks for what it needs itself.
+  if (me.canEdit && !p?.activatedAt) { const event = await firstEvent(team); if (event) redirect(`/clubs/${team}/events/${event.slug}`); }
   const bookingUrl = projects.find((x) => x.bookingUrl)?.bookingUrl;
   const pick = (name: "schoolType" | "schoolPermission" | "phones" | "audienceSize" | "advisorApproval", value: string) => ({ name, value, required: true, defaultChecked: p?.[name] === value });
   return (

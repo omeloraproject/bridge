@@ -9,6 +9,7 @@ export type FundraiserState = {
   createdOn: string; changesOn: string | null; submittedOn: string | null; approvedOn: string | null; publishedOn: string | null; endedOn: string | null;
   eventDate: string | null; orderDeadline: string | null; advisorOkOn: string | null;
   collectedCents: number; goalCents: number; payments: number; unfulfilled: number;
+  /** One club's part of a shared event, counted in tickets. */ event?: { sold: number; goal: number; /** "Main Rink at 6 PM" */ where: string; /** The day we need to know who's coming with them. */ advisorBy?: string; /** We have that person's phone. */ named?: boolean };
 };
 export type ClubState = {
   teamId: string; name: string; projectEnd: string;
@@ -27,15 +28,21 @@ const latest = (...dates: (string | null | undefined)[]) => dates.filter((d): d 
 export const COUNTS_AT = 5;
 export const counts = (f: Pick<FundraiserState, "status" | "payments">) => f.status === "ended" && f.payments >= COUNTS_AT;
 
+/** How far along it is, in tickets for a shared event and dollars for everything else. */
+export const progress = (f: Pick<FundraiserState, "event" | "collectedCents" | "goalCents">) => (f.event ? `${f.event.sold} of ${f.event.goal} tickets` : `${dollars(f.collectedCents)} of ${dollars(f.goalCents)}`);
+
 /** The advisor still has to say yes to the club, or to this fundraiser. */
 export const needsAdvisor = (c: ClubState, f: FundraiserState) => c.highSchool && (c.advisorDecision !== "yes" || (c.advisorChecks && !f.advisorOkOn));
+
+/** Signed up for a shared event, but hasn't told us who's coming with the group. */
+export const needsPerson = (c: ClubState, f: FundraiserState) => !!f.event && (c.highSchool ? !c.advisorEmail : !f.event.named);
 
 /** Its school still has to say yes to online payments. High schools hear that from their advisor. */
 export const needsSchool = (c: ClubState, f: FundraiserState) => !c.schoolOk && !needsAdvisor(c, f);
 
-export type Stage = "stopped" | "setup" | "choosing" | "drafting" | "with-us" | "with-advisor" | "with-school" | "ready" | "live" | "to-close" | "finished";
+export type Stage = "stopped" | "setup" | "choosing" | "drafting" | "with-us" | "no-advisor" | "with-advisor" | "with-school" | "ready" | "live" | "to-close" | "finished";
 export const STAGE_LABEL: Record<Stage, string> = {
-  stopped: "Advisor said stop", setup: "Setting up", choosing: "Picking an idea", drafting: "Filling in the page", "with-us": "Waiting on us", "with-advisor": "Waiting on their advisor", "with-school": "School hasn't said yes to online payments",
+  stopped: "Advisor said stop", setup: "Setting up", choosing: "Picking an idea", drafting: "Filling in the page", "with-us": "Waiting on us", "no-advisor": "No advisor yet", "with-advisor": "Waiting on their advisor", "with-school": "School hasn't said yes to online payments",
   ready: "Approved, not live", live: "Live", "to-close": "Over, not closed", finished: "Finished one",
 };
 export type Position = { stage: Stage; waitingOn: "club" | "advisor" | "school" | "us" | null; since: string; fundraiser?: FundraiserState };
@@ -49,10 +56,10 @@ export function position(c: ClubState, today: string): Position {
   const live = has("published");
   if (live) {
     const over = lastDay(live), done = over && over < today;
-    return done ? { stage: "to-close", waitingOn: "club", since: over, fundraiser: live } : { stage: "live", waitingOn: null, since: live.publishedOn ?? live.createdOn, fundraiser: live };
+    return done ? { stage: "to-close", waitingOn: live.event ? "us" : "club", since: over, fundraiser: live } : { stage: "live", waitingOn: null, since: live.publishedOn ?? live.createdOn, fundraiser: live };
   }
   const approved = has("approved");
-  if (approved) return needsAdvisor(c, approved) ? { stage: "with-advisor", waitingOn: "advisor", since: approved.submittedOn ?? approved.createdOn, fundraiser: approved }
+  if (approved) return c.highSchool && needsPerson(c, approved) ? { stage: "no-advisor", waitingOn: "club", since: approved.createdOn, fundraiser: approved } : needsAdvisor(c, approved) ? { stage: "with-advisor", waitingOn: "advisor", since: approved.submittedOn ?? approved.createdOn, fundraiser: approved }
     : needsSchool(c, approved) ? { stage: "with-school", waitingOn: "school", since: approved.submittedOn ?? approved.createdOn, fundraiser: approved }
     : { stage: "ready", waitingOn: "club", since: latest(approved.approvedOn, approved.advisorOkOn, c.advisorDecidedOn)!, fundraiser: approved };
   const changes = has("changes_requested"); if (changes) return { stage: "drafting", waitingOn: "club", since: changes.changesOn ?? changes.createdOn, fundraiser: changes };
@@ -62,7 +69,7 @@ export function position(c: ClubState, today: string): Position {
   return c.activatedOn ? { stage: "choosing", waitingOn: "club", since: c.activatedOn } : { stage: "setup", waitingOn: "club", since: c.joinedOn };
 }
 /** Days a club can sit in one place before staff should look. */
-const SLOW: Partial<Record<Stage, number>> = { setup: 5, choosing: 5, drafting: 5, "with-us": 1, "with-advisor": 4, "with-school": 4, ready: 3, "to-close": 3, stopped: 0 };
+const SLOW: Partial<Record<Stage, number>> = { setup: 5, choosing: 5, drafting: 5, "with-us": 1, "no-advisor": 7, "with-advisor": 4, "with-school": 4, ready: 3, "to-close": 3, stopped: 0 };
 export const isStuck = (p: Position, today: string) => p.stage in SLOW && daysBetween(p.since, today) >= SLOW[p.stage]!;
 
 export type Reminder = { key: string; to: "leaders" | "advisor"; subject: string; heading: string; body: string[]; label: string; path: string; /** Can't wait for the two-day gap. */ urgent?: boolean };
@@ -80,9 +87,18 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
 
   for (const f of c.fundraisers) {
     const at = `${home}/fundraisers/${f.id}`, id = f.id;
+    if ((f.status === "approved" || f.status === "published") && needsPerson(c, f) && f.event!.advisorBy && f.eventDate && today < f.eventDate) {
+      const by = f.event!.advisorBy, days = daysBetween(today, by), mark = days < 0 ? `late:${step(-days, [1, 3])}` : countdown(days, [0, 2, 5]) ?? (daysBetween(f.createdOn, today) >= 3 ? "first" : undefined), who = c.highSchool ? "an advisor or another adult from your school" : "one person leading your group";
+      if (mark !== undefined) add(`${id}:person:${mark}`, { subject: c.highSchool ? `Who's your advisor for ${f.title}?` : `Who's leading your group at ${f.title}?`, heading: days < 0 ? "We still need one name" : `One name by ${longDate(by)}`, body: [`${c.name} needs ${who} at ${f.title}. Add their name${c.highSchool ? ", email" : ""} and phone${days < 0 ? " today" : ""}.`, "Not sure who to ask? Reply to this email and we'll help."], label: "Add them", path: at, urgent: days <= 2 });
+    }
     if (f.status === "published" && !f.paused) {
       const end = lastDay(f), open = f.publishedOn ? daysBetween(f.publishedOn, today) : 0;
-      const raised = f.collectedCents ? `You're at ${dollars(f.collectedCents)} of ${dollars(f.goalCents)}.` : "Nobody has paid yet, which is normal before you ask people directly.";
+      const raised = f.collectedCents ? `You're at ${progress(f)}.` : "Nobody has paid yet, which is normal before you ask people directly.";
+      // We close a shared event for every club, and people who didn't show up aren't orders to hand out. One thank-you is enough.
+      if (end && end < today && f.event) {
+        add(`${id}:thanks`, { subject: `Thank you for coming to ${f.title}`, heading: "Thank you", body: [`${c.name} sold ${f.event.sold} ${f.event.sold === 1 ? "ticket" : "tickets"} and collected ${dollars(f.collectedCents)}.`, "Got a photo from the event? Reply to this email with one or two. We'll close your page and finish your total."], label: "See what you raised", path: at });
+        continue;
+      }
       if (end && end < today) {
         const n = step(daysBetween(end, today), [1, 4, 8]);
         if (n) add(`${id}:close:${n}`, f.unfulfilled
@@ -102,7 +118,7 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
       const what = f.kind === "ticketed" ? f.title : f.kind === "product" ? `Orders for ${f.title} close` : f.title;
       if (days !== null && mark !== undefined && mark <= 1) add(`${id}:last:${mark}`, f.kind === "ticketed" && days === 0
         ? { subject: `Today: ${f.title}`, heading: "Today's the day", body: ["Your guest list is ready on your phone. Anyone at the door can still pay with the link or QR code. No cash, please.", raised], label: "Open the guest list", path: `${at}/orders`, urgent: true }
-        : { subject: f.kind === "product" ? `${what} ${inDays(days)}` : f.kind === "ticketed" ? `${f.title} is ${inDays(days)}` : `Last chance for ${f.title}`, heading: `Last call`, body: [raised, "Text everyone who said \"maybe\", and post your story once more tonight. The words are ready to paste."], label: "Get the last-call words", path: `${at}/share`, urgent: true });
+        : { subject: f.kind === "product" ? `${what} ${inDays(days)}` : f.kind === "ticketed" ? `${f.title} is ${inDays(days)}` : `Last chance for ${f.title}`, heading: `Last call`, body: [raised, ...(f.event ? [`Meet at ${f.event.where}. Check that your chaperone and everyone with a ticket know how they're getting there.`] : []), "Text everyone who said \"maybe\", and post your story once more tonight. The words are ready to paste."], label: "Get the last-call words", path: `${at}/share`, urgent: true });
       else if (mark === 3 || mark === 7) { if (open >= 2) add(`${id}:left:${mark}`, { subject: `${days} days left for ${f.title}`, heading: `${days} days to go`, body: [raised, "Ask each board member to bring in three people. A text works better than a post."], label: "Get words to send", path: `${at}/share` }); }
       else {
         const n = step(open, [2, 7, 14]);
@@ -116,7 +132,7 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
       const n = step(daysBetween(latest(f.approvedOn, f.advisorOkOn, c.advisorDecidedOn) ?? today, today), [1, 3, 6]);
       if (n) add(`${id}:publish:${f.approvedOn}:${n}`, { subject: `${f.title} is one tap from live`, heading: "You're approved. It isn't live yet.", body: ["Everyone who had to say yes has said yes. Open it and press Publish, and your link and posters are ready right away."], label: "Publish it", path: at });
     }
-    if ((f.status === "approved" || f.status === "in_review") && needsAdvisor(c, f) && f.submittedOn) {
+    if ((f.status === "approved" || f.status === "in_review") && needsAdvisor(c, f) && !needsPerson(c, f) && f.submittedOn) {
       const n = step(daysBetween(f.submittedOn, today), [3, 6]);
       if (n) add(`${id}:ask-advisor:${f.submittedOn}:${n}`, { subject: "Your advisor hasn't answered yet", heading: "Can you ask your advisor in person?", body: [`We've emailed ${c.advisorEmail ?? "your advisor"}, and ${f.title} can't go live without a yes. A quick hello works better than another email. It takes them about a minute.`], label: "Get a message to send", path: at });
     }
@@ -181,11 +197,12 @@ export function personalMessage(c: ClubState, p: Position): { text: string; labe
     case "choosing": return { text: `Have you picked a fundraiser for ${c.name} yet? The easiest is "Ask your people". It takes a week, costs nothing and needs no room. Which day works for you?`, label: "Pick a fundraiser", path: `${home}/fundraisers/new` };
     case "drafting": return { text: f?.status === "changes_requested" ? `${f.title} needs one small change before we can say yes. We left you a note.` : `${f?.title ?? "Your page"} is almost ready${f?.eventDate ? ` for ${longDate(f.eventDate)}` : ". It just needs a day"}. Send it to us and ${c.name} is in${c.highSchool ? " once your advisor says yes" : ""}.`, label: "Finish it", path: f?.status === "changes_requested" ? at : `${at}/edit` };
     case "with-us": return { text: `We have ${f?.title ?? "your fundraiser"} and we're looking at it now.`, label: "Open it", path: at };
+    case "no-advisor": return { text: `${c.name} is in for ${f!.title}! We still need your advisor's name and email${f!.event?.advisorBy ? ` by ${longDate(f!.event.advisorBy)}` : ""}. Not sure who to ask? I can help.`, label: "Add your advisor", path: at };
     case "with-advisor": return { text: `We said yes to ${f?.title ?? "your fundraiser"}. Your advisor still needs to approve it. Can you ask them in person today? There's a message ready to send on its page.`, label: "Ask your advisor", path: at };
     case "with-school": return { text: `We said yes to ${f?.title ?? "your fundraiser"}. Now your school needs to be okay with online payments. Have you asked your student activities office? There's a message ready to send on its page.`, label: "Get the message", path: at };
     case "ready": return { text: `${f?.title ?? "Your fundraiser"} is approved, but it isn't live yet. Open it and press Publish.`, label: "Publish it", path: at };
-    case "live": return { text: `${f!.title} is at ${dollars(f!.collectedCents)} of ${dollars(f!.goalCents)}. Can you text ten people today? The words are ready to paste.`, label: "Get words to send", path: `${at}/share` };
-    case "to-close": return { text: `${f?.title ?? "Your fundraiser"} is over. Nice work! Close the page so we can count it.`, label: "Close it", path: at };
+    case "live": return { text: `${f!.title} is at ${progress(f!)}. Can you text ten people today? The words are ready to paste.`, label: "Get words to send", path: `${at}/share` };
+    case "to-close": return f?.event ? { text: `Thank you for coming to ${f.title}! Got a photo or two you can send us?`, label: "See what you raised", path: at } : { text: `${f?.title ?? "Your fundraiser"} is over. Nice work! Close the page so we can count it.`, label: "Close it", path: at };
     case "finished": return { text: `${f?.collectedCents ? `You raised ${dollars(f.collectedCents)} for the project!` : `${c.name} finished its fundraiser!`} Thank you for organizing ${f && f.kind !== "donation" ? f.title : "it"} 🧡 What's one thing we could make easier for the next club?`, label: "Open your club", path: home };
     case "stopped": return { text: `Your advisor asked us to pause. What do they need from us? We're happy to talk to them.`, label: "Open your club", path: home };
   }

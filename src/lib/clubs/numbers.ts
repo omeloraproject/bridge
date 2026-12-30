@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { median, moneyFor } from "./domain";
+import { costsOf, median, moneyFor } from "./domain";
 import { clubsNamed, allProjects, links, num, read, str } from "./records";
 
 const DAY = 86_400_000;
@@ -10,7 +10,7 @@ export async function seasonNumbers() {
   const [registrations, events, fundraisers, projects, history] = await Promise.all([
     prisma.clubRegistration.findMany({ select: { status: true, teamId: true, verifiedAt: true } }),
     prisma.clubEvent.findMany({ select: { kind: true, actor: true, teamId: true, fundraiserId: true } }),
-    prisma.clubFundraiser.findMany({ include: { payments: true, costs: true } }), allProjects(), read("Teams History"),
+    prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"),
   ]);
   const teams = (kind: string) => new Set(events.filter((e) => e.kind === kind && e.teamId).map((e) => e.teamId!));
   const activated = teams("club_activated"), launched = fundraisers.filter((f) => f.publishedAt), launchedTeams = new Set(launched.map((f) => f.teamId));
@@ -27,7 +27,7 @@ export async function seasonNumbers() {
   const inPast = new Set(history.filter((h) => !open.has(links(h.fields.Project)[0])).flatMap((h) => links(h.fields.Team)));
   const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–"), days = (list: number[]) => { const m = median(list); return m === null ? "–" : m < 1 ? "Under a day" : `${Math.round(m)} ${Math.round(m) === 1 ? "day" : "days"}`; };
   return {
-    money: moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap((f) => f.costs)),
+    money: moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap(costsOf)),
     projected: fundraisers.filter((f) => ["in_review", "approved", "published"].includes(f.status)).reduce((n, f) => n + f.goalCents, 0),
     averagePerClub: earning.size ? Math.round(total / earning.size) : null,
     rows: [

@@ -11,7 +11,8 @@ import { leadersOf } from "./access";
 import { available, ideaByKey, type SchoolType } from "./catalog";
 import { daysText, inDays, openDays, whenText } from "./commit";
 import { log, withLock } from "./db";
-import { isEmail } from "./domain";
+import { clock, isEmail, longDate } from "./domain";
+import { POLICY } from "./policy";
 import { clubFromInvite, findProject, getClub, HIDDEN_TEAM, isRecordId, links, readFresh, str, today, type Fields } from "./records";
 
 /** A problem the person can fix. The message is shown as is. */
@@ -51,13 +52,16 @@ export async function startRegistration(form: FormData): Promise<{ registrationI
   if (!data.location) throw new ClubError("Add your city and state.");
 
   // Their first idea and date. They can say they haven't picked yet, but a date we can't use is a mistake to fix now.
-  const days = project ? openDays(project, today()) : [], undecided = form.get("undecided") === "yes", plannedDate = undecided ? "" : clean(form.get("plannedDate"), 10), ideaKey = clean(form.get("ideaKey"), 40);
+  // Someone who came from a shared event's link already has a day: the event's.
+  const event = clean(form.get("event"), 40) ? await prisma.sharedEvent.findFirst({ where: { id: clean(form.get("event"), 40), status: "open" } }) : null;
+  if (event && !event.projectIds.includes(project?.id ?? "")) throw new ClubError("Pick which project your club is raising money for.");
+  const days = project && !event ? openDays(project, today()) : [], undecided = form.get("undecided") === "yes", plannedDate = undecided ? "" : clean(form.get("plannedDate"), 10), ideaKey = clean(form.get("ideaKey"), 40);
   if (days.length && !undecided && !inDays(plannedDate, days)) throw new ClubError(`Pick a day from ${daysText(days)}, or tell us you haven't picked yet.`);
   const fits = project && ideaByKey(ideaKey) && available(await prisma.clubCatalogSetting.findMany(), project.id, data.schoolType as SchoolType).some((i) => i.key === ideaKey);
 
   // Trying again from the same address continues the same sign-up instead of starting another.
   const before = await prisma.clubRegistration.findFirst({ where: { email: data.email, status: "unverified", createdAt: { gt: new Date(Date.now() - 7 * 86400_000) } }, orderBy: { createdAt: "desc" } });
-  const values = { ...data, ideaKey: fits ? ideaKey : null, plannedDate: days.length && plannedDate ? plannedDate : null, onlinePayments, inGroupChat: form.get("inGroupChat") === "yes", teamId: club?.id ?? null, projectId: project?.id ?? null, inviteId: invite?.recruitmentId ?? null };
+  const values = { ...data, ideaKey: fits ? ideaKey : null, plannedDate: days.length && plannedDate ? plannedDate : null, onlinePayments, inGroupChat: form.get("inGroupChat") === "yes", teamId: club?.id ?? null, sharedEventId: event?.id ?? null, advisorPlan: event && data.schoolType === "high-school" ? form.get("advisorPlan") === "yes" ? "yes" : "unsure" : null, projectId: project?.id ?? null, inviteId: invite?.recruitmentId ?? null };
   const saved = before ? await prisma.clubRegistration.update({ where: { id: before.id }, data: values }) : await prisma.clubRegistration.create({ data: values });
   if (!before) await log({ kind: "registration_started", actor: "leader", registrationId: saved.id, projectId: project?.id });
   return { registrationId: saved.id, email: data.email };
@@ -97,7 +101,13 @@ export async function finishRegistration(id: string, email: string): Promise<Clu
     try { return await approveRegistration(id, { teamId: result.r.teamId, by: "invite link", actor: "system" }); }
     catch (error) { console.error("[clubs] couldn't let an invited club in by itself", id, error); }
   }
-  if (result.first) await trySendMail({
+  const event = result.first && result.r.sharedEventId ? await prisma.sharedEvent.findUnique({ where: { id: result.r.sharedEventId } }) : null;
+  if (event) await trySendMail({
+    to: result.r.email, subject: `${result.r.clubName} signed up for ${event.title}`, heading: `Thanks, ${result.r.name.split(" ")[0]}. You're signed up.`,
+    body: [`We're looking over ${result.r.clubName} now, and we'll email you when you're in. Save the day: ${longDate(event.eventDate)}.`, ...(result.r.schoolType === "high-school" ? [`You'll need an advisor's name and email by ${longDate(event.advisorBy)}. Not sure who to ask? Reply to this email and we'll help.`] : [])],
+    action: { label: "See where it stands", url: `${BRIDGE_URL}/clubs` },
+  });
+  else if (result.first) await trySendMail({
     to: result.r.email, subject: `We got ${result.r.clubName}'s registration`, heading: `Thanks, ${result.r.name.split(" ")[0]}. You're registered.`,
     body: [`We're looking over ${result.r.clubName} now. We'll email you when it's ready, usually within two days.`, ...planned(result.r, result.r.schoolType === "high-school" ? " Ask your advisor about it now, so you're not waiting on them later." : " Check that it works for your club while you wait."), "Everything for your club lives in Bridge, our site for planning fundraisers. You sign in with this email address."],
     action: { label: "See where it stands", url: `${BRIDGE_URL}/clubs` },
@@ -126,15 +136,33 @@ export async function approveRegistration(id: string, input: { teamId: string | 
 
     await admitLeader({ name: r.name, email: r.email, teamId: team.id, projectId: r.projectId, evidence: `Bridge registration ${r.id}; approved by ${input.by}; ${today()}`, endOthers: input.endOthers });
     if (r.recruitmentId) await updateRecord("Recruitments", r.recruitmentId, { Team: [team.id], "Recruitment Status": "Approved" });
-    await tx.clubProfile.upsert({ where: { teamId: team.id }, create: { teamId: team.id, schoolType: r.schoolType, schoolPermission: r.onlinePayments === "yes" ? "yes" : "asking" }, update: { schoolType: r.schoolType } });
+    // Signing up for a shared event covers everything its setup would ask.
+    const ready = r.sharedEventId ? { activatedAt: new Date(), policyVersion: POLICY.version, policyAcceptedAt: r.verifiedAt ?? new Date(), policyAcceptedBy: r.email, ...(r.schoolType === "high-school" ? { advisorApproval: "yes" } : {}) } : {};
+    const known = await tx.clubProfile.findUnique({ where: { teamId: team.id } });
+    await tx.clubProfile.upsert({ where: { teamId: team.id }, create: { teamId: team.id, schoolType: r.schoolType, schoolPermission: r.onlinePayments === "yes" ? "yes" : "asking", ...ready }, update: { schoolType: r.schoolType, ...(known?.activatedAt && known.policyVersion === POLICY.version ? {} : ready), ...(r.sharedEventId && r.onlinePayments === "yes" ? { schoolPermission: "yes" } : {}) } });
     const next = await tx.clubRegistration.update({ where: { id }, data: { status: "approved", teamId: team.id, decidedAt: new Date(), decidedBy: input.by, note: null } });
     await log({ kind: "registration_approved", actor: input.actor, registrationId: id, teamId: team.id, projectId: r.projectId }, tx);
     return { r: next, first: true };
   });
+  const event = saved.first && saved.r.sharedEventId ? await prisma.sharedEvent.findUnique({ where: { id: saved.r.sharedEventId } }) : null;
+  if (event) {
+    // Straight into the event, so nobody has to come back just to press Join. If it filled up or closed, they get the usual email instead.
+    try {
+      const { joinEvent } = await import("./events"), team = (await getClub(saved.r.teamId!))?.name ?? saved.r.clubName;
+      const page = await joinEvent({ event: event.id, teamId: saved.r.teamId!, teamName: team, projectId: saved.r.projectId ?? "", email: saved.r.email, name: saved.r.name, actor: "staff" });
+      const person = saved.r.schoolType === "high-school" ? `Next, add your advisor's name and email by ${longDate(event.advisorBy)}. They approve your page and come with your group.` : `Next, open your page, then tell us who's leading your group by ${longDate(event.advisorBy)}.`;
+      await trySendMail({
+        to: saved.r.email, subject: `${team} is in for ${event.title}`, heading: `${team} is in`,
+        body: [`Your spot is saved for ${event.title} on ${longDate(event.eventDate)}${event.startTime ? ` at ${clock(event.startTime)}` : ""}, ${event.location}. We book the place and make your page and posters. You sell tickets and bring your people.`, person, "Not sure who to ask? Reply to this email and we'll help."],
+        action: { label: "See your list", url: `${BRIDGE_URL}/clubs/${saved.r.teamId}/fundraisers/${page}` },
+      });
+      return saved.r;
+    } catch (error) { console.error("[clubs] couldn't join the event at sign-up", id, error); }
+  }
   const bookingUrl = saved.first && saved.r.projectId ? (await findProject(saved.r.projectId))?.bookingUrl : "";
   if (saved.first) await trySendMail({
     to: saved.r.email, subject: `${saved.r.clubName} is in`, heading: `${saved.r.clubName} is in`,
-    body: [`Your club now has its own workspace in Bridge, our site for planning fundraisers. Next, tell us a little about your school, then ${saved.r.ideaKey && saved.r.plannedDate ? "check your page and send it to us" : "pick a fundraiser and a day"}. It takes a few minutes.`, ...planned(saved.r, " It counts once you send us the page" + (saved.r.schoolType === "high-school" ? " and your advisor says yes." : ".")), ...(bookingUrl ? [`Want to plan it together? Book a short call: ${bookingUrl}`] : [])],
+    body: [`Your club now has its own workspace in Bridge, our site for planning fundraisers. Next, tell us a little about your school, then ${event ? `join ${event.title}` : saved.r.ideaKey && saved.r.plannedDate ? "check your page and send it to us" : "pick a fundraiser and a day"}. It takes a few minutes.`, ...planned(saved.r, " It counts once you send us the page" + (saved.r.schoolType === "high-school" ? " and your advisor says yes." : ".")), ...(bookingUrl ? [`Want to plan it together? Book a short call: ${bookingUrl}`] : [])],
     action: { label: "Open your workspace", url: `${BRIDGE_URL}/clubs/${saved.r.teamId}` },
   });
   return saved.r;

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { attempt, field } from "@/lib/clubs/action";
 import { leadersOf, requireClubAdvisor, requireClubEditor } from "@/lib/clubs/access";
 import { log } from "@/lib/clubs/db";
+import { activateForEvent, joinEvent } from "@/lib/clubs/events";
 import { createFundraiser, pauseClub } from "@/lib/clubs/fundraisers";
 import { isEmail } from "@/lib/clubs/domain";
 import type { FormState } from "@/lib/clubs/form";
@@ -118,6 +119,16 @@ export async function askEachTime(teamId: string, on: boolean): Promise<FormStat
     await requireClubAdvisor(teamId);
     await prisma.clubProfile.update({ where: { teamId }, data: { advisorApproval: on ? "advisor" : "no" } });
     redirect(`/clubs/${teamId}`);
+  });
+}
+
+/** Join a shared event. The club's page is made for it, and its advisor hears right away. */
+export async function enterEvent(teamId: string, event: string, _: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => {
+    const me = await requireClubEditor(teamId);
+    await activateForEvent(teamId, { schoolType: field(form, "schoolType", 20), payments: field(form, "onlinePayments", 10), email: me.email, actor: actor(me) });
+    const id = await joinEvent({ event, teamId, teamName: me.club.name, projectId: field(form, "projectId", 20), email: me.email, actor: actor(me) });
+    redirect(`/clubs/${teamId}/fundraisers/${id}`);
   });
 }
 

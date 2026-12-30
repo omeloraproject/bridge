@@ -5,11 +5,11 @@ import { sendMail, tellStaff } from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { BRIDGE_URL } from "@/lib/urls";
 import { memberships } from "./access";
-import { moneyFor, type Kind } from "./domain";
+import { clock, moneyFor, ticketsSold, type Kind } from "./domain";
 import { commitment, daysFor, roundsFor, type Commitment } from "./commit";
 import { CHECK_BACK, daysBetween, due, isStuck, position, type ClubState, type FundraiserState, type Position, type Reminder } from "./follow-up";
 import { advisorChecks, listEveryFundraiser, summary, type Listed } from "./fundraisers";
-import { links, openProjects, read, str, today as realToday, clubsNamed } from "./records";
+import { findProject, links, openProjects, read, str, today as realToday, clubsNamed } from "./records";
 
 const PREFIX = "reminder:";
 /** Test copies can pretend it's another day. The live site can't. */
@@ -35,12 +35,15 @@ export const targetFor = (project: Season["project"]) => roundsFor(project).redu
 export const fundraiserState = (f: Listed, changesOn: string | null = null): FundraiserState => ({
   id: f.id, title: f.title, kind: f.kind as Kind, status: f.status, paused: !!f.pausedAt, createdOn: dayOf(f.createdAt)!, submittedOn: dayOf(f.submittedAt), approvedOn: dayOf(f.approvedAt), publishedOn: dayOf(f.publishedAt), endedOn: dayOf(f.endedAt),
   changesOn, eventDate: f.eventDate, orderDeadline: f.orderDeadline, advisorOkOn: dayOf(f.advisorOkAt),
+  ...(f.sharedEventId ? { event: { sold: ticketsSold(f.payments), goal: Math.round(f.goalCents / (f.items[0]?.priceCents || 1)), where: [f.location, f.startTime && clock(f.startTime)].filter(Boolean).join(" at "), advisorBy: f.advisorBy ?? undefined, named: !!f.chaperonePhone } } : {}),
   collectedCents: summary(f).money.collected, goalCents: f.goalCents, payments: f.payments.filter((x) => x.refundedCents < x.grossCents).length, unfulfilled: f.kind === "product" ? summary(f).unfulfilled : 0,
 });
 
 /** Every club in the open project, with all that's known about where it stands. */
-export const season = cache(async (): Promise<Season | null> => {
-  const project = (await openProjects())[0];
+export const season = cache(async (): Promise<Season | null> => { const main = (await openProjects())[0]; return main ? seasonOf(main.id) : null; });
+/** The same for any project, whether or not it's taking new clubs. Shared events use this. */
+export const seasonOf = cache(async (projectId: string): Promise<Season | null> => {
+  const project = await findProject(projectId);
   if (!project) return null;
   const inIt = async () => { const rows = (await read("Teams History")).filter((h) => links(h.fields.Project).includes(project.id) && !str(h.fields.Cancelled)); return [rows, await clubsNamed(rows.flatMap((h) => links(h.fields.Team)))] as const; };
   const [[rows, clubs], people, profiles, fundraisers, registrations, events] = await Promise.all([
@@ -98,20 +101,29 @@ async function send(t: Tracked, r: Reminder, day: string) {
 
 /** Once a day. Safe to run twice. `dry` only lists what would go out. */
 export async function runReminders({ day = realToday(), dry = false } = {}) {
-  const s = await season();
-  if (!s) return { day, sent: [] as { club: string; to: string; subject: string }[], failed: 0 };
+  const s = await season(), events = await eventClubs(s?.project.id);
   const sent: { club: string; to: string; subject: string }[] = []; let failed = 0;
-  for (const t of s.clubs) for (const r of dueFor(t, day)) {
-    if (dry || await send(t, r, day).catch((e) => { console.error("[reminders]", t.state.teamId, r.key, e); return false; })) sent.push({ club: t.state.name, to: r.to, subject: r.subject }); else failed++;
+  // A club can be in the main project and in an event for another one. It still hears from us once a day, and the event is sooner.
+  const wrote = new Set<string>();
+  for (const t of [...events, ...(s?.clubs ?? [])]) {
+    const dueNow = wrote.has(t.state.teamId) ? [] : dueFor(t, day);
+    if (dueNow.length) wrote.add(t.state.teamId);
+    for (const r of dueNow) if (dry || await send(t, r, day).catch((e) => { console.error("[reminders]", t.state.teamId, r.key, e); return false; })) sent.push({ club: t.state.name, to: r.to, subject: r.subject }); else failed++;
   }
-  if (!dry) await digest(s, day, sent.length);
+  if (s && !dry) await digest(s, events.filter((t) => !s.clubs.some((c) => c.state.teamId === t.state.teamId)), day, sent.length);
   return { day, sent, failed };
+}
+/** Clubs in an open shared event whose project isn't the main one. Other clubs in those projects aren't emailed. */
+async function eventClubs(mainProject = ""): Promise<Tracked[]> {
+  const open = await prisma.sharedEvent.findMany({ where: { status: "open" }, select: { id: true, projectIds: true } });
+  const projects = [...new Set(open.flatMap((e) => e.projectIds))].filter((id) => id !== mainProject);
+  return (await Promise.all(projects.map(seasonOf))).flatMap((s) => s?.clubs ?? []).filter((t) => t.state.fundraisers.some((f) => f.event && f.status !== "cancelled"));
 }
 
 /** One short email a day to staff, and only when something needs them. */
-async function digest(s: Season, day: string, sentCount: number) {
+async function digest(s: Season, others: Tracked[], day: string, sentCount: number) {
   const kind = `${PREFIX}staff:${day}`;
-  const at = s.clubs.map((t) => ({ t, p: position(t.state, day) })), review = at.filter((x) => x.p.stage === "with-us"), stuck = at.filter((x) => x.p.stage !== "with-us" && needsHelp(x.t, x.p, day));
+  const at = [...s.clubs, ...others].map((t) => ({ t, p: position(t.state, day) })), review = at.filter((x) => x.p.stage === "with-us"), stuck = at.filter((x) => x.p.stage !== "with-us" && needsHelp(x.t, x.p, day));
   if (!review.length && !s.pending && !stuck.length) return;
   if (await prisma.clubEvent.findFirst({ where: { kind } })) return;
   await prisma.clubEvent.create({ data: { kind, actor: "system" } });

@@ -10,12 +10,14 @@ import { register, type JoinResult } from "./actions";
 
 type Club = { id: string; name: string; location: string };
 export type FirstIdea = { key: string; name: string; summary: string; kind: Kind; weeks: number };
+/** A shared event's sign-up is one short page: there's nothing for the club to plan. */
+export type JoinEvent = { id: string; title: string; /** "Tuesday, January 19" */ advisorBy: string; projects: { id: string; name: string }[] };
 /** The days they can pick and quick ideas for each kind of school. */
 export type Dates = { days: Days[]; text: string; today: string; ideas: Record<string, FirstIdea[]> };
 
-export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates, invite }: { projectId: string; siteUrl: string; chatUrl: string; highSchoolChatUrl: string; dates: Dates | null; invite: { code: string; clubName: string; location: string } | null }) {
+export function JoinForm({ projectId, event, siteUrl, chatUrl, highSchoolChatUrl, dates, invite }: { projectId: string; event: JoinEvent | null; siteUrl: string; chatUrl: string; highSchoolChatUrl: string; dates: Dates | null; invite: { code: string; clubName: string; location: string } | null }) {
   // No project to plan for, no date step. No link, no group chat step.
-  const steps = ["Payments", "Your club", ...(dates ? ["Your date"] : []), ...(chatUrl ? ["Group chat"] : []), "Confirm email"], last = steps.length - 1, chatStep = dates ? 4 : 3;
+  const steps = event ? ["Sign up", "Confirm email"] : ["Payments", "Your club", ...(dates ? ["Your date"] : []), ...(chatUrl ? ["Group chat"] : []), "Confirm email"], detailStep = event ? 1 : 2, last = steps.length - 1, chatStep = dates ? 4 : 3;
   const [payments, setPayments] = useState("");
   const [school, setSchool] = useState(""), highSchool = school === "high-school";
   const [result, setResult] = useState<JoinResult | null>(null);
@@ -28,7 +30,7 @@ export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates
   const go = (n: number) => { setResult(null); setStep(n); show(); requestAnimationFrame(() => partOf(n)?.focus({ preventScroll: true })); };
   const submit = (form: HTMLFormElement) => {
     // Browsers accept "sam@school", so check for a full address here, while its box is on screen.
-    const address = step === 2 ? form.querySelector<HTMLInputElement>('input[name="email"]') : null;
+    const address = step === detailStep ? form.querySelector<HTMLInputElement>('input[name="email"]') : null;
     address?.setCustomValidity(!address.value.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.value.trim()) ? "" : "This email looks incomplete. It should end in something like .com or .edu.");
     // Only check the part on screen. The browser can't point at a question that's hidden.
     for (const input of partOf(step)?.querySelectorAll("input") ?? []) if (!input.reportValidity()) return;
@@ -48,29 +50,13 @@ export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates
   // Moving the answers aside instead of removing them means "use another email" doesn't lose them.
   const waiting = !!result?.email && !!result.next;
   const part = (n: number) => ({ "data-step": n, hidden: step !== n, tabIndex: -1, "aria-label": `Step ${n} of ${steps.length}: ${steps[n - 1]}`, className: "outline-none" });
-  return (
-    <div ref={top} className="relative scroll-mt-6">
-      <div className="mb-8 lg:absolute lg:right-full lg:top-0 lg:mb-0 lg:mr-8 lg:h-full lg:w-40">
-        <StepList className="lg:sticky lg:top-8" steps={steps} current={waiting ? steps.length : step} onStep={busy ? undefined : go} />
-      </div>
-      {waiting ? <div className="flex flex-col gap-5"><div><h2 className="text-xl font-semibold tracking-tight">Check your email</h2><p className="mt-1 text-base text-muted-foreground">We sent a code to {result!.email}. Your answers are saved.</p></div>
-        <CodeForm email={result!.email!} next={result!.next!} onChangeEmail={() => go(2)} /></div> : null}
-      <form noValidate hidden={waiting} onSubmit={(e) => { e.preventDefault(); submit(e.currentTarget); }}>
-        <input type="hidden" name="project" value={projectId} />
-        <input type="hidden" name="invite" value={invite?.code ?? ""} />
-        <input type="hidden" name="teamId" value={club?.id ?? ""} />
-        <div hidden aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off" /></div>
-
-        <section {...part(1)}>
-          <ChoiceGroup legend="Can your club take payments online?" hint={POLICY.short}>
+  const privacy = <p className="text-base text-muted-foreground">We only use this to check your club and help you plan. <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/privacy`} target="_blank" rel="noopener noreferrer">What we do with it</a></p>;
+  const payment = <ChoiceGroup legend="Can your club take payments online?" hint={POLICY.short}>
             <Choice name="onlinePayments" value="yes" required checked={payments === "yes"} onChange={() => setPayments("yes")}>Yes, our school allows it</Choice>
-            <Choice name="onlinePayments" value="asking" checked={payments === "asking"} onChange={() => setPayments("asking")} hint="You can register now and ask before your fundraiser goes live.">I need to ask</Choice>
+            <Choice name="onlinePayments" value="asking" checked={payments === "asking"} onChange={() => setPayments("asking")} hint={event ? "Sign up now, and ask before your page opens." : "You can register now and ask before your fundraiser goes live."}>I need to ask</Choice>
             <Choice name="onlinePayments" value="no" checked={payments === "no"} onChange={() => setPayments("no")}>No, we can only take cash or checks</Choice>
-          </ChoiceGroup>
-        </section>
-
-        <section {...part(2)}>
-          <div className="flex flex-col gap-6">
+          </ChoiceGroup>;
+  const details = <div className="flex flex-col gap-6">
             <div className="grid gap-5 sm:grid-cols-2">
               <Input label="Your name" name="name" autoComplete="name" required maxLength={120} />
               <Input label="Your role" name="position" placeholder="President" required maxLength={80} />
@@ -83,11 +69,33 @@ export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates
               <Choice name="schoolType" value="high-school" onChange={() => setSchool("high-school")}>High school</Choice>
               <Choice name="schoolType" value="other" onChange={() => setSchool("other")}>Other</Choice>
             </ChoiceGroup>
-            {highSchool ? <Notice>High school clubs need an advisor, who has to approve before you go live. You&apos;ll add their name and email once your club is in, so it&apos;s good to ask someone now. They can read <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/advisors`} target="_blank" rel="noopener noreferrer">how it all works</a> first.</Notice> : null}
+            {highSchool && !event ? <Notice>High school clubs need an advisor, who has to approve before you go live. You&apos;ll add their name and email once your club is in, so it&apos;s good to ask someone now. They can read <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/advisors`} target="_blank" rel="noopener noreferrer">how it all works</a> first.</Notice> : null}
             <Input key={club?.id ?? ""} label="City and state" name="location" placeholder="Columbus, OH" defaultValue={invite?.location || club?.location || ""} required maxLength={160} />
-            <p className="text-base text-muted-foreground">We only use this to check your club and help you plan. <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/privacy`} target="_blank" rel="noopener noreferrer">What we do with it</a></p>
-          </div>
-        </section>
+            {event ? null : privacy}
+          </div>;
+  return (
+    <div ref={top} className="relative scroll-mt-6">
+      <div className="mb-8 lg:absolute lg:right-full lg:top-0 lg:mb-0 lg:mr-8 lg:h-full lg:w-40">
+        <StepList className="lg:sticky lg:top-8" steps={steps} current={waiting ? steps.length : step} onStep={busy ? undefined : go} />
+      </div>
+      {waiting ? <div className="flex flex-col gap-5"><div><h2 className="text-xl font-semibold tracking-tight">Check your email</h2><p className="mt-1 text-base text-muted-foreground">We sent a code to {result!.email}. Your answers are saved.</p></div>
+        <CodeForm email={result!.email!} next={result!.next!} onChangeEmail={() => go(detailStep)} /></div> : null}
+      <form noValidate hidden={waiting} onSubmit={(e) => { e.preventDefault(); submit(e.currentTarget); }}>
+        {event && event.projects.length > 1 ? null : <input type="hidden" name="project" value={projectId} />}
+        <input type="hidden" name="event" value={event?.id ?? ""} />
+        <input type="hidden" name="invite" value={invite?.code ?? ""} />
+        <input type="hidden" name="teamId" value={club?.id ?? ""} />
+        <div hidden aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off" /></div>
+
+        {event ? <section {...part(1)}><div className="flex flex-col gap-6">
+          {details}
+          {payment}
+          {event.projects.length > 1 ? <ChoiceGroup legend="Which project do you want to raise money for?">{event.projects.map((p) => <Choice key={p.id} name="project" value={p.id} required>{p.name}</Choice>)}</ChoiceGroup> : null}
+          {highSchool ? <ChoiceGroup legend="Can you bring an advisor?" hint={`Each high school needs an advisor to approve and come along. We need their name and email by ${event.advisorBy}. For now, just sign up. We'll follow up to help.`} columns={2}>
+            <Choice name="advisorPlan" value="yes" required>Yes</Choice><Choice name="advisorPlan" value="unsure">Not sure yet</Choice>
+          </ChoiceGroup> : null}
+          {privacy}
+        </div></section> : <><section {...part(1)}>{payment}</section><section {...part(2)}>{details}</section></>}
 
         {dates ? <section {...part(3)}><FirstDate key={school} dates={dates} ideas={dates.ideas[school] ?? []} highSchool={highSchool} /></section> : null}
 
@@ -97,7 +105,7 @@ export function JoinForm({ projectId, siteUrl, chatUrl, highSchoolChatUrl, dates
           {result?.error ? <Notice tone="error">{result.error}</Notice> : null}
           <div className="flex gap-3">
             {step > 1 ? <Button variant="outline" size="lg" disabled={busy} onClick={() => go(step - 1)}>Back</Button> : null}
-            <Button type="submit" size="lg" className="flex-1" disabled={busy || !payments}>{busy ? "Saving…" : "Continue"}</Button>
+            <Button type="submit" size="lg" className="flex-1" disabled={busy || (!event && !payments)}>{busy ? "Saving…" : event ? "Sign up" : "Continue"}</Button>
           </div>
         </div>
       </form>
