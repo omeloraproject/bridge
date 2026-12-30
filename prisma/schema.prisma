@@ -81,7 +81,7 @@ model ClubRegistration {
   teamId         String? // set when they picked, were invited to, or were approved into a club
   projectId      String?
   inviteId       String? // Recruitments record from a liaison's or staff's link
-  onlinePayments String // yes | asking | no
+  onlinePayments String // yes | asking | no. For a shared event, its school's approval: yes | asking | not-asked
   inGroupChat    Boolean   @default(false) // they said they joined the Instagram group chat
   ideaKey        String? // the fundraiser they picked while signing up
   plannedDate    String? // YYYY-MM-DD, the day they picked for it
@@ -105,7 +105,7 @@ model ClubProfile {
   teamId           String    @id
   schoolType       String    @default("college")
   phones           String? // allowed | limited | not-allowed
-  schoolPermission String? // yes | asking
+  schoolPermission String? // yes | asking | not-asked
   audienceSize     String? // small | medium | large
   advisorName      String?
   advisorEmail     String?

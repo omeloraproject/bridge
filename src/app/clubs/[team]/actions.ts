@@ -126,7 +126,7 @@ export async function askEachTime(teamId: string, on: boolean): Promise<FormStat
 export async function enterEvent(teamId: string, event: string, _: FormState, form: FormData): Promise<FormState> {
   return attempt(async () => {
     const me = await requireClubEditor(teamId);
-    await activateForEvent(teamId, { schoolType: field(form, "schoolType", 20), payments: field(form, "onlinePayments", 10), email: me.email, actor: actor(me) });
+    await activateForEvent(teamId, { schoolType: field(form, "schoolType", 20), agreed: form.get("agreeOnline") === "yes", approval: field(form, "schoolApproval", 10), email: me.email, actor: actor(me) });
     const id = await joinEvent({ event, teamId, teamName: me.club.name, projectId: field(form, "projectId", 20), email: me.email, actor: actor(me) });
     redirect(`/clubs/${teamId}/fundraisers/${id}`);
   });

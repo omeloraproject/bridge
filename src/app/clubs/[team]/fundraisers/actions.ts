@@ -107,6 +107,10 @@ export async function requestCost(teamId: string, id: string, _: FormState, form
 export async function savePerson(teamId: string, id: string, _: FormState, form: FormData): Promise<FormState> {
   return attempt(async () => { await editable(teamId, id); await addPerson(teamId, id, { name: field(form, "personName", 120), email: field(form, "personEmail"), phone: field(form, "personPhone", 40) }); });
 }
+/** A club that hadn't asked its school has now, so staff can see it moving. */
+export async function askedSchool(teamId: string, id: string): Promise<FormState> {
+  return attempt(async () => { await editable(teamId, id); await prisma.clubProfile.updateMany({ where: { teamId, schoolPermission: "not-asked" }, data: { schoolPermission: "asking" } }); });
+}
 /** The school is okay with online payments. High schools hear that from their advisor instead. */
 export async function schoolSaidYes(teamId: string, id: string): Promise<FormState> {
   return attempt(async () => { await editable(teamId, id); await prisma.clubProfile.update({ where: { teamId }, data: { schoolPermission: "yes" } }); });

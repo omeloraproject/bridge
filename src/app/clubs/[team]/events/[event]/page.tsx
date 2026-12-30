@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Choice, ChoiceGroup, DashboardHeader, DashboardPage, Figures, Notice, Row, Rows, SectionTitle } from "@omelora/sunrise";
+import { Agreement } from "@/components/clubs/Agreement";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { requireClub } from "@/lib/clubs/access";
 import { clock, dollars, longDate } from "@/lib/clubs/domain";
@@ -8,7 +9,6 @@ import { isIn, JOIN_CLOSED, joinState, perTicket } from "@/lib/clubs/event-rules
 import { findEvent, projectsFor } from "@/lib/clubs/events";
 import { getProfile, isActivated } from "@/lib/clubs/fundraisers";
 import { today } from "@/lib/clubs/records";
-import { POLICY } from "@/lib/clubs/policy";
 import { prisma } from "@/lib/prisma";
 import { enterEvent } from "../../actions";
 
@@ -43,7 +43,7 @@ export default async function EventPage({ params }: { params: Promise<{ team: st
           <p className="mt-2 text-lg text-muted-foreground">Join by {longDate(e.joinBy)}. That&apos;s all we need today.</p>
           <ActionForm className="mt-7 gap-7" action={enterEvent.bind(null, team, e.slug)}>
             {fresh && !profile?.schoolType ? <ChoiceGroup legend="What kind of school?" columns={3}><Choice name="schoolType" value="college" required>College</Choice><Choice name="schoolType" value="high-school">High school</Choice><Choice name="schoolType" value="other">Other</Choice></ChoiceGroup> : null}
-            {fresh ? <ChoiceGroup legend="Can your club take payments online?" hint={POLICY.short}><Choice name="onlinePayments" value="yes" required>Yes, our school allows it</Choice><Choice name="onlinePayments" value="asking" hint="Join now, and ask before your page opens.">We need to ask</Choice></ChoiceGroup> : null}
+            {fresh ? <Agreement /> : null}
             {projects.length > 1 ? <ChoiceGroup legend="Which project is your club raising money for?">{projects.map((p) => <Choice key={p.id} name="projectId" value={p.id} required hint={p.summary}>{p.name}</Choice>)}</ChoiceGroup>
               : <p className="text-base">Your tickets raise money for <strong className="font-medium">{projects[0]?.name}</strong>.</p>}
             <div><SubmitButton size="lg" pending="Joining…">Join {e.title}</SubmitButton></div>

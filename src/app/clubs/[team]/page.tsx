@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BRAND, buttonClasses, DashboardHeader, DashboardPage, Figures, Notice, ProgressBar, Row, Rows, SectionTitle, StatusBadge, textLink } from "@omelora/sunrise";
+import { GroupChat } from "@/components/clubs/GroupChat";
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { leadersOf, requireClub } from "@/lib/clubs/access";
 import { dollars, KIND_LABEL, longDate, moneyFor, nextStep, shortDate, STATUS_LABEL, type Kind, type Status, type StepKey } from "@/lib/clubs/domain";
@@ -13,7 +14,7 @@ import { advise, askEachTime, join, setReminders } from "./actions";
 import { getProfile } from "@/lib/clubs/fundraisers";
 import { fundraiserState, remindersOff } from "@/lib/clubs/reminders";
 import { planOf } from "@/lib/clubs/registration";
-import { FUNDRAISE_URL, GROUP_CHAT_URL, HIGH_SCHOOL_CHAT_URL, publicPage, SITE_URL } from "@/lib/urls";
+import { FUNDRAISE_URL, groupChat, publicPage, SITE_URL } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     activated, openProject: open.length > 0, inOpenProject: open.some((p) => joined.has(p.id)), today: today(), event: !!event,
     fundraisers: fundraisers.map((f) => ({ id: f.id, status: f.status, shared: !!f.sharedEventId, eventDate: f.eventDate, orderDeadline: f.orderDeadline, unfulfilled: f.kind === "product" ? summary(f).unfulfilled : 0, needs: ({ advisor: "advisor", school: "school", stopped: "advisor" } as const)[schoolBlock(profile, f) ?? ("" as "advisor")] })),
   });
-  const { button, title, text, to } = step.key === "event" && event ? { ...STEP.event, title: `Join ${event.title}`, text: `${longDate(event.eventDate)} at ${event.location}. We book the place and make your page. Your club sells tickets and brings its people. Join by ${longDate(event.joinBy)}.`, to: () => `/clubs/${team}/events/${event.slug}` } : step.key === "advisor" && unnamed ? { ...STEP.advisor, title: "You're in. Add your advisor next.", text: `We need their name and email${unnamed.advisorBy ? ` by ${longDate(unnamed.advisorBy)}` : ""}. Not sure who to ask? Reply to any of our emails and we'll help.`, button: "Add your advisor" } : step.key === "advisor" && fundraisers.some((f) => f.id === step.fundraiserId && f.sharedEventId) ? { ...STEP.advisor, title: "You're in. Your advisor is next." } : STEP[step.key];
+  const { button, title, text, to } = step.key === "event" && event ? { ...STEP.event, title: `Join ${event.title}`, text: `${longDate(event.eventDate)} at ${event.location}. We book the place and make your page. Your club sells tickets and brings its people. Join by ${longDate(event.joinBy)}.`, to: () => `/clubs/${team}/events/${event.slug}` } : step.key === "advisor" && unnamed ? { ...STEP.advisor, title: "You're in. Add your advisor next.", text: `We need their name and email${unnamed.advisorBy ? ` by ${longDate(unnamed.advisorBy)}` : ""}. Not sure who to ask? Reply to any of our emails and we'll help.`, button: "Add your advisor" } : step.key === "advisor" && fundraisers.some((f) => f.id === step.fundraiserId && f.sharedEventId) ? { ...STEP.advisor, title: "You're in. Your advisor is next." } : step.key === "school" && going ? { ...STEP.school, title: "You're in. Your school is next.", text: "Your school has to approve before your page opens. We have a message ready for you to send." } : STEP[step.key];
   // They came from a project's link but the club isn't in that project yet.
   const invited = me.canEdit ? open.find((p) => p.id === query.join && !joined.has(p.id)) : undefined;
   // What's left before this season's fundraiser counts. Same rule as Track clubs.
@@ -62,7 +63,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   }, leaders.length, daysFor(current), signUp) : null;
   const money = moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap((f) => f.costs));
 
-  const chatUrl = (profile?.schoolType === "high-school" && HIGH_SCHOOL_CHAT_URL) || participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl || GROUP_CHAT_URL;
+  const chatUrl = groupChat(profile?.schoolType, participations.find((p) => p.project.open && p.project.chatUrl)?.project.chatUrl);
   const bookingUrl = open.find((p) => p.bookingUrl)?.bookingUrl, quiet = me.canEdit && await remindersOff(team);
   return (
     <DashboardPage width="lg">
@@ -105,6 +106,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
       {going && answer !== "no" ? <section className="flex flex-col gap-3">
         <SectionTitle>Things to do</SectionTitle>
         <Rows>{eventSteps(fundraiserState(going), { highSchool, named: highSchool ? !!profile?.advisorEmail : !!going.chaperonePhone, block: going.status === "approved" ? schoolBlock(profile, going) : null }, today()).map((s, i, all) => <Row key={s.title} title={s.title} text={s.text} side={s.done ? "Done" : i === all.findIndex((x) => !x.done) ? <strong className="font-medium text-foreground">Next</strong> : ""} />)}</Rows>
+        {going.status === "approved" && chatUrl && me.as === "leader" ? <div className="mt-6"><GroupChat url={chatUrl} highSchool={highSchool} /></div> : null}
       </section> : inFor && answer !== "no" && !fundraisers.some((f) => f.publishedAt) ? <section className="flex flex-col gap-3">
         <SectionTitle>{inFor.count ? "Your club is in" : "Before your club is in"}</SectionTitle>
         <p className="text-base text-muted-foreground">{inFor.count ? `We have you down for ${inFor.fundraiser!.title} ${whenText(inFor.fundraiser!.kind, inFor.date!)}.` : inFor.date ? `Your day is ${longDate(inFor.date)}. Here's what's left.` : "Pick a day and send us your page, and you're in."}</p>

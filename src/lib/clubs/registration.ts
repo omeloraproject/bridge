@@ -6,7 +6,7 @@ import { getPersonByEmailDirect, TEAM_LEADER } from "@/lib/airtable/people";
 import { isLeaderRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { tellStaff, trySendMail } from "@/lib/mail";
-import { BRIDGE_URL } from "@/lib/urls";
+import { BRIDGE_URL, groupChat } from "@/lib/urls";
 import { leadersOf } from "./access";
 import { available, ideaByKey, type SchoolType } from "./catalog";
 import { daysText, inDays, openDays, whenText } from "./commit";
@@ -24,9 +24,16 @@ const same = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 export const MAX_LEADERS = 5;
 
 /** Save the form. Returns what to do next. Nobody is added to a club until the email is proven. */
+/** What every club joining a shared event has to answer. */
+export function checkAgreement(agreed: boolean, approval: string) {
+  if (!agreed) throw new ClubError("Check the box to agree that every purchase is made online through Omelora.");
+  if (!["yes", "asking", "not-asked"].includes(approval)) throw new ClubError("Tell us if your club has approval to take part.");
+}
 export async function startRegistration(form: FormData): Promise<{ registrationId: string; email: string } | "not-eligible"> {
-  const onlinePayments = clean(form.get("onlinePayments"), 10);
-  if (!PAYMENTS.includes(onlinePayments)) throw new ClubError("Tell us if your school allows online payments.");
+  // A shared event asks for a yes to paying online, and tracks the school's approval instead.
+  const shared = !!clean(form.get("event"), 40), onlinePayments = clean(form.get(shared ? "schoolApproval" : "onlinePayments"), 10);
+  if (shared) checkAgreement(form.get("agreeOnline") === "yes", onlinePayments);
+  else if (!PAYMENTS.includes(onlinePayments)) throw new ClubError("Tell us if your school allows online payments.");
   const project = clean(form.get("project"), 40) ? await findProject(clean(form.get("project"), 40)) : null;
   if (onlinePayments === "no") {
     // Counted, but we keep nothing about the person.
@@ -54,6 +61,7 @@ export async function startRegistration(form: FormData): Promise<{ registrationI
   // Their first idea and date. They can say they haven't picked yet, but a date we can't use is a mistake to fix now.
   // Someone who came from a shared event's link already has a day: the event's.
   const event = clean(form.get("event"), 40) ? await prisma.sharedEvent.findFirst({ where: { id: clean(form.get("event"), 40), status: "open" } }) : null;
+  if (shared && !event) throw new ClubError("Sign-ups for that event have closed.");
   if (event && !event.projectIds.includes(project?.id ?? "")) throw new ClubError("Pick which project your club is raising money for.");
   const days = project && !event ? openDays(project, today()) : [], undecided = form.get("undecided") === "yes", plannedDate = undecided ? "" : clean(form.get("plannedDate"), 10), ideaKey = clean(form.get("ideaKey"), 40);
   if (days.length && !undecided && !inDays(plannedDate, days)) throw new ClubError(`Pick a day from ${daysText(days)}, or tell us you haven't picked yet.`);
@@ -104,7 +112,7 @@ export async function finishRegistration(id: string, email: string): Promise<Clu
   const event = result.first && result.r.sharedEventId ? await prisma.sharedEvent.findUnique({ where: { id: result.r.sharedEventId } }) : null;
   if (event) await trySendMail({
     to: result.r.email, subject: `${result.r.clubName} signed up for ${event.title}`, heading: `Thanks, ${result.r.name.split(" ")[0]}. You're signed up.`,
-    body: [`We're looking over ${result.r.clubName} now, and we'll email you when you're in. Save the day: ${longDate(event.eventDate)}.`, ...(result.r.schoolType === "high-school" ? [`You'll need an advisor's name and email by ${longDate(event.advisorBy)}. Not sure who to ask? Reply to this email and we'll help.`] : [])],
+    body: [`We're looking over ${result.r.clubName} now, and we'll email you when you're in. Save the day: ${longDate(event.eventDate)}.`, ...(result.r.schoolType === "high-school" ? [`You'll need an advisor's name and email by ${longDate(event.advisorBy)}. Not sure who to ask? Reply to this email and we'll help.`] : []), ...(await chatLine(result.r))],
     action: { label: "See where it stands", url: `${BRIDGE_URL}/clubs` },
   });
   else if (result.first) await trySendMail({
@@ -114,6 +122,12 @@ export async function finishRegistration(id: string, email: string): Promise<Clu
   });
   if (result.first) await tellStaff({ subject: `New club: ${result.r.clubName}`, heading: `${result.r.clubName} wants to join`, body: [`${result.r.name}, ${result.r.position}, ${result.r.schoolName}`], action: { label: "Review it", url: `${BRIDGE_URL}/admin/clubs` } });
   return result.r;
+}
+
+/** The group chat's link, for an email. It only opens on a phone, where the email usually is too. */
+async function chatLine(r: Pick<ClubRegistration, "schoolType" | "projectId">) {
+  const url = groupChat(r.schoolType, r.projectId ? (await findProject(r.projectId))?.chatUrl : "");
+  return url ? [`Join our Instagram group chat from your phone: ${url}`] : [];
 }
 
 /** Let someone in as a leader: of a club we have (`teamId`) or a new one. Every step checks for its own earlier work. */
@@ -139,7 +153,7 @@ export async function approveRegistration(id: string, input: { teamId: string | 
     // Signing up for a shared event covers everything its setup would ask.
     const ready = r.sharedEventId ? { activatedAt: new Date(), policyVersion: POLICY.version, policyAcceptedAt: r.verifiedAt ?? new Date(), policyAcceptedBy: r.email, ...(r.schoolType === "high-school" ? { advisorApproval: "yes" } : {}) } : {};
     const known = await tx.clubProfile.findUnique({ where: { teamId: team.id } });
-    await tx.clubProfile.upsert({ where: { teamId: team.id }, create: { teamId: team.id, schoolType: r.schoolType, schoolPermission: r.onlinePayments === "yes" ? "yes" : "asking", ...ready }, update: { schoolType: r.schoolType, ...(known?.activatedAt && known.policyVersion === POLICY.version ? {} : ready), ...(r.sharedEventId && r.onlinePayments === "yes" ? { schoolPermission: "yes" } : {}) } });
+    await tx.clubProfile.upsert({ where: { teamId: team.id }, create: { teamId: team.id, schoolType: r.schoolType, schoolPermission: r.onlinePayments === "no" ? "asking" : r.onlinePayments, ...ready }, update: { schoolType: r.schoolType, ...(known?.activatedAt && known.policyVersion === POLICY.version ? {} : ready), ...(r.sharedEventId && r.onlinePayments === "yes" ? { schoolPermission: "yes" } : {}) } });
     const next = await tx.clubRegistration.update({ where: { id }, data: { status: "approved", teamId: team.id, decidedAt: new Date(), decidedBy: input.by, note: null } });
     await log({ kind: "registration_approved", actor: input.actor, registrationId: id, teamId: team.id, projectId: r.projectId }, tx);
     return { r: next, first: true };
@@ -153,7 +167,7 @@ export async function approveRegistration(id: string, input: { teamId: string | 
       const person = saved.r.schoolType === "high-school" ? `Next, add your advisor's name and email by ${longDate(event.advisorBy)}. They approve your page and come with your group.` : `Next, open your page, then tell us who's leading your group by ${longDate(event.advisorBy)}.`;
       await trySendMail({
         to: saved.r.email, subject: `${team} is in for ${event.title}`, heading: `${team} is in`,
-        body: [`Your spot is saved for ${event.title} on ${longDate(event.eventDate)}${event.startTime ? ` at ${clock(event.startTime)}` : ""}, ${event.location}. We book the place and make your page and posters. You sell tickets and bring your people.`, person, "Not sure who to ask? Reply to this email and we'll help."],
+        body: [`Your spot is saved for ${event.title} on ${longDate(event.eventDate)}${event.startTime ? ` at ${clock(event.startTime)}` : ""}, ${event.location}. We book the place and make your page and posters. You sell tickets and bring your people.`, person, "Not sure who to ask? Reply to this email and we'll help.", ...(await chatLine(saved.r))],
         action: { label: "See your list", url: `${BRIDGE_URL}/clubs/${saved.r.teamId}/fundraisers/${page}` },
       });
       return saved.r;

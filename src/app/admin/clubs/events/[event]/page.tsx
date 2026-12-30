@@ -4,8 +4,8 @@ import { buttonClasses, DashboardHeader, DashboardPage, DataCell, DataRow, DataT
 import { ActionForm, SubmitButton } from "@/components/clubs/ActionForm";
 import { CopyText } from "@/app/clubs/[team]/fundraisers/[id]/share/ShareTools";
 import { staffPage } from "@/lib/clubs/access";
-import { clock, dollars, longDate } from "@/lib/clubs/domain";
-import { EVENT_LABEL, eventProblems, JOIN_CLOSED, joinState } from "@/lib/clubs/event-rules";
+import { clock, dollars, longDate, shortDate } from "@/lib/clubs/domain";
+import { APPROVAL, EVENT_LABEL, eventProblems, JOIN_CLOSED, joinState } from "@/lib/clubs/event-rules";
 import { eventBoard, findEvent } from "@/lib/clubs/events";
 import { daysBetween, STAGE_LABEL } from "@/lib/clubs/follow-up";
 import { allClubs } from "@/lib/clubs/records";
@@ -62,8 +62,8 @@ export default async function EventBoardPage({ params, searchParams }: { params:
 
       {b.clubs.length ? <section className="flex flex-col gap-3"><SectionTitle>What each club raised</SectionTitle>
         <DataTable headers={["Club", "Tickets", "Collected", "For its project", { label: "Chaperone", hideBelow: "md" }, { label: "Where it is", hideBelow: "sm" }]}>{b.clubs.map((c) => <DataRow key={c.f.id}>
-          <DataCell><Link className={textLink} href={`/clubs/${c.f.teamId}/fundraisers/${c.f.id}`}>{c.f.teamName}</Link><span className="block text-muted-foreground">{c.f.projectName}</span></DataCell><DataCell>{c.sold} of {e.ticketGoal}</DataCell><DataCell>{dollars(c.money.collected)}</DataCell><DataCell>{dollars(c.money.net)}</DataCell><DataCell hideBelow="md">{c.f.chaperoneName ?? "Not yet"}<span className="block text-muted-foreground">{c.f.chaperonePhone}</span></DataCell><DataCell hideBelow="sm">{c.stage ? STAGE_LABEL[c.stage] : "Unknown"}</DataCell>
-        </DataRow>)}</DataTable></section> : isLive ? <p className="text-base text-muted-foreground">No clubs yet.</p> : null}
+          <DataCell><Link className={textLink} href={`/clubs/${c.f.teamId}/fundraisers/${c.f.id}`}>{c.f.teamName}</Link><span className="block text-muted-foreground">{c.f.projectName}</span></DataCell><DataCell>{c.sold} of {e.ticketGoal}{c.lastSale ? <span className="block text-muted-foreground">Last sale {shortDate(c.lastSale)}</span> : null}</DataCell><DataCell>{dollars(c.money.collected)}</DataCell><DataCell>{dollars(c.money.net)}</DataCell><DataCell hideBelow="md">{c.f.chaperoneName ?? "Not yet"}<span className="block text-muted-foreground">{c.f.chaperonePhone}</span></DataCell><DataCell hideBelow="sm">{c.stage ? STAGE_LABEL[c.stage] : "Unknown"}<span className="block text-muted-foreground">{APPROVAL[c.approval]}</span></DataCell>
+        </DataRow>)}</DataTable></section> : isLive ? <section className="flex flex-col gap-2"><SectionTitle>What each club raised</SectionTitle><p className="text-base text-muted-foreground">No clubs yet. Once one joins, you&apos;ll see its tickets, its money and its last sale here.</p></section> : null}
 
       {b.sold ? <p><Link className={buttonClasses({ variant: "outline", size: "lg" })} href={`/admin/clubs/events/${e.slug}/door`}>Door list</Link></p> : null}
       {b.owed.length ? <section className="flex flex-col gap-3"><Notice tone="warning">These people bought from a cancelled page and haven&apos;t been refunded. Refund them in Givebutter, and they&apos;ll drop off this list.</Notice><Rows>{b.owed.map((o) => <Row key={o.id} title={o.buyer} text={o.club} side={dollars(o.cents)} />)}</Rows></section> : null}

@@ -12,7 +12,7 @@ import { directMessage, position } from "./follow-up";
 import { finish, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
 import { findProject, participationsOf, today } from "./records";
 import { POLICY } from "./policy";
-import { ClubError, joinProject, planOf } from "./registration";
+import { checkAgreement, ClubError, joinProject, planOf } from "./registration";
 import { dayOf, seasonOf } from "./reminders";
 
 /** The idea key on a club's page for a shared event. It isn't in the catalog, so a club can't pick it by itself. */
@@ -145,14 +145,13 @@ export async function joinEvent(input: { event: string; teamId: string; teamName
 }
 
 /** What a club that hasn't used Bridge yet has to answer before it joins. Signing up from the event's link asks the same things. */
-export async function activateForEvent(teamId: string, input: { schoolType: string; payments: string; email: string; actor: "leader" | "staff" }) {
+export async function activateForEvent(teamId: string, input: { schoolType: string; agreed: boolean; approval: string; email: string; actor: "leader" | "staff" }) {
   const before = await getProfile(teamId);
   if (isActivated(before)) return;
   const schoolType = before?.schoolType || input.schoolType;
   if (!["college", "high-school", "other"].includes(schoolType)) throw new ClubError("Pick your kind of school.");
-  if (input.payments === "no") throw new ClubError("Every ticket is paid for online, so your club can't join this one.");
-  if (!["yes", "asking"].includes(input.payments)) throw new ClubError("Tell us if your club can take payments online.");
-  const values = { schoolType, schoolPermission: input.payments, activatedAt: before?.activatedAt ?? new Date(), policyVersion: POLICY.version, policyAcceptedAt: new Date(), policyAcceptedBy: input.email, ...(schoolType === "high-school" && !before?.advisorApproval ? { advisorApproval: "yes" } : {}) };
+  checkAgreement(input.agreed, input.approval);
+  const values = { schoolType, schoolPermission: input.approval, activatedAt: before?.activatedAt ?? new Date(), policyVersion: POLICY.version, policyAcceptedAt: new Date(), policyAcceptedBy: input.email, ...(schoolType === "high-school" && !before?.advisorApproval ? { advisorApproval: "yes" } : {}) };
   await prisma.clubProfile.upsert({ where: { teamId }, create: { teamId, ...values }, update: values });
   if (!before?.activatedAt) await log({ kind: "club_activated", actor: input.actor, teamId });
 }
@@ -172,7 +171,7 @@ export async function addPerson(teamId: string, id: string, input: { name: strin
   if (profile.advisorDecision === "no") throw new ClubError("Your advisor asked us to stop, so you can't change advisors yourself. Write to us.");
   if (f.status === "published" && email !== profile.advisorEmail) throw new ClubError("Your page is already live, so write to us to change advisors.");
   const same = email === profile.advisorEmail;
-  await prisma.clubProfile.update({ where: { teamId }, data: { advisorName: person.chaperoneName, advisorEmail: email, ...(same ? {} : { advisorDecision: null, advisorDecidedAt: null, advisorDecidedBy: null }) } });
+  await prisma.clubProfile.update({ where: { teamId }, data: { advisorName: person.chaperoneName, advisorEmail: email, /* We're emailing them now, so they've been asked. */ ...(profile.schoolPermission === "not-asked" ? { schoolPermission: "asking" } : {}), ...(same ? {} : { advisorDecision: null, advisorDecidedAt: null, advisorDecidedBy: null }) } });
   // The wait for their answer starts now, not when the club signed up.
   const saved = await prisma.clubFundraiser.update({ where: { id }, data: { ...person, ...(same ? {} : { submittedAt: new Date(), advisorOkAt: null, advisorOkBy: null }) } });
   if (!same) await tellAdvisor(saved, true);
@@ -200,13 +199,14 @@ export async function eventBoard(e: SharedEvent, day: string) {
   const [pages, seasons] = await Promise.all([
     prisma.clubFundraiser.findMany({ where: { sharedEventId: e.id }, include: { payments: { include: { lines: true } }, costs: true } }), Promise.all(e.projectIds.map(seasonOf)),
   ]);
+  const approvals = new Map((await prisma.clubProfile.findMany({ where: { teamId: { in: pages.map((f) => f.teamId) } }, select: { teamId: true, schoolPermission: true } })).map((p) => [p.teamId, p.schoolPermission]));
   const tracked = seasons.flatMap((s) => s?.clubs ?? []), inIt = pages.filter(isIn);
   const clubs = inIt.map((f) => {
     const t = tracked.find((x) => x.state.fundraisers.some((y) => y.id === f.id)), sold = ticketsSold(f.payments), money = moneyFor(f.payments, costsOf(f));
     const own = t?.state.fundraisers.find((y) => y.id === f.id), state = t && own ? { ...t.state, fundraisers: [own] } : null, p = state && position(state, day);
     const lastSale = dayOf(f.payments.filter((x) => x.refundedCents < x.grossCents).map((x) => x.paidAt).sort((a, b) => Number(b) - Number(a))[0]);
     const m = t && state && p ? directMessage(state, p, { first: t.leaders[0]?.name.split(" ")[0] ?? "", date: e.eventDate, months: "", welcomed: true }) : null;
-    return { f, sold, money, stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : "Its leader or project isn't in Airtable anymore", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
+    return { f, sold, money, lastSale, approval: approvals.get(f.teamId) ?? "asking", stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : "Its leader or project isn't in Airtable anymore", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
   }).sort((a, b) => b.sold - a.sold || a.f.teamName.localeCompare(b.f.teamName));
   // Money from a page that was cancelled goes back to its buyers, so it isn't counted as raised.
   const payments = inIt.flatMap((f) => f.payments), sold = clubs.reduce((n, c) => n + c.sold, 0);

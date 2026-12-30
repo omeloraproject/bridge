@@ -93,6 +93,9 @@ export function clubTrouble(p: Position, f: FundraiserState, lastSale: string | 
 /** Days to start from, so nobody has to work backward from the event. Clubs can join until two days before, or until the deposit is due if that's sooner. */
 export const startingDates = (eventDate: string) => { const depositDue = addDays(eventDate, -3); return { depositDue, advisorBy: addDays(eventDate, -7), joinBy: [addDays(eventDate, -2), depositDue].sort()[0], decideBy: addDays(eventDate, -4) }; };
 
+/** Where a club is with its school, for staff. */
+export const APPROVAL: Record<string, string> = { yes: "School approved", asking: "Seeking school approval", "not-asked": "Hasn't asked its advisor yet" };
+
 /** Everything one club does for the event, in order, with what's already done. */
 export function eventSteps(f: Pick<FundraiserState, "status" | "eventDate" | "event">, club: { highSchool: boolean; /** We know who's coming with them. */ named: boolean; block: "school" | "advisor" | "stopped" | null }, today: string): { title: string; text: string; done: boolean }[] {
   const live = f.status === "published" || f.status === "ended", over = f.status === "ended" || (!!f.eventDate && f.eventDate < today), { sold, goal, where, advisorBy } = f.event ?? { sold: 0, goal: 0, where: "", advisorBy: "" }, hs = club.highSchool, by = advisorBy ? `By ${longDate(advisorBy)}.` : "";
@@ -100,7 +103,7 @@ export function eventSteps(f: Pick<FundraiserState, "status" | "eventDate" | "ev
   return [
     { title: "Sign up", text: "Your spot is saved.", done: true },
     ...(hs ? [named, { title: "Get your advisor's yes", text: "It takes them about a minute. Your page opens by itself when they do.", done: live || !["advisor", "stopped"].includes(club.block ?? "") }]
-      : [{ title: "Open your page", text: club.block === "school" ? "Your school has to be okay with online payments first." : "Press Publish when you're ready.", done: live }, named]),
+      : [{ title: "Open your page", text: club.block === "school" ? "Tell us once your school approves." : "Press Publish when you're ready.", done: live }, named]),
     { title: `Sell ${goal} tickets`, text: `${sold} sold so far.`, done: sold >= goal },
     { title: "Bring your group", text: [f.eventDate && longDate(f.eventDate), where].filter(Boolean).join(", "), done: over },
     { title: "Send us a photo", text: "Reply to any of our emails with one or two from the event.", done: false },

@@ -18,7 +18,7 @@ export default async function SetupPage({ params }: { params: Promise<{ team: st
   // A shared event asks for what it needs itself.
   if (me.canEdit && !p?.activatedAt) { const event = await firstEvent(team); if (event) redirect(`/clubs/${team}/events/${event.slug}`); }
   const bookingUrl = projects.find((x) => x.bookingUrl)?.bookingUrl;
-  const pick = (name: "schoolType" | "schoolPermission" | "phones" | "audienceSize" | "advisorApproval", value: string) => ({ name, value, required: true, defaultChecked: p?.[name] === value });
+  const pick = (name: "schoolType" | "schoolPermission" | "phones" | "audienceSize" | "advisorApproval", value: string) => ({ name, value, required: true, defaultChecked: (p?.[name] === "not-asked" ? "asking" : p?.[name]) === value });
   return (
     <DashboardPage>
       <DashboardHeader title={p?.activatedAt ? "Club details" : `Welcome, ${me.club.name}`} description="A few things about your school, so we only suggest fundraisers that will work there." />

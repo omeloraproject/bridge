@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Button, Choice, ChoiceGroup, InstagramIcon, Input, Notice, QRCode, StepList, buttonClasses } from "@omelora/sunrise";
+import { Button, Choice, ChoiceGroup, Input, Notice, StepList } from "@omelora/sunrise";
+import { Agreement } from "@/components/clubs/Agreement";
+import { GroupChat } from "@/components/clubs/GroupChat";
 import { CodeForm } from "@/components/clubs/CodeForm";
 import { DATE_LABEL, GOAL_CENTS, tightTiming, type Days } from "@/lib/clubs/commit";
 import { DayPicker } from "@/components/clubs/DayPicker";
@@ -53,7 +55,7 @@ export function JoinForm({ projectId, event, siteUrl, chatUrl, highSchoolChatUrl
   const privacy = <p className="text-base text-muted-foreground">We only use this to check your club and help you plan. <a className="font-medium text-link underline underline-offset-4" href={`${siteUrl}/privacy`} target="_blank" rel="noopener noreferrer">What we do with it</a></p>;
   const payment = <ChoiceGroup legend="Can your club take payments online?" hint={POLICY.short}>
             <Choice name="onlinePayments" value="yes" required checked={payments === "yes"} onChange={() => setPayments("yes")}>Yes, our school allows it</Choice>
-            <Choice name="onlinePayments" value="asking" checked={payments === "asking"} onChange={() => setPayments("asking")} hint={event ? "Sign up now, and ask before your page opens." : "You can register now and ask before your fundraiser goes live."}>I need to ask</Choice>
+            <Choice name="onlinePayments" value="asking" checked={payments === "asking"} onChange={() => setPayments("asking")} hint="You can register now and ask before your fundraiser goes live.">I need to ask</Choice>
             <Choice name="onlinePayments" value="no" checked={payments === "no"} onChange={() => setPayments("no")}>No, we can only take cash or checks</Choice>
           </ChoiceGroup>;
   const details = <div className="flex flex-col gap-6">
@@ -89,7 +91,7 @@ export function JoinForm({ projectId, event, siteUrl, chatUrl, highSchoolChatUrl
 
         {event ? <section {...part(1)}><div className="flex flex-col gap-6">
           {details}
-          {payment}
+          <Agreement />
           {event.projects.length > 1 ? <ChoiceGroup legend="Which project do you want to raise money for?">{event.projects.map((p) => <Choice key={p.id} name="project" value={p.id} required>{p.name}</Choice>)}</ChoiceGroup> : null}
           {highSchool ? <ChoiceGroup legend="Can you bring an advisor?" hint={`Each high school needs an advisor to approve and come along. We need their name and email by ${event.advisorBy}. For now, just sign up. We'll follow up to help.`} columns={2}>
             <Choice name="advisorPlan" value="yes" required>Yes</Choice><Choice name="advisorPlan" value="unsure">Not sure yet</Choice>
@@ -99,7 +101,9 @@ export function JoinForm({ projectId, event, siteUrl, chatUrl, highSchoolChatUrl
 
         {dates ? <section {...part(3)}><FirstDate key={school} dates={dates} ideas={dates.ideas[school] ?? []} highSchool={highSchool} /></section> : null}
 
-        {chatUrl ? <section {...part(chatStep)}><GroupChat url={(highSchool && highSchoolChatUrl) || chatUrl} highSchool={highSchool} /></section> : null}
+        {chatUrl ? <section {...part(chatStep)}><GroupChat url={(highSchool && highSchoolChatUrl) || chatUrl} highSchool={highSchool}>
+          <Choice multiple name="inGroupChat" value="yes" hint="It's optional. We email you anything important, so you can leave this empty and keep going.">I joined the group chat</Choice>
+        </GroupChat></section> : null}
 
         <div className="mt-6 flex flex-col gap-4">
           {result?.error ? <Notice tone="error">{result.error}</Notice> : null}
@@ -128,26 +132,6 @@ function FirstDate({ dates, ideas, highSchool }: { dates: Dates; ideas: FirstIde
       {late ? <Notice tone="warning">{late}</Notice> : null}
       <Choice multiple name="undecided" value="yes" checked={undecided} onChange={(e) => setUndecided(e.target.checked)} hint="You can still sign up. Your club is in once it has a day.">We haven&apos;t picked a day yet</Choice>
       <Notice><p className="font-medium">Your club is in when it has:</p><p className="mt-1">a leader, a fundraiser, a day, and a page sent to us{highSchool ? ", plus your advisor's yes" : ""}. We help you with the page.</p></Notice>
-    </div>
-  );
-}
-
-/** Group chats only open in the Instagram app, so phones get a button and computers get a code to scan. */
-function GroupChat({ url, highSchool }: { url: string; highSchool: boolean }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-4">
-        <InstagramIcon size={52} className="shrink-0" />
-        <div><h2 className="text-xl font-semibold tracking-tight">Join the Instagram group chat</h2><p className="mt-1 text-base text-muted-foreground">It&apos;s for leaders of clubs raising money with us. Swap ideas and hear news first.</p></div>
-      </div>
-      <div className="hidden [@media(pointer:coarse)]:block"><a href={url} target="_blank" rel="noopener noreferrer" className={buttonClasses({ variant: "outline", size: "lg", className: "w-full" })}>Open in Instagram</a></div>
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-muted p-6 text-center [@media(pointer:coarse)]:hidden">
-        <QRCode value={url} size={168} label="Code to join the Instagram group chat" />
-        <p className="text-base">Scan this with your phone&apos;s camera to join.</p>
-        <p className="text-base">Registering on your phone? <a className="font-medium text-link underline underline-offset-4" href={url} target="_blank" rel="noopener noreferrer">Tap here to join</a>.</p>
-      </div>
-      <Choice multiple name="inGroupChat" value="yes" hint="It's optional. We email you anything important, so you can leave this empty and keep going.">I joined the group chat</Choice>
-      {highSchool ? <p className="text-base text-muted-foreground">In high school? Check with your advisor or a parent before you join.</p> : null}
     </div>
   );
 }

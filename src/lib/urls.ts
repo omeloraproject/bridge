@@ -13,4 +13,6 @@ const chat = (url = "") => (/^https:\/\//.test(url) ? url : "");
 export const GROUP_CHAT_URL = chat(process.env.GROUP_CHAT_URL);
 /** High school clubs can have their own chat. Without this setting everyone shares one. */
 export const HIGH_SCHOOL_CHAT_URL = chat(process.env.HIGH_SCHOOL_CHAT_URL);
+/** The chat this club should join: a high school's own, then the project's, then everyone's. Empty when there isn't one. */
+export const groupChat = (schoolType?: string | null, projectChat?: string | null) => (schoolType === "high-school" && HIGH_SCHOOL_CHAT_URL) || projectChat || GROUP_CHAT_URL;
 export const publicPage = (slug: string) => `${FUNDRAISE_URL}/give/${slug}`;

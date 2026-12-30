@@ -10,7 +10,7 @@ import { fundraiserState } from "@/lib/clubs/reminders";
 import type { FormState } from "@/lib/clubs/form";
 import { advisorChecks, BLOCKED, getProfile, problemsWith, schoolBlock, summary } from "@/lib/clubs/fundraisers";
 import { BRIDGE_URL, publicPage, SITE_URL } from "@/lib/urls";
-import { approveAsAdvisor, close, goLive, newChaperone, requestCost, savePerson, schoolSaidYes, sendForReview, takeBack } from "../actions";
+import { approveAsAdvisor, close, goLive, newChaperone, requestCost, savePerson, askedSchool, schoolSaidYes, sendForReview, takeBack } from "../actions";
 import { remindAdvisor } from "../../actions";
 import { loadFundraiser } from "../load";
 import { CopyText } from "./share/ShareTools";
@@ -66,10 +66,10 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
         </> : null}
         {f.status === "approved" ? <>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{unnamed && highSchool ? "You're in. Add your advisor next." : block === "advisor" ? shared ? "You're in. Your advisor is next." : "We said yes. Your advisor is next." : block ? shared ? "You're in. Your school is next." : "We said yes. Your school is next." : "You're approved. Go live."}</h2>
-          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{unnamed && highSchool ? `We need their name by ${due}. Not sure who to ask? Reply to any of our emails and we'll help.` : block === "advisor" ? shared ? "Your page opens by itself as soon as your advisor approves. We'll email you when it does." : "As soon as your advisor approves it, you can publish. We'll email you when they do." : block === "stopped" ? "Your advisor asked us to stop, so this can't go live yet. Talk to them first." : block ? "Once your school says yes to online payments, you can publish." : "Publishing opens your page to everyone and starts taking payments. Details and prices can't change after that."}</p>
+          <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{unnamed && highSchool ? `We need their name by ${due}. Not sure who to ask? Reply to any of our emails and we'll help.` : block === "advisor" ? shared ? "Your page opens by itself as soon as your advisor approves. We'll email you when it does." : "As soon as your advisor approves it, you can publish. We'll email you when they do." : block === "stopped" ? "Your advisor asked us to stop, so this can't go live yet. Talk to them first." : block ? shared ? "Once your school approves, you can open your page." : "Once your school says yes to online payments, you can publish." : "Publishing opens your page to everyone and starts taking payments. Details and prices can't change after that."}</p>
           {f.publishError ? <div className="mt-4"><Notice tone="warning">The last try stopped partway. Nothing was lost. Publishing again picks up where it left off.</Notice></div> : null}
           {me.canEdit ? <div className="mt-6 flex flex-wrap items-start gap-3">
-            {block === "school" ? shared ? <ActionForm action={run(schoolSaidYes)}><SubmitButton size="lg" pending="Saving…">Our school said yes</SubmitButton></ActionForm> : <Link className={buttonClasses({ size: "lg" })} href={`/clubs/${f.teamId}/setup`}>Confirm your school said yes</Link> : block ? null : <ActionForm action={run(goLive)}><SubmitButton size="lg" pending="Publishing…">Publish</SubmitButton></ActionForm>}
+            {block === "school" ? shared ? <><ActionForm action={run(schoolSaidYes)}><SubmitButton size="lg" pending="Saving…">Our school approved</SubmitButton></ActionForm>{profile?.schoolPermission === "not-asked" ? <ActionForm action={run(askedSchool)}><SubmitButton size="lg" variant="outline" pending="Saving…">We&apos;ve asked</SubmitButton></ActionForm> : null}</> : <Link className={buttonClasses({ size: "lg" })} href={`/clubs/${f.teamId}/setup`}>Confirm your school said yes</Link> : block ? null : <ActionForm action={run(goLive)}><SubmitButton size="lg" pending="Publishing…">Publish</SubmitButton></ActionForm>}
             <Link className={buttonClasses({ size: "lg", variant: "outline" })} href={`${base}/preview`}>Preview</Link>
           </div> : null}
         </> : null}

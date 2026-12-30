@@ -138,7 +138,7 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
     }
     if ((f.status === "approved" || f.status === "in_review") && needsSchool(c, f) && f.submittedOn) {
       const n = step(daysBetween(f.submittedOn, today), [1, 4, 8]);
-      if (n) add(`${id}:ask-school:${f.submittedOn}:${n}`, { subject: "Has your school said yes to online payments?", heading: "One yes left to get", body: [`${f.title} can't go live until your school is okay with people paying online. Ask your advisor or student activities office. There's a message ready to send.`, "Already have a yes? Tell us in your club details and you're set."], label: "Get the message", path: at });
+      if (n) add(`${id}:ask-school:${f.submittedOn}:${n}`, { subject: f.event ? `Has your school approved ${f.title}?` : "Has your school said yes to online payments?", heading: "One yes left to get", body: [`${f.title} can't go live until your school ${f.event ? "approves it" : "is okay with people paying online"}. Ask your advisor or student activities office. There's a message ready to send.`, `Already have a yes? Tell us ${f.event ? "on your page" : "in your club details"} and you're set.`], label: "Get the message", path: at });
     }
     if (f.status === "changes_requested") {
       const n = step(daysBetween(f.changesOn ?? f.createdOn, today), [2, 5]);
@@ -199,7 +199,7 @@ export function personalMessage(c: ClubState, p: Position): { text: string; labe
     case "with-us": return { text: `We have ${f?.title ?? "your fundraiser"} and we're looking at it now.`, label: "Open it", path: at };
     case "no-advisor": return { text: `${c.name} is in for ${f!.title}! We still need your advisor's name and email${f!.event?.advisorBy ? ` by ${longDate(f!.event.advisorBy)}` : ""}. Not sure who to ask? I can help.`, label: "Add your advisor", path: at };
     case "with-advisor": return { text: `We said yes to ${f?.title ?? "your fundraiser"}. Your advisor still needs to approve it. Can you ask them in person today? There's a message ready to send on its page.`, label: "Ask your advisor", path: at };
-    case "with-school": return { text: `We said yes to ${f?.title ?? "your fundraiser"}. Now your school needs to be okay with online payments. Have you asked your student activities office? There's a message ready to send on its page.`, label: "Get the message", path: at };
+    case "with-school": return { text: `We said yes to ${f?.title ?? "your fundraiser"}. Now your school needs to ${f?.event ? "approve it" : "be okay with online payments"}. Have you asked your student activities office? There's a message ready to send on its page.`, label: "Get the message", path: at };
     case "ready": return { text: `${f?.title ?? "Your fundraiser"} is approved, but it isn't live yet. Open it and press Publish.`, label: "Publish it", path: at };
     case "live": return { text: `${f!.title} is at ${progress(f!)}. Can you text ten people today? The words are ready to paste.`, label: "Get words to send", path: `${at}/share` };
     case "to-close": return f?.event ? { text: `Thank you for coming to ${f.title}! Got a photo or two you can send us?`, label: "See what you raised", path: at } : { text: `${f?.title ?? "Your fundraiser"} is over. Nice work! Close the page so we can count it.`, label: "Close it", path: at };
@@ -214,6 +214,6 @@ export const CHECK_BACK = 5;
 export function directMessage(c: ClubState, p: Position, to: { first: string; date: string | null; months: string; welcomed: boolean }) {
   const hi = to.first ? ` ${to.first}` : "", m = personalMessage(c, p);
   if (!to.welcomed && ["setup", "choosing"].includes(p.stage)) return { ...m, text: `Hi${hi}! So glad ${c.name} is joining us 🧡 ${to.date ? `I have you down for ${longDate(to.date)}. Does that still work?` : `What date are you thinking for your ${to.months} fundraiser?`}` };
-  if (p.stage === "with-advisor" || p.stage === "with-school") return { ...m, text: `Hey${hi}, I saw ${c.name} is waiting on ${p.stage === "with-advisor" ? "your advisor's yes" : "your school's yes to online payments"}. Would a message you can forward ${p.stage === "with-advisor" ? "to your advisor" : "to them"} help? There's one ready here:` };
+  if (p.stage === "with-advisor" || p.stage === "with-school") return { ...m, text: `Hey${hi}, I saw ${c.name} is waiting on ${p.stage === "with-advisor" ? "your advisor's yes" : p.fundraiser?.event ? "your school's approval" : "your school's yes to online payments"}. Would a message you can forward ${p.stage === "with-advisor" ? "to your advisor" : "to them"} help? There's one ready here:` };
   return { ...m, text: `Hey${hi}! ${m.text}` };
 }
