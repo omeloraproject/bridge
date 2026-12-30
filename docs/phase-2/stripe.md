@@ -5,6 +5,11 @@ order on a phone. Donations stay on Givebutter, which can fill in an amount but 
 
 **Off until you turn it on.** Without the settings below, everything works the way it did, on Givebutter.
 
+**Decided December 30, 2026: Givebutter for everything.** Stripe stays off as the backup. Bridge makes each Givebutter page, with
+the title "Club: Fundraiser", the club's description and the club's own button words (18 letters at most).
+
+Deploy Bridge before Fundraise. Bridge's build adds the `buttonText` column that Fundraise reads.
+
 ## How it works
 
 1. `/give/<page>/pay?i=1.2` means two of the first item. Prices always come from our database, never from the link.

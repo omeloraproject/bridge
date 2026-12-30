@@ -135,6 +135,7 @@ model ClubFundraiser {
   status          String    @default("draft") // see lib/clubs/domain.ts
   title           String
   description     String    @default("")
+  buttonText      String? // what the button says, like "Order cookies"
   slug            String?   @unique
   eventDate       String? // YYYY-MM-DD
   startTime       String? // HH:MM

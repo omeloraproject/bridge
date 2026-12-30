@@ -46,9 +46,20 @@ export const shortDate = (date: string | Date) => new Intl.DateTimeFormat("en-US
 export const clock = (time: string) => { const [h, m] = time.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
 export const isEmail = (text: string) => text.length <= 200 && /^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[^\s@<>"',;:]+$/.test(text);
 
+/** "Riverside Key Club: Cookie Box Preorder". Skips the club's name if they already typed it. */
+export function pageTitle(team: string, title: string) {
+  const club = team.trim(), rest = title.trim();
+  const own = rest.toLowerCase().startsWith(club.toLowerCase()) ? rest.slice(club.length) : null;
+  return `${club}: ${own !== null && /^\s*[:,-]/.test(own) ? own.replace(/^[\s:,-]+/, "") : rest}`;
+}
+/** Givebutter can cut off anything longer. */
+export const BUTTON_MAX = 18;
+/** What the button says. Fundraise has the same rule for the public page. */
+export const buttonFor = (f: { kind: string; buttonText?: string | null }) => f.buttonText?.trim() || (f.kind === "ticketed" ? "Get tickets" : f.kind === "product" ? "Order now" : "Give");
+
 export type Item = { id?: string; name: string; description?: string; priceCents: number; quantity: number | null };
 export type Draft = {
-  kind: Kind; title: string; description: string; eventDate: string; startTime: string; endTime: string; location: string;
+  kind: Kind; title: string; description: string; buttonText: string; eventDate: string; startTime: string; endTime: string; location: string;
   pickup: string; orderDeadline: string; contactName: string; contactEmail: string; cancellation: string; goalCents: number; items: Item[];
 };
 export type Problem = { field: string; message: string };
@@ -59,6 +70,7 @@ export function problems(draft: Draft, project: { start?: string; end?: string }
   const need = (field: string, ok: unknown, message: string) => { if (!ok) out.push({ field, message }); };
   need("title", draft.title.trim().length >= 4 && draft.title.length <= 90, "Give it a name between 4 and 90 characters.");
   need("description", draft.description.trim().length >= 40, "Write a sentence or two about what's happening and why your club is doing it.");
+  need("buttonText", draft.buttonText.length <= BUTTON_MAX, `Keep the button to ${BUTTON_MAX} letters or fewer.`);
   need("contactEmail", isEmail(draft.contactEmail), "Add an email where we can send you buyers' questions.");
   need("goalCents", draft.goalCents > 0, "Set a goal.");
 

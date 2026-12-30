@@ -72,7 +72,9 @@ async function givebutter(req, res, url) {
   const parts = url.pathname.split("/").slice(3); // after /gb/v1
   const body = req.method === "GET" ? {} : JSON.parse(await read(req) || "{}");
   if (parts[0] === "campaigns" && req.method === "POST" && parts.length === 1) {
-    const c = { id: String(campaigns.size + 101), code: id("", 6).toUpperCase(), type: body.type, title: body.title, published: false, items: [] };
+    const button = (body.settings ?? []).find((s) => s.name === "custom_donate_text")?.value;
+    if (!body.title || body.title.length > 150 || (button?.length ?? 0) > 100) return json(res, 422, { message: "The given data was invalid." });
+    const c = { id: String(campaigns.size + 101), code: id("", 6).toUpperCase(), type: body.type, title: body.title, description: body.description, tips: !(body.settings ?? []).find((s) => s.name === "remove_tips_increase_fee")?.value, button: button ?? (body.type === "event" ? "Donate & Tickets" : "Donate"), published: false, items: [] };
     campaigns.set(c.id, c); return json(res, 201, { data: c });
   }
   if (parts[0] === "campaigns") {
@@ -95,7 +97,7 @@ async function webhook(event, data) {
 async function checkout(req, res, url) {
   const c = [...campaigns.values()].find(c => c.code === url.pathname.split("/")[2]);
   if (!c?.published) return page(res, "<h1>This page isn't open</h1>", 404);
-  if (req.method === "GET") return page(res, `<p><b>Pretend Givebutter checkout.</b> No real money.</p><h1>${esc(c.title)}</h1><form method=post>${c.items.map((it, n) => { const left = it.total_quantity == null ? null : it.total_quantity - soldOf(c, it); return `<p><label>${esc(it.name)} ($${it.price}) ${left === null ? "" : left > 0 ? `${left} left` : "<b>Sold out</b>"} <input type=number min=0 ${left === null ? "" : `max=${left}`} name=q${n} value=0></label></p>`; }).join("")}<p><label>Extra gift $<input name=gift value="${esc(url.searchParams.get("amount") ?? (c.items.length ? 0 : 25))}"></label></p><p><label>Name <input name=name value="Jordan Buyer"></label></p><p><label>Email <input name=email value="buyer@example.test"></label></p><button name=result value=ok>Pay</button> <button name=result value=fail>Pay with a card that fails</button></form>`);
+  if (req.method === "GET") return page(res, `<p><b>Pretend Givebutter checkout.</b> No real money.</p><h1>${esc(c.title)}</h1>${c.description ?? ""}<p><small>Button on the Givebutter page: <b>${esc(c.button)}</b></small></p><form method=post>${c.items.map((it, n) => { const left = it.total_quantity == null ? null : it.total_quantity - soldOf(c, it); return `<p><label>${esc(it.name)} ($${it.price}) ${left === null ? "" : left > 0 ? `${left} left` : "<b>Sold out</b>"} <input type=number min=0 ${left === null ? "" : `max=${left}`} name=q${n} value=0></label></p>`; }).join("")}<p><label>Extra gift $<input name=gift value="${esc(url.searchParams.get("amount") ?? (c.items.length ? 0 : 25))}"></label></p><p><label>Name <input name=name value="Jordan Buyer"></label></p><p><label>Email <input name=email value="buyer@example.test"></label></p><button name=result value=ok>Pay</button> <button name=result value=fail>Pay with a card that fails</button></form>`);
   const f = new URLSearchParams(await read(req));
   if (f.get("result") === "fail") return page(res, `<h1>Payment didn't go through</h1><p>Your card was declined. You weren't charged.</p><a href="">Try again</a>`);
   const lines = c.items.flatMap((it, n) => { const quantity = Number(f.get("q" + n) || 0); return quantity ? [{ type: "ticket", description: it.name, quantity, price: it.price, total: it.price * quantity }] : []; });

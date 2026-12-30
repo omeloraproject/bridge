@@ -2,16 +2,17 @@
 import { startTransition, useActionState, useState, useTransition } from "react";
 import { Button, FUNDRAISER_COLORS, Input, Notice, Textarea } from "@omelora/sunrise";
 import { GOAL_CENTS } from "@/lib/clubs/commit";
-import { dollars, parseDollars, type Draft } from "@/lib/clubs/domain";
+import { BUTTON_MAX, buttonFor, dollars, pageTitle, parseDollars, type Draft } from "@/lib/clubs/domain";
 import { save, saveCover } from "../../actions";
 
 type Line = { key: number; name: string; description: string; price: string; quantity: string };
 const price = (cents: number) => (cents ? (cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100)) : "");
 const COLOR_NAMES: Record<string, string> = { blue: "Blue", green: "Green", plum: "Plum", clay: "Clay", ink: "Black" };
 
-export function Editor({ team, id, draft, accent, cover, fallback, min, max }: { team: string; id: string; draft: Draft; accent: string; cover: string | null; fallback: string | null; min: string; max?: string }) {
+export function Editor({ team, teamName, id, draft, accent, cover, fallback, min, max }: { team: string; teamName: string; id: string; draft: Draft; accent: string; cover: string | null; fallback: string | null; min: string; max?: string }) {
   const [state, run, busy] = useActionState(save.bind(null, team, id), null);
   const [lines, setLines] = useState<Line[]>(() => draft.items.map((i, key) => ({ key, name: i.name, description: i.description ?? "", price: price(i.priceCents), quantity: i.quantity ? String(i.quantity) : "" })));
+  const [title, setTitle] = useState(draft.title);
   const change = (key: number, patch: Partial<Line>) => setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const event = draft.kind === "ticketed", product = draft.kind === "product";
 
@@ -21,8 +22,9 @@ export function Editor({ team, id, draft, accent, cover, fallback, min, max }: {
       {/* onSubmit instead of action, so React doesn't clear what was typed when something needs fixing. */}
       <form className="flex flex-col gap-10" onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter); startTransition(() => run(data)); }}>
         <Part title="The basics">
-          <Input label="Name" name="title" defaultValue={draft.title} maxLength={90} required />
-          <Textarea label="What is it, and why is your club doing it?" name="description" defaultValue={draft.description} maxLength={3000} rows={6} hint="Write it the way you'd tell a friend." />
+          <Input label="Name" name="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={90} required hint={`Say what kind of fundraiser it is. Buyers will see “${pageTitle(teamName, title || "Bake sale")}”.`} />
+          <Textarea label="What is it, and why is your club doing it?" name="description" defaultValue={draft.description} maxLength={3000} rows={6} hint="We wrote a start for you. Change it to sound like your club." />
+          {event || product ? <div className="max-w-xs"><Input label="What the button says" name="buttonText" defaultValue={draft.buttonText || buttonFor(draft)} maxLength={BUTTON_MAX} hint={event ? "Like “Get tickets”." : "Like “Order cookies”."} /></div> : null}
           <Input label="Goal" name="goal" inputMode="decimal" defaultValue={price(draft.goalCents)} hint={`We start every club at ${dollars(GOAL_CENTS)}. Change it if another number fits your club better.`} />
         </Part>
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canMove, freeSlug, isEditable, moneyFor, nextStep, parseDollars, problems, soldByItem, type Draft } from "../src/lib/clubs/domain.ts";
+import { BUTTON_MAX, buttonFor, canMove, freeSlug, isEditable, moneyFor, nextStep, pageTitle, parseDollars, problems, soldByItem, type Draft } from "../src/lib/clubs/domain.ts";
 import { available, CATALOG, recommend } from "../src/lib/clubs/catalog.ts";
 import { isAdminDirectorRole, isLeaderRole } from "../src/lib/roles.ts";
 
@@ -26,7 +26,7 @@ test("dollars become exact cents", () => {
   for (const bad of ["", "-5", "12.345", "1e3", "abc", "1,2"]) assert.equal(parseDollars(bad), null, bad);
 });
 
-const ticket: Draft = { kind: "ticketed", title: "Movie night", description: "Come watch a movie with us and help build a lab.", eventDate: "2027-02-01", startTime: "18:00", endTime: "21:00", location: "Room 4", pickup: "", orderDeadline: "", contactName: "Ana", contactEmail: "ana@example.test", cancellation: "Refunds if we cancel", goalCents: 30000, items: [{ name: "Ticket", priceCents: 1500, quantity: 60 }] };
+const ticket: Draft = { kind: "ticketed", title: "Movie night", description: "Come watch a movie with us and help build a lab.", buttonText: "Get tickets", eventDate: "2027-02-01", startTime: "18:00", endTime: "21:00", location: "Room 4", pickup: "", orderDeadline: "", contactName: "Ana", contactEmail: "ana@example.test", cancellation: "Refunds if we cancel", goalCents: 30000, items: [{ name: "Ticket", priceCents: 1500, quantity: 60 }] };
 const project = { start: "2026-12-15", end: "2027-02-28" };
 const fields = (d: Partial<Draft>) => problems({ ...ticket, ...d }, project, "2027-01-05").map((p) => p.field);
 test("each kind asks for its own details", () => {
@@ -80,4 +80,17 @@ test("a club always has one next thing to do", () => {
   assert.equal(nextStep({ ...base, fundraisers: [f("published", { eventDate: "2027-01-09", unfulfilled: 2 })] }).key, "handout");
   assert.equal(nextStep({ ...base, fundraisers: [f("published", { eventDate: "2027-01-09" })] }).key, "close");
   assert.equal(nextStep({ ...base, fundraisers: [f("ended")] }).key, "again");
+});
+
+test("a page's title is the club, then the fundraiser", () => {
+  assert.equal(pageTitle("Riverside Key Club", "Cookie box preorder"), "Riverside Key Club: Cookie box preorder");
+  assert.equal(pageTitle("Riverside Key Club", "riverside key club: Cookies"), "Riverside Key Club: Cookies");
+  assert.equal(pageTitle("Art", "Artisan soap sale"), "Art: Artisan soap sale");
+});
+test("the button says what the club is selling, and fits", () => {
+  assert.equal(buttonFor({ kind: "product", buttonText: "Order cookies" }), "Order cookies");
+  assert.equal(buttonFor({ kind: "product", buttonText: " " }), "Order now");
+  assert.equal(buttonFor({ kind: "ticketed", buttonText: null }), "Get tickets");
+  assert.deepEqual(fields({ buttonText: "Order a dozen cookies" }), ["buttonText"]);
+  for (const i of CATALOG) assert.ok(i.kind === "donation" ? !i.starter.button : i.starter.button && i.starter.button.length <= BUTTON_MAX, i.key);
 });

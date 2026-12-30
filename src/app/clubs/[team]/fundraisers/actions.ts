@@ -41,7 +41,7 @@ export async function save(teamId: string, id: string, _: FormState, form: FormD
     const goalCents = parseDollars(field(form, "goal", 12) || "0");
     if (goalCents === null) throw new ClubError("Check your goal. Use a number, like 300.");
     await saveDraft(f, {
-      title: field(form, "title", 90), description: field(form, "description", 3000), eventDate: date("eventDate"), startTime: time("startTime"), endTime: time("endTime"),
+      title: field(form, "title", 90), description: field(form, "description", 3000), buttonText: f.kind === "donation" ? "" : field(form, "buttonText", 60), eventDate: date("eventDate"), startTime: time("startTime"), endTime: time("endTime"),
       location: field(form, "location"), pickup: field(form, "pickup", 400), orderDeadline: date("orderDeadline"), contactName: field(form, "contactName", 120), contactEmail: field(form, "contactEmail").toLowerCase(),
       cancellation: field(form, "cancellation", 600), goalCents, items: f.kind === "donation" ? [] : readItems(form),
     });

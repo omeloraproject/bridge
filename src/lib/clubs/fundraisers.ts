@@ -8,7 +8,7 @@ import { leadersOf } from "./access";
 import { available, ideaByKey, type SchoolType } from "./catalog";
 import { log, type EventKind } from "./db";
 import { daysText, GOAL_CENTS, inDays, openDays, ordersClose } from "./commit";
-import { canMove, freeSlug, isEditable, KIND_LABEL, longDate, moneyFor, problems, soldByItem, type Draft, type Kind, type Status } from "./domain";
+import { buttonFor, canMove, freeSlug, isEditable, KIND_LABEL, longDate, moneyFor, pageTitle, problems, soldByItem, type Draft, type Kind, type Status } from "./domain";
 import * as givebutter from "./givebutter";
 import { POLICY } from "./policy";
 import { ClubError, joinProject } from "./registration";
@@ -42,7 +42,7 @@ export async function createFundraiser(input: { teamId: string; teamName: string
   const leader = (await leadersOf(input.teamId)).find((l) => l.email === input.email);
   const f = await prisma.clubFundraiser.create({ data: {
     teamId: input.teamId, teamName: input.teamName, projectId: project.id, projectName: project.name, participationId, ideaKey: idea.key, kind: idea.kind,
-    title: idea.starter.title, description: idea.starter.description.replace("{project}", project.name), eventDate: input.date || null, orderDeadline: idea.kind === "product" && input.date ? ordersClose(input.date, today()) || null : null, pickup: idea.starter.pickup, cancellation: idea.starter.cancellation,
+    title: idea.starter.title, description: idea.starter.description.replace("{project}", project.name), buttonText: idea.starter.button ?? null, eventDate: input.date || null, orderDeadline: idea.kind === "product" && input.date ? ordersClose(input.date, today()) || null : null, pickup: idea.starter.pickup, cancellation: idea.starter.cancellation,
     goalCents: GOAL_CENTS,
     contactName: leader?.name ?? null, contactEmail: leader?.email ?? null, createdBy: input.email,
     items: { create: idea.starter.items.map((item, sort) => ({ ...item, sort })) },
@@ -52,7 +52,7 @@ export async function createFundraiser(input: { teamId: string; teamName: string
 }
 
 export const toDraft = (f: Full): Draft => ({
-  kind: f.kind as Kind, title: f.title, description: f.description, eventDate: f.eventDate ?? "", startTime: f.startTime ?? "", endTime: f.endTime ?? "", location: f.location ?? "",
+  kind: f.kind as Kind, title: f.title, description: f.description, buttonText: f.buttonText ?? "", eventDate: f.eventDate ?? "", startTime: f.startTime ?? "", endTime: f.endTime ?? "", location: f.location ?? "",
   pickup: f.pickup ?? "", orderDeadline: f.orderDeadline ?? "", contactName: f.contactName ?? "", contactEmail: f.contactEmail ?? "", cancellation: f.cancellation ?? "", goalCents: f.goalCents,
   items: f.items.map((i) => ({ id: i.id, name: i.name, description: i.description ?? "", priceCents: i.priceCents, quantity: i.quantity })),
 });
@@ -166,7 +166,7 @@ export async function publish(id: string, by: "leader" | "staff") {
     let { givebutterId, slug, airtableId } = f;
     const onStripe = paysOnStripe(f.kind);
     if (!givebutterId && !onStripe) {
-      const c = await givebutter.createCampaign({ title: `${f.teamName}: ${f.title}`, sells: f.kind !== "donation" });
+      const c = await givebutter.createCampaign({ title: pageTitle(f.teamName, f.title), description: f.description, button: f.kind === "donation" ? null : buttonFor(f) });
       await prisma.clubFundraiser.update({ where: { id }, data: { givebutterId: c.id, givebutterCode: c.code } });
       givebutterId = c.id;
     }
@@ -181,7 +181,7 @@ export async function publish(id: string, by: "leader" | "staff") {
     }
     const code = (await prisma.clubFundraiser.findUniqueOrThrow({ where: { id } })).givebutterCode;
     const fields = {
-      Name: `${f.teamName}: ${f.title}`, Slug: slug, "Linked Team": [f.teamId], "Linked Project": [f.projectId], ...(f.participationId ? { "Teams History": [f.participationId] } : {}),
+      Name: pageTitle(f.teamName, f.title), Slug: slug, "Linked Team": [f.teamId], "Linked Project": [f.projectId], ...(f.participationId ? { "Teams History": [f.participationId] } : {}),
       "Fundraising Goal": f.goalCents / 100, "Fundraiser Idea": f.title, "Fundraiser Type": { ticketed: "ticketed-event", product: "product-sale", donation: "donation" }[f.kind], ...(f.eventDate ? { "Fundraiser Date": f.eventDate } : {}),
       ...(givebutterId ? { "Givebutter Campaign ID": givebutterId, "Givebutter Code": code } : {}),
     };
@@ -234,7 +234,7 @@ export async function finish(f: Full, to: "ended" | "cancelled", by: "leader" | 
   // Close the checkout first, so nobody can pay for something we show as over.
   if (f.givebutterId && f.status === "published") await givebutter.setOpen(f.givebutterId, false);
   await move(f, to, by, { endedAt: new Date() });
-  if (f.airtableId && to === "cancelled") await updateRecord("Team Fundraisers", f.airtableId, { Name: `${f.teamName}: ${f.title} (cancelled)` }).catch((e) => console.error("[clubs] cancel note", e));
+  if (f.airtableId && to === "cancelled") await updateRecord("Team Fundraisers", f.airtableId, { Name: `${pageTitle(f.teamName, f.title)} (cancelled)` }).catch((e) => console.error("[clubs] cancel note", e));
 }
 
 /** Ask Givebutter which payments have reached the bank. Returns how many newly have. Stripe (pi_) tells Fundraise by itself. */

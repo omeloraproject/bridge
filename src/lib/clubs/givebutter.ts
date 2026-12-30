@@ -17,11 +17,17 @@ async function call(path: string, init?: { method: string; body: unknown }) {
 }
 const at = (id: string) => `/campaigns/${encodeURIComponent(id)}`;
 
-/** A hidden campaign for one fundraiser, so every payment on it belongs to that fundraiser. Nobody can pay yet. */
-export async function createCampaign(input: { title: string; sells: boolean }) {
+/** Givebutter shows a page's story as formatted text, so keep the club's paragraphs and make anything else plain. */
+const story = (text: string) => text.trim().split(/\n\s*\n/).map((p) => `<p>${p.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("");
+
+/** Optional tips for Givebutter. While they're on, it charges us no platform fee, and newer accounts pay no card fee either. */
+const TIPS_ON = { name: "remove_tips_increase_fee", value: false };
+
+/** A hidden campaign for one fundraiser, so every payment on it belongs to that fundraiser. Nobody can pay yet. `button` replaces Givebutter's "Donate & Tickets", and is null for donations. */
+export async function createCampaign(input: { title: string; description: string; button: string | null }) {
   const c = await call("/campaigns", { method: "POST", body: {
-    type: input.sells ? "event" : "collect", title: input.title.slice(0, 150),
-    settings: [{ name: "hide_fund", value: true }, { name: "disable_team_fundraising", value: true }],
+    type: input.button ? "event" : "collect", title: input.title.slice(0, 150), description: story(input.description),
+    settings: [{ name: "hide_fund", value: true }, { name: "disable_team_fundraising", value: true }, TIPS_ON, ...(input.button ? [{ name: "custom_donate_text", value: input.button }] : [])],
   } });
   if (!c?.id || !c.code) throw new Error("Givebutter didn't return the new campaign");
   return { id: String(c.id), code: String(c.code) };
