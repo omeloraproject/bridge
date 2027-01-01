@@ -3,6 +3,7 @@ import { layoutById } from "./layouts.ts";
 import { backgroundById } from "./backgrounds.ts";
 import { color, palette as findPalette, withCards } from "./palettes.ts";
 import { restyled } from "./parts.ts";
+import { sunColor } from "./simple.ts";
 import { fillIn, templateById } from "./templates.ts";
 import { Typesetter, link, words, CAP, type Face, type Fitted } from "./text.ts";
 import type { BoxNode, Context, Design, Format, Layer, LayoutNode, Op, Palette, PhotoInfo, PhotoNode, PhotoUse, Scene, TextNode, Token } from "./types.ts";
@@ -145,7 +146,7 @@ class Builder {
   private photo(node: PhotoNode, x: number, y: number, w: number, h: number, out: Op[]) {
     const use = this.design.photos[node.slot] ?? null, tone = node.shape === "logo" ? undefined : this.design.tone; if (h < 60) this.overflow = true;
     // A cut-out has no frame. It stands on the bottom edge, as wide as the graphic.
-    if (node.stand && this.ctx.photos?.[node.slot]?.cutout) { out.push({ op: "photo", slot: node.slot, shape: "rect", x: this.format.w * -0.04, y, w: this.format.w * 1.08, h: this.format.h * 1.035 - y, use, tone, stand: true, rim: backgroundById(this.design.background).set !== "simple" }); return; }
+    if (node.stand && this.ctx.photos?.[node.slot]?.cutout) { out.push({ op: "photo", slot: node.slot, shape: "rect", x: this.format.w * -0.04, y, w: this.format.w * 1.08, h: this.format.h * 1.035 - y, use, tone, stand: true, rim: !backgroundById(this.design.background).simple }); return; }
     // A torn strip or a plain band runs past both sides.
     if (node.across) { const past = node.shape === "torn" ? 40 : 0; this.tilted(node.tilt, 0, y, this.format.w, h, out, (ops) => ops.push({ op: "photo", slot: node.slot, shape: node.shape, x: -past, y, w: this.format.w + past * 2, h, use, tone, empty: use ? undefined : "Add a photo" })); return; }
     // Torn paper covers the rest of the graphic, a little crooked.
@@ -196,8 +197,6 @@ export function compose(saved: Design, ctx: Context): Scene {
   const painted = !!backgroundById(design.background).centered, centered = painted || (template.centered ? design.align !== "left" : design.align === "center" && layout.middle), middle = (l: Layer): Layer => (centered && l.k === "content" && !l.at && l.node.k === "col" ? { ...l, node: { ...l.node, align: "center", children: l.node.children.map((c) => (c.k === "text" && c.field === "title" && painted ? { ...c, color: "white" } : c.k === "text" && c.field === "label" && template.centered ? { ...c, box: { line: "ink", x: 0.6, y: 0.5, radius: 0.5 } } : c.k === "col" ? { ...c, align: "center" as const } : c)) } } : l);
   const layers = restyled(layout.layersBy?.[design.format] ?? layout.layers, design.styles).map(middle), setter = new Typesetter(ctx.measure);
   const links = template.fields.filter((f) => f.kind === "url").map((f) => f.id);
-  // Keep words off anything along the edges of the background. A card covers the background, so it doesn't matter there.
-  const room = layout.backgrounds.length ? backgroundById(design.background).room : undefined, clear = { ...format.safe, top: Math.max(format.safe.top, format.h * (room?.top ?? 0)), bottom: Math.max(format.safe.bottom, format.h * (room?.bottom ?? 0)) };
   const needed = new Set(layout.photos ?? []);
   /** A photo at an exact place, or at a place in the room left under the words. A cut-out stands on the bottom of its area, and any other photo fills it. */
   const place = (l: Extract<Layer, { k: "photo" }>, ops: Op[], under: number) => {
@@ -205,18 +204,33 @@ export function compose(saved: Design, ctx: Context): Scene {
     const from = l.rest ? under : 0, tall = l.rest ? format.h - under : format.h, [x, w] = [l.at[0] * format.w, l.at[2] * format.w], [y, h] = [from + l.at[1] * tall, l.at[3] * tall];
     // A see-through picture can't cover the graphic, so it stands in the lower part instead.
     const op: Op = l.full && cutout ? { op: "photo", slot: l.slot, shape: "rect", x: format.w * -0.04, y: format.h * 0.45, w: format.w * 1.08, h: format.h * 0.57, use, tone: design.tone, stand: true }
-      : { op: "photo", slot: l.slot, shape: l.shape ?? "rect", x, y, w, h, use, tone: design.tone, ...(l.full && l.caption !== "none" ? { shade: { top: 0, gone: 0, bottom: format.h, ...(l.local ? { side: 1 } : {}), ...(l.caption === "dark" ? { dark: true } : {}) } } : {}), ...(cutout && !["circle", "torn", "print"].includes(l.shape ?? "") ? { lean: l.lean, stand: true, rim: l.rest && backgroundById(design.background).set !== "simple" } : { empty: use ? undefined : "Add a photo" }) };
+      : { op: "photo", slot: l.slot, shape: l.shape ?? "rect", x, y, w, h, use, tone: design.tone, ...(l.full && l.caption !== "none" ? { shade: { top: 0, gone: 0, bottom: format.h, ...(l.local ? { side: 1 } : {}), ...(l.caption === "dark" ? { dark: true } : {}) } } : {}), ...(cutout && !["circle", "torn", "print"].includes(l.shape ?? "") ? { lean: l.lean, stand: true, rim: l.rest && !backgroundById(design.background).simple } : { empty: use ? undefined : "Add a photo" }) };
     ops.push(l.tilt ? { op: "group", turn: l.tilt * TILT, cx: x + w / 2, cy: y + h / 2, ops: [op] } : op);
+  };
+  /** Photos around a sun. It's as big as the room under the words allows, and false when that's too small for faces. */
+  const fan = (slots: string[], ops: Op[], under: number) => {
+    const shown = slots.filter((s) => photos[s] || needed.has(s)), w = format.w, cx = w / 2, cy = format.h + w * 0.01, outer = Math.min(w * 0.74, cy - under), inner = outer * 0.2375, gap = w * 0.013, step = Math.PI / shown.length;
+    for (const [i, slot] of shown.entries()) {
+      const from = Math.PI + i * step, to = from + step, xs: number[] = [], ys: number[] = [];
+      // The box around the part that shows, so a photo covers all of it and nothing more.
+      for (let t = 0; t <= 40; t++) for (const r of [inner, outer]) { const a = from + (step * t) / 40; xs.push(Math.min(w, Math.max(0, cx + Math.cos(a) * r))); ys.push(Math.min(format.h, cy + Math.sin(a) * r)); }
+      // A slice that runs off the side is tallest right at the edge.
+      for (const edge of [0, w]) { const a = Math.atan2(-Math.sqrt(Math.max(0, outer ** 2 - cx ** 2)), edge - cx) + Math.PI * 2; if (outer > cx && a > from && a < to) ys.push(cy + Math.sin(a) * outer); }
+      const [x, y] = [Math.min(...xs), Math.min(...ys)], use = photos[slot] ?? null;
+      ops.push({ op: "photo", slot, shape: "wedge", x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, use, tone: design.tone, wedge: { cx, cy, outer, inner: inner + gap, from, to, gap }, empty: use ? undefined : "Add a photo" });
+    }
+    ops.push({ op: "rect", x: cx - inner, y: cy - inner, w: inner * 2, h: inner * 2, r: inner, fill: sunColor(p) }); return outer >= w * 0.56;
   };
   let best: { ops: Op[]; crowded: string[]; ok: boolean } | null = null;
   // Headlines give way first, then everything else.
   search: for (const small of [1, 0.9, 0.8]) for (let big = 1; big >= (small === 1 ? 0.5 : 0.34); big -= 0.04) {
     const b = new Builder({ setter, design, ctx, format, palette: p, required: layout.photos ?? [], links, big, small }), words: Op[] = [], behind: Op[] = []; let under = 0;
     for (const layer of layers) if (layer.k === "content") {
-      const [ax, ay, aw, ah] = layer.at ?? [0, 0, 1, 1], s = layer.area === "full" ? { top: 0, right: 0, bottom: ay + ah > 0.99 ? format.h * (room?.bottom ?? 0) : 0, left: 0 } : clear, ops: Op[] = [];
+      const [ax, ay, aw, ah] = layer.at ?? [0, 0, 1, 1], s = layer.area === "full" ? { top: 0, right: 0, bottom: 0, left: 0 } : format.safe, ops: Op[] = [];
       b.place(layer.node, ax * format.w + s.left, ay * format.h + s.top, aw * format.w - s.left - s.right, ah * format.h - s.top - s.bottom, ops); words.push(...ops); if (!layer.foot) under = Math.max(under, ends(ops));
     }
     under += format.h * 0.028;
+    for (const layer of layers) if (layer.k === "sun") { const ok = fan(layer.slots, behind, under); if (!ok) b.overflow = true; }
     for (const layer of layers) if (layer.k === "photo") { if (layer.rest && under > format.h * REST) b.overflow = true; place(layer, behind, under); }
     best = { ops: [...behind, ...words], crowded: b.crowded, ok: !b.overflow };
     if (best.ok) break search;
@@ -229,7 +243,7 @@ export function compose(saved: Design, ctx: Context): Scene {
     else if (o.op === "photo" && o.shade) { o.shade = { ...shadeFor(best!.ops, format.h), ...(o.shade.side ? { side: Math.max(...best!.ops.flatMap((t) => (t.op === "text" ? [t.segs[0].x + t.w] : []))) } : {}) }; uncover(o, ctx.photos?.[o.slot], format.h); }
   const last = Math.max(0, ...best!.ops.flatMap((o) => (o.op === "text" && o.y < format.h * 0.72 ? [o.y + o.size * 0.24] : o.op === "rect" && o.y < format.h * 0.6 ? [o.y + o.h] : [])));
   const low = shadeFor(best!.ops.filter((o) => o.op !== "text" || o.color === p.ink), format.h).bottom;
-  const under: Op[] = [{ op: "background", id: layout.backgrounds.length ? design.background : "plain", echo: words(design.text.echo || template.word).map((w) => w.t).join(" "), symbol, below: last, ...(low > format.h * 0.55 && low < format.h ? { foot: low } : {}) }];
+  const under: Op[] = [{ op: "background", id: layout.backgrounds.length ? design.background : "plain", symbol, below: last, ...(low > format.h * 0.55 && low < format.h ? { foot: low } : {}) }];
   const crowded = [...new Set(best!.crowded)].map((id) => names.get(id) ?? "text");
   const problems = best!.ok ? [] : [crowded.length ? `Shorten the ${crowded.join(" and ").toLowerCase()}, or try another layout.` : "There's more here than this layout can hold. Shorten the text or try another layout."];
   for (const slot of layout.photos ?? []) if (!photos[slot]) problems.push(saved.photos[slot] ? "That photo is already in this graphic. Pick a different one." : "This layout needs a photo.");

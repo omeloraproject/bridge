@@ -1,9 +1,9 @@
 export * from "./types.ts";
 export * from "./formats.ts";
 export { PALETTES, SUGGESTED, MOODS, FEED_MIX, VIVID, AIRY, MATTE, inksFor, SUNRISE, DEEP, INKS, EASY, palette, readPalette, paletteId, paletteParts, swatch, color, contrast, CARDS, cardColors, withCards, isDark, luminance, type Swatch } from "./palettes.ts";
-export { BACKGROUNDS, SETS, FADES, backgroundById, homeColor, uploaded, type Background } from "./backgrounds.ts";
+export { BACKGROUNDS, backgroundById, uploaded, type Background } from "./backgrounds.ts";
 export { TONES, type Blank } from "./photos.ts";
-export { LAYOUTS, layoutById, piecesIn, usualStyle, SCENES } from "./layouts.ts";
+export { LAYOUTS, layoutById, piecesIn, usualStyle } from "./layouts.ts";
 export { TEMPLATES, templateById, isTemplate, fillIn, startCaption, longDate, withHints } from "./templates.ts";
 export { PART_STYLES } from "./parts.ts";
 export { compose, distinct } from "./compose.ts";

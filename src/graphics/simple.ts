@@ -7,7 +7,7 @@ import type { Format, Palette } from "./types.ts";
 
 type Room = { below: number; symbol: number };
 type Paint = (c: Ctx, f: Format, p: Palette, o: Room) => void;
-/** `far` is the shape at the back, `near` is the one in front, and `spark` is for the sun, a door or the middle of a flower. */
+/** `far` is the shape at the back, `near` is the one in front, and `spark` is for the sun or a door. */
 type Trio = { far: string; near: string; spark: string };
 const t = (far: string, near: string, spark: string): Trio => ({ far, near, spark });
 const TRIOS: Record<string, Trio> = {
@@ -15,9 +15,13 @@ const TRIOS: Record<string, Trio> = {
   "matte-lilac": t("#cdb6ea", "#4d3f93", "#f8d36b"), "matte-green": t("#a7cf8c", "#1d5a57", "#f8d36b"), "matte-pink": t("#f5b3bd", "#7c3277", "#f8d36b"), "matte-orange": t("#f7bd73", "#9a3341", "#fde3a2"),
   "matte-cream": t("#f3cf74", "#dd7f5f", "#7fb6d9"), "matte-ice": t("#93c2e0", "#3f7fb6", "#f5cc63"), "matte-mist": t("#c9aeea", "#8e78cc", "#f5cc63"), "matte-petal": t("#f0a3b1", "#d2627f", "#f5cc63"), "matte-leaf": t("#a3cc9b", "#5a9b74", "#f5cc63"),
   "matte-denim": t("#7fa9d6", "#17325f", "#f8d36b"), "matte-pine": t("#7fb59a", "#123f3d", "#f8d36b"), "matte-navy": t("#4d6fae", "#0f1830", "#f8d36b"), "matte-plum": t("#9a78b8", "#2b1b3c", "#f3a7a0"),
+  "new-year-plum": t("#8f5596", "#331036", "#ffcb3d"), berry: t("#b3637d", "#4d1730", "#ffcb3d"),
 };
 /** Any other color borrows its partners, softened a little. */
 const trio = (p: Palette): Trio => { const own = TRIOS[p.id.split("/")[0]]; if (own) return own; const q = partners(p), calm = isDark(p) ? "#6b6b72" : "#d8d2c8"; return { far: mix(mix(p.bg, q.sky, 0.6), calm, 0.12), near: mix(isDark(p) ? q.deep : q.land, calm, 0.12), spark: mix(q.spark, calm, 0.1) }; };
+
+/** The color of the sun in this palette. */
+export const sunColor = (p: Palette) => trio(p).spark;
 
 const flat = (c: Ctx, f: Format, hex: string) => { c.fillStyle = hex; c.fillRect(0, 0, f.w, f.h); };
 /** Where the ground starts: always under the words, and high enough to show over people standing in front. */
@@ -60,9 +64,4 @@ export const city: Paint = (c, f, p, o) => {
 export const river: Paint = (c, f, p, o) => {
   const q = trio(p), y = ground(f, o, 0.05), d = f.h - y, w = f.w; flat(c, f, p.bg); c.fillStyle = q.near; c.fillRect(0, y, w, d + 4);
   c.fillStyle = q.far; c.beginPath(); c.moveTo(w * 0.62, y); c.bezierCurveTo(w * 0.62, y + d * 0.24, w * 0.24, y + d * 0.26, w * 0.26, y + d * 0.48); c.bezierCurveTo(w * 0.28, y + d * 0.72, w * 0.62, y + d * 0.7, w * 0.5, f.h + 4); c.lineTo(w * 0.98, f.h + 4); c.bezierCurveTo(w * 1.02, y + d * 0.62, w * 0.46, y + d * 0.6, w * 0.46, y + d * 0.45); c.bezierCurveTo(w * 0.46, y + d * 0.3, w * 0.69, y + d * 0.26, w * 0.68, y); c.closePath(); c.fill();
-};
-/** One big flower, growing in from the corner. */
-export const flower: Paint = (c, f, p, o) => {
-  const q = trio(p), x = f.w * 0.78, r = Math.min(f.w * 0.62, Math.max(f.w * 0.2, (f.h * 0.93 - o.below - f.h * 0.04))), y = f.h * 0.93; flat(c, f, p.bg); c.fillStyle = q.far;
-  for (let i = 0; i < 8; i++) { c.save(); c.translate(x, y); c.rotate((i / 8) * Math.PI * 2 + 0.2); c.beginPath(); c.ellipse(0, -r * 0.6, r * 0.235, r * 0.42, 0, 0, Math.PI * 2); c.fill(); c.restore(); } disc(c, x, y, r * 0.27, q.spark);
 };

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ImagePlus, RefreshCw } from "lucide-react";
 import { Button, Input, Notice, SectionTitle, SegmentedControl, StatusBadge, Textarea, cn } from "@omelora/sunrise";
-import { anyBackground, assetsIn, backgroundById, photoBackground, photoBackgroundsFor, SETS, FORMATS, layoutById, layoutsFor, piecesIn, palette, recolored, settle, showPhoto, startCaption, templateById, toneOf, TONES, uploaded, usualStyle, variations, withHints, type Design, type FormatId, type PhotoUse } from "@/graphics";
+import { anyBackground, assetsIn, backgroundById, photoBackground, photoBackgroundsFor, FORMATS, layoutById, layoutsFor, piecesIn, palette, recolored, settle, showPhoto, startCaption, templateById, toneOf, TONES, uploaded, usualStyle, variations, withHints, type Design, type FormatId, type PhotoUse } from "@/graphics";
 import { ActionControls, BackgroundThumb, CardControls, SunriseColors } from "@/components/graphics/SunriseColors";
 import { DesignCanvas } from "@/components/graphics/DesignCanvas";
 import { download, file, forUpload, preview, type FileKind } from "@/components/graphics/canvas";
@@ -93,7 +93,7 @@ export function Studio({ post: saved, start, library, recent, drive }: { post?: 
 
   const pieces = piecesIn(layout, design.format, hinted(design).text), cards = pieces.filter((p) => p !== "cta");
   // Drawn backgrounds are listed even while a photo covers everything. Picking one moves to a layout that shows it.
-  const drawn = anyBackground(design), covered = !layout.backgrounds.length, scenes = photoBackgroundsFor(design), photoNow = photoBackground(design), kind = photoNow && covered ? "photos" : backgroundById(design.background).set ?? "bold", openSet = openKind || kind;
+  const drawn = anyBackground(design), covered = !layout.backgrounds.length, scenes = photoBackgroundsFor(design), photoNow = photoBackground(design), openSet = openKind || (photoNow && covered ? "photos" : "drawn");
   const thumbs = (list: ReturnType<typeof backgroundById>[], name: string) => <div role="group" aria-label={name} className="flex flex-wrap items-start gap-x-4 gap-y-5">{list.map((b) => <BackgroundThumb key={b.id} background={b} palette={design.palette} on={!covered && b.id === design.background} onPick={() => change({ background: b.id, ...(covered && drawn ? { layout: drawn.layout } : {}) }, true)} />)}</div>;
   return (
     <div className="mx-auto max-w-6xl px-5 pb-24 pt-6 sm:px-10">
@@ -156,13 +156,12 @@ export function Studio({ post: saved, start, library, recent, drive }: { post?: 
           {live || !pieces.includes("cta") ? null : <section className="flex flex-col gap-5"><SectionTitle>Call to action</SectionTitle><ActionControls design={design} usual={usualStyle(layout, design.format, "cta")} onChange={(o) => change(o, true)} /></section>}
 
           {live || !drawn ? null : <section className="flex flex-col gap-5"><SectionTitle>Background</SectionTitle>
-            <div role="group" aria-label="Kind of background" className="flex flex-wrap gap-2">{[...(scenes.length ? [{ id: "photos", name: "Your photos" }] : []), ...SETS].map((k) => <button key={k.id} type="button" aria-pressed={k.id === openSet} className={choice(k.id === openSet)} onClick={() => setOpenKind(k.id)}>{k.name}</button>)}</div>
+            <div role="group" aria-label="Kind of background" className="flex flex-wrap gap-2">{[...(scenes.length ? [{ id: "photos", name: "Your photos" }] : []), { id: "drawn", name: "Simple and matte" }].map((k) => <button key={k.id} type="button" aria-pressed={k.id === openSet} className={choice(k.id === openSet)} onClick={() => setOpenKind(k.id)}>{k.name}</button>)}</div>
             {openSet === "photos" ? <>
               {scenes.some((b) => b.ready) ? <div role="group" aria-label="Photo background" className="flex flex-wrap items-start gap-x-4 gap-y-5">{scenes.filter((b) => b.ready).map((b) => { const on = photoNow?.id === b.id; return <button key={b.id} type="button" aria-pressed={on} onClick={() => change({ layout: b.layout, tone: b.tone }, true)} className="w-[88px] rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
                 <span aria-hidden="true" className={cn("block overflow-hidden rounded-lg", on && "ring-2 ring-primary ring-offset-2")}><DesignCanvas design={hinted({ ...design, layout: b.layout, tone: b.tone })} sources={sources} scale={0.2} label="" /></span><span className="mt-1.5 block text-sm leading-snug">{b.name}</span></button>; })}</div> : null}
-              {scenes.some((b) => !b.ready) ? <p className="text-base text-muted-foreground">{scenes.some((b) => b.ready) ? "Add a second photo to make a collage." : "Add a photo to use it as the background."}</p> : null}
-            </> : thumbs(drawn.list.filter((b) => b.simple && b.set === openSet), "Background")}
-            {drawn.list.some((b) => !b.simple) ? <details open={!covered && !backgroundById(design.background).simple && !uploaded(design.background) ? true : undefined}><summary className="mb-5 w-fit cursor-pointer text-base font-medium">More backgrounds</summary>{thumbs(drawn.list.filter((b) => !b.simple), "More backgrounds")}</details> : null}
+              {scenes.some((b) => b.ready) ? null : <p className="text-base text-muted-foreground">Add a photo to use it as the background.</p>}
+            </> : thumbs(drawn.list, "Background")}
             {covered ? null : <div><Button variant="outline" size="sm" onClick={() => setPicking("background")}>{uploaded(design.background) ? "Change your picture" : "Use your own picture"}</Button></div>}
           </section>}
 

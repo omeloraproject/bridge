@@ -1,9 +1,9 @@
-import { isDark, mix } from "./palettes.ts";
+import { isDark } from "./palettes.ts";
 import type { Palette } from "./types.ts";
 
 /**
- * The other colors a background is drawn with, so no graphic is one color from top to bottom.
- * `sky` is what the color fades into below the words, `land` is a different color for the main shapes, `deep` is the closest and darkest shape, and `spark` is for the sun and other small bright things.
+ * The other colors a background is drawn with, for colors that `simple.ts` has no set of its own for.
+ * `sky` is for the shape at the back, `land` and `deep` are for the one in front, and `spark` is for the sun and other small bright things.
  */
 export type Partners = { sky: string; land: string; deep: string; spark: string };
 const q = (sky: string, land: string, deep: string, spark: string): Partners => ({ sky, land, deep, spark });
@@ -21,5 +21,3 @@ function hue(hex: string) { const [r, g, b] = rgb(hex), top = Math.max(r, g, b),
 const near = (p: Palette, from: Record<string, Partners>, bg: (id: string) => string, plain: string) => { const at = hue(p.bg); if (at === null) return from[plain]; const away = (id: string) => { const d = Math.abs((hue(bg(id)) ?? 0) - at); return Math.min(d, 360 - d); }; return from[Object.keys(from).sort((a, b) => away(a) - away(b))[0]]; };
 const BG: Record<string, string> = { "bright-sky": "#0b81dc", tangerine: "#e65300", watermelon: "#f22e66", "bright-coral": "#ef4335", turquoise: "#008c84", "bright-lavender": "#9c5fd9", grass: "#208d2b", periwinkle: "#6f6ceb", midnight: "#0b1440", royal: "#1d3cc0", emerald: "#0a654a", magenta: "#cf2370", plum: "#522a6b", morning: "#d4ebff", mint: "#d5f4de", "peach-cream": "#ffe8d6", "soft-lavender": "#f0e0fc", blush: "#ffdde7", butter: "#fff0bd", sunflower: "#ffc91f" };
 export function partners(p: Palette): Partners { const id = p.id.split("/")[0], dark = isDark(p), from = dark ? ON_DARK : ON_PALE; return from[id] ?? near(p, from, (i) => BG[i], dark ? "midnight" : "morning"); }
-/** The same palette with its light and shadow taken from its partners, for drawings that only know those two. `share` is how far they go. */
-export const joined = (p: Palette, light = 0.7, shadow = 0.55): Palette => { const { sky, land } = partners(p); return { ...p, glow: mix(p.glow, sky, light), deep: mix(p.deep, land, isDark(p) ? shadow : shadow * 0.4) }; };

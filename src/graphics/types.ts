@@ -62,8 +62,10 @@ export type TextNode = Flex & {
   fill?: boolean;
   valign?: "top" | "center" | "bottom";
 };
-/** "arch" has a round top, and "curve" fills the bottom under one long curve. "logo" shows the whole picture on a white tile. "print" is a photo print with a white border, and "torn" is ripped out of paper. */
-export type PhotoShape = "rect" | "rounded" | "logo" | "circle" | "print" | "torn" | "arch" | "curve";
+/** "arch" has a round top, and "curve" fills the bottom under one long curve. "logo" shows the whole picture on a white tile. "print" is a photo print with a white border, and "torn" is ripped out of paper. "wedge" is a slice of a circle. */
+export type PhotoShape = "rect" | "rounded" | "logo" | "circle" | "print" | "torn" | "arch" | "curve" | "wedge";
+/** A slice of a ring around a middle point. Angles are in radians, and `gap` is the space between it and the next one. */
+export type Wedge = { cx: number; cy: number; outer: number; inner: number; from: number; to: number; gap: number };
 export type PhotoNode = Flex & {
   k: "photo";
   slot: string;
@@ -107,6 +109,8 @@ export type Area = [number, number, number, number];
 export type Layer =
   /** A photo at an exact place. A cut-out stands on the bottom of its area, and any other photo fills it. */
   | { k: "photo"; slot: string; at: Area; shape?: PhotoShape; /** Which side a cut-out leans to. */ lean?: "left" | "right"; /** Only cut-outs, or only other photos. */ when?: "cutout" | "whole"; /** Degrees. */ tilt?: number; /** The area is measured inside the room left under the words, not the whole graphic. */ rest?: boolean; /** Fills the whole graphic, with shade behind the words. */ full?: boolean; /** The shade stays near the words, so the rest of the photo keeps its own color. */ local?: boolean; /** Only while this other photo is missing. */ without?: string; /** For a caption along the bottom: "dark" shades the photo behind it, and "none" leaves the photo alone because the words are on a card. */ caption?: "dark" | "none" }
+  /** Photos fanned out around a sun on the bottom edge, in the room left under the words. Slots go from left to right, and empty ones close up. */
+  | { k: "sun"; slots: string[] }
   /** Boxes of text and photos. `area: "full"` ignores the margins. */
   | { k: "content"; area?: "safe" | "full"; at?: Area; /** Words along the bottom, over the photos. */ foot?: boolean; node: LayoutNode };
 
@@ -147,8 +151,6 @@ export type Template = {
   photos: PhotoSpec[];
   layouts: string[];
   formats: FormatId[];
-  /** The word repeated in the "Big words" background, unless someone types their own. */
-  word: string;
   /** How the date reads on the graphic, such as "Apply by {date}". */
   dateWords?: string;
   /** First words of the caption. {field} is filled in, and a line whose field is blank is left out. */
@@ -201,10 +203,10 @@ export type Context = {
 
 export type Seg = { text: string; x: number };
 export type Op =
-  | { op: "background"; id: string; echo: string; /** How far down a drawn symbol goes, in units. */ symbol: number; /** Where the words end. Bold shapes stay below it. */ below: number; /** Where a second group of words starts near the bottom. The background goes quiet behind it. */ foot?: number }
+  | { op: "background"; id: string; /** How far down a drawing should start, in units. */ symbol: number; /** Where the words end. Shapes stay below it. */ below: number; /** Where a second group of words starts near the bottom. The background goes quiet behind it. */ foot?: number }
   | { op: "rect"; x: number; y: number; w: number; h: number; r: number; fill?: string; line?: string }
   | { op: "text"; y: number; w: number; size: number; font: FontRole; weight: number; tracking: number; color: string; segs: Seg[] }
-  | { op: "photo"; slot: string; shape: PhotoShape; x: number; y: number; w: number; h: number; use: PhotoUse | null; tone?: Tone; lean?: "left" | "right"; /** A cut-out standing on the bottom of its area. */ stand?: boolean; /** How much of the top fades away, in units. */ fade?: number; /** Shade behind words on a photo: down to `top`, gone by `gone`, and back from `bottom` on. */ shade?: { top: number; gone: number; bottom: number; /** How far right the words go, when the shade should stay near them. */ side?: number; /** A neutral shade under white words, whatever the color of the post. */ dark?: boolean }; /** A white cut-paper edge around a cut-out. */ rim?: boolean; /** The photo this cut-out came from, which it lines up with. It never goes higher than `top`. */ over?: { slot: string; top: number }; empty?: string }
+  | { op: "photo"; slot: string; shape: PhotoShape; x: number; y: number; w: number; h: number; use: PhotoUse | null; tone?: Tone; lean?: "left" | "right"; /** A cut-out standing on the bottom of its area. */ stand?: boolean; /** How much of the top fades away, in units. */ fade?: number; /** Shade behind words on a photo: down to `top`, gone by `gone`, and back from `bottom` on. */ shade?: { top: number; gone: number; bottom: number; /** How far right the words go, when the shade should stay near them. */ side?: number; /** A neutral shade under white words, whatever the color of the post. */ dark?: boolean }; /** A white cut-paper edge around a cut-out. */ rim?: boolean; /** The photo this cut-out came from, which it lines up with. It never goes higher than `top`. */ over?: { slot: string; top: number }; /** The slice, for that shape. */ wedge?: Wedge; empty?: string }
   | { op: "qr"; x: number; y: number; size: number; text: string }
   | { op: "group"; turn: number; cx: number; cy: number; ops: Op[] };
 export type Scene = { format: Format; palette: Palette; ops: Op[]; /** Plain sentences the person can act on. */ problems: string[] };

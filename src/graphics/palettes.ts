@@ -69,6 +69,9 @@ export const MATTE: Swatch[] = [
   m("matte-navy", "Matte navy", "#1d2a4d", "navy", "matte-yellow"),
   m("matte-plum", "Matte plum", "#4b3263", "vivid-purple", "matte-yellow"),
   m("matte-cocoa", "Matte cocoa", "#43320f", "sun", "matte-yellow"),
+  // From our New Year post, and a berry to go with it.
+  m("new-year-plum", "New Year plum", "#551d5a", "vivid-purple", "matte-yellow"),
+  m("berry", "Berry", "#7b2b47", "vivid-pink", "matte-yellow"),
 ];
 export const SUNRISE: Swatch[] = [
   ...MATTE,
@@ -176,7 +179,7 @@ export const paletteParts = (id: string) => { const [bg, ink, accent] = id.split
 /** One ready-made palette for each Sunrise color. */
 export const PALETTES: Palette[] = SUNRISE.map((c) => readPalette(c.id)!);
 /** How often automatic looks use each kind of color: half bright, a quarter light, and an eighth each medium and dark. */
-export const MOODS = { bright: MATTE.slice(0, 8).map((c) => c.id), light: MATTE.slice(8, 13).map((c) => c.id), medium: ["matte-denim", "matte-pine"], dark: ["matte-navy", "matte-plum"] } as const;
+export const MOODS = { bright: MATTE.slice(0, 8).map((c) => c.id), light: MATTE.slice(8, 13).map((c) => c.id), medium: ["matte-denim", "matte-pine"], dark: ["matte-navy", "matte-plum", "new-year-plum", "berry"] } as const;
 export type Mood = keyof typeof MOODS;
 export const FEED_MIX: Mood[] = ["bright", "light", "bright", "medium", "bright", "light", "bright", "dark"];
 /** The ones automatic looks choose from. Every other color can still be picked by hand. */

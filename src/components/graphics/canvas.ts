@@ -30,7 +30,7 @@ const blank = (w: number, h: number) => Object.assign(document.createElement("ca
 export async function backgroundOnly(canvas: HTMLCanvasElement, id: string, colors: string, scale: number, old: () => boolean) {
   const f = await fonts(), b = backgroundById(id), background = b.file ? await picture(b.file) : undefined; if (old()) return;
   const format = FORMATS.portrait; canvas.width = Math.round(format.w * scale); canvas.height = Math.round(format.h * scale);
-  paint(canvas.getContext("2d")!, { format, palette: palette(colors), ops: [{ op: "background", id, echo: "Hello", symbol: format.h * 0.5, below: format.h * 0.4 }], problems: [] }, f, { photos: {}, blank, background }, scale);
+  paint(canvas.getContext("2d")!, { format, palette: palette(colors), ops: [{ op: "background", id, symbol: format.h * 0.5, below: format.h * 0.4 }], problems: [] }, f, { photos: {}, blank, background }, scale);
 }
 
 /** Draw a design at `scale` times 1080 wide. `sources` says where each asset ID's file is. */

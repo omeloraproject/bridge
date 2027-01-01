@@ -8,7 +8,7 @@ import { allAssets, allPosts } from "@/lib/marketing/store";
 import { driveReady } from "@/lib/marketing/drive";
 
 /** Words that are the same nearly every time. Facts always start blank. */
-const usual = (id: string) => Object.fromEntries(templateById(id).fields.flatMap((f) => (["label", "cta", "echo"].includes(f.id) ? [[f.id, f.example]] : [])));
+const usual = (id: string) => Object.fromEntries(templateById(id).fields.flatMap((f) => (["label", "cta"].includes(f.id) ? [[f.id, f.example]] : [])));
 
 export const dynamic = "force-dynamic";
 

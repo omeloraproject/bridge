@@ -21,7 +21,7 @@ No AI is involved. Everything is a rule you can read.
 | Colors | `palettes.ts`. Only Sunrise colors, which a test compares with `sunrise.css`. Cards can each have their own. |
 | The brand name on graphics | Pass `brand.name` to `compose()`. It's hidden unless a design turns `signOff` on. |
 | Fonts | The `Fonts` you pass to `paint()`. `display` is Sora and `text` is Inter. Headlines set in `caps` are Inter Black in capitals. Don't add other fonts. |
-| Backgrounds | `backgrounds.ts`. The drawings are in `textures.ts` (the first collection) and `treatments.ts` (the second). `set` says which group the Studio shows one in. `snowy` is our own painting. `node scripts/background-sheet.mjs out.png` draws them all. |
+| Backgrounds | `backgrounds.ts` lists them, and `simple.ts` draws them. The pictures at the end of the list are `retired`: older posts still open with them, but nobody is offered them. `node scripts/background-sheet.mjs out.png` draws them all. |
 | How photos are treated | `photos.ts`. Eleven treatments, from film to a two-ink print. |
 | A layout | `layouts.ts`. Each kind of post has its own. Photos sit at exact places, and words are rows and columns of slots. |
 | Info cards and the call to action | `parts.ts`. Each is its own piece, with its own color and style. |
@@ -31,23 +31,20 @@ Add a template by listing its fields and the layouts it may use. If club leaders
 
 ## Rules every graphic follows
 
-- Simple comes first. Automatic looks use only layouts marked `simple`, the "Simple and matte" backgrounds (`simple.ts`) and the matte colors (`MATTE` in `palettes.ts`). Everything else can still be picked by hand.
-- A simple background is one idea in two or three flat colors: a sun, a wave, hills, mountains, houses, a city, a river or a flower. No fades, texture or small details.
+- Simple comes first. Automatic looks use only layouts marked `simple` and the matte colors (`MATTE` in `palettes.ts`). Other layouts and colors can still be picked by hand.
+- There are eight backgrounds: one solid color, and a sun, a wave, hills, mountains, houses, a city and a river. Each is one idea in two or three flat colors, with no fades, texture or small details. Every color has its own set in `TRIOS`, and any other color borrows from `partners.ts`.
 - The three simplest photo layouts: `caption` (a full photo, dark only at the bottom, with a short white sentence), `caption-card` (the sentence on a card) and `block` (one flat color over a curved photo). In a caption, words with stars around them take the post's color. In `block`, a cut-out of the same photo as the second photo lets people rise out of its top edge.
+- In `sun`, three to five photos fan out around a small sun, as in our New Year post. The first photo goes in the middle, and the sun is as big as the room under the words allows.
 - The headline ends in the top part of the graphic (`HEADLINE_ENDS` in `formats.ts`). Text shrinks to fit, and `compose()` says so when it can't.
 - One heading size (`HEAD` in `layouts.ts`), at most three lines. Only long headlines are smaller.
 - Volunteer opportunities are centered (`centered` on a template). Everything else starts on the left.
 - The type never changes: white capitals for headlines, small plain Inter for the rest. Everything around it does. Color, background, photo treatment, layout and alignment all take turns.
 - `FEED_MIX` sets the share: half bright, a quarter pale, an eighth medium and an eighth dark. Words are white on bright and deep colors, and a deep shade of the color on pale ones and on yellow (`tone`).
 - Automatic looks keep a photo's own color. The other treatments can be picked by hand.
-- Backgrounds come in sets (`SETS`). "Bright and bold" holds the first approved collection. "Places and nature" (`places.ts`) has a sun on the water, a breaking wave, mountains, a hillside city, a skyline, a river, petals, blooms, wavy lines and terrain. "Light, paper and words" has the rest.
-- No background is one color from top to bottom. `partners.ts` pairs every color with a sky, a land, a deep and a spark color, and drawings use those below the words. Behind the words the base color is held steady (`veiled` in `backgrounds.ts`). "Solid" can be picked by hand, but automatic looks skip it.
-- Backgrounds should look like something: a place, water, light, paper. Plain geometric shapes, checkerboards and bent grids are never picked automatically. The older ones are under "More backgrounds", or `retired`.
-- A photo can be the background too (`PHOTO_BACKGROUNDS` in `variations.ts`): full, with a light leak, with motion, in two inks, as a one-color collage, or down one side.
-- Backgrounds are light, texture and shape, drawn in `textures.ts`: grainy light, low light, window light, photocopy, map lines, oversized words, printed dots, torn paper, cut paper, quarter circles and slanted bands. Bold shapes stay below the words, and a background goes quiet behind words near the bottom.
+- We had many more backgrounds, with light, texture, paper and patterns. They were removed on January 1, 2027, because simple ones look better. `older.ts` opens a post that used one with the closest simple background.
+- A photo can be the background too (`PHOTO_BACKGROUNDS` in `variations.ts`): full, with a caption, or down one side.
 - Photos can be in full color, film, black and white, one color, two colors, printed dots, photocopy or blurred (`TONES` in `photos.ts`). They can fill the graphic, or be torn, cut out, round, printed, or layered. Each layout lists the ones that suit it.
 - Words go over a photo only when it has shade behind them. A full photo moves down until its focus point is clear of the headline, so words never cover a face.
-- No cartoons. Our first drawings (`scenes.ts`) are `retired`: older posts still open with them, but nobody is offered them.
 - A test paints every background and photo treatment and measures the contrast behind each white word.
 - AMA wrap-ups show the whole picture of the call (`whole` on a photo), never a crop.
 - One photo never appears twice in a graphic.

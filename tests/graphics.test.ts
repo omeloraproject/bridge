@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
-import { openDesign, showPhoto, toneOf, backgroundsFor, FEED_MIX, MOODS, PHOTO_BACKGROUNDS, SETS, photoBackground, photoBackgroundsFor, anyBackground, crop, TONES, SCENES, SUGGESTED, homeColor, backgroundById, assetsIn, pixels, BACKGROUNDS, HEADLINE_ENDS, piecesIn, CARDS, EASY, compose, contrast, color, FORMATS, LAYOUTS, layoutById, layoutsFor, link, longDate, measureWith, palette, PALETTES, palettesFor, paint, paletteId, paletteParts, readDesign, readPalette, recolored, SUNRISE, settle, startCaption, templateById, TEMPLATES, variations, words, type Design, type Op } from "../src/graphics/index.ts";
+import { openDesign, showPhoto, toneOf, backgroundsFor, FEED_MIX, MOODS, PHOTO_BACKGROUNDS, photoBackground, photoBackgroundsFor, anyBackground, crop, TONES, SUGGESTED, backgroundById, assetsIn, pixels, BACKGROUNDS, HEADLINE_ENDS, piecesIn, CARDS, EASY, compose, contrast, color, FORMATS, LAYOUTS, layoutById, layoutsFor, link, longDate, measureWith, palette, PALETTES, palettesFor, paint, paletteId, paletteParts, readDesign, readPalette, recolored, SUNRISE, settle, startCaption, templateById, TEMPLATES, variations, words, type Design, type Op } from "../src/graphics/index.ts";
 
 // Each weight gets a name of its own. Under one name, this canvas draws every weight as the heaviest.
 const load = (pkg: string, weights: number[]) => Object.fromEntries(weights.map((w) => { const name = `Test-${pkg}-${w}`; GlobalFonts.registerFromPath(`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`, name); return [w, name]; }));
@@ -63,9 +63,9 @@ test("headlines stay in the top part of every graphic", () => {
 
 test("every webinar has the same parts in the same places", () => {
   const spots = (palette: string, background: string, tone?: Design["tone"]) => { const d: Design = { v: 1, template: "event", format: "portrait", layout: "speaker", palette, background, tone, text: samples("event"), photos: photosOf("event") }, s = compose(d, context(d)); assert.deepEqual(s.problems, []); return flat(s.ops).flatMap((o) => (o.op === "text" ? [{ text: o.segs.map((x) => x.text).join(" "), x: Math.min(...o.segs.map((x) => x.x)), y: o.y }] : [])); };
-  const one = spots("sky", "grain"), order = [/^UPCOMING/, /^VIRTUAL/, /^PAYING/, /^Bring/, /^SATURDAY/, /^CLAIRE/, /^Senior/, /^LINK IN BIO/].map((r) => { const t = one.find((x) => r.test(x.text)); assert.ok(t, String(r)); return t; });
+  const one = spots("sky", "simple-sun"), order = [/^UPCOMING/, /^VIRTUAL/, /^PAYING/, /^Bring/, /^SATURDAY/, /^CLAIRE/, /^Senior/, /^LINK IN BIO/].map((r) => { const t = one.find((x) => r.test(x.text)); assert.ok(t, String(r)); return t; });
   for (let i = 1; i < order.length; i++) assert.ok(order[i].y > order[i - 1].y, order[i].text); for (const c of order.slice(4)) assert.ok(c.x > 540, `${c.text} is on the right`);
-  for (const [p, b, t] of [["navy", "plain", "mono"], ["sky", "echo", "duo"]] as const) assert.deepEqual(spots(p, b, t), one);
+  for (const [p, b, t] of [["navy", "plain", "mono"], ["sky", "simple-city", "duo"]] as const) assert.deepEqual(spots(p, b, t), one);
   assert.deepEqual(templateById("event").layouts, ["speaker"]);
 });
 
@@ -136,20 +136,39 @@ test("a big photo fills the lower half, edge to edge, and its top fades out belo
   }
 });
 
-test("our first drawings aren't offered, but posts that use them still open", () => {
-  for (const l of LAYOUTS) for (const b of backgroundsFor(l)) assert.ok(!b.retired, `${l.id} ${b.id}`);
-  for (const id of [...SCENES, "sunny"]) { const b = backgroundById(id), d: Design = { v: 1, template: "awareness", format: "portrait", layout: "statement", palette: homeColor(b)!, background: id, text: samples("awareness"), photos: {} }; assert.ok(b.retired && b.paint, id); assert.equal(readDesign(d)?.background, id); assert.equal(settle(d).background, id); }
+test("only simple drawings are offered, and older picture backgrounds still open", () => {
+  for (const l of LAYOUTS) for (const b of backgroundsFor(l)) assert.ok(b.simple && !b.retired && b.paint, `${l.id} ${b.id}`);
+  for (const b of BACKGROUNDS.filter((b) => b.file)) { const d: Design = { v: 1, template: "awareness", format: "portrait", layout: "statement", palette: b.home?.[0] ?? "sky/text", background: b.id, text: samples("awareness"), photos: {} }; assert.ok(b.retired, b.id); assert.deepEqual(openDesign(d), { design: readDesign(d), redrawn: false }); assert.equal(settle(d).background, b.id); }
 });
 
-test("each scene has its own color, and white words are easy to read on it", () => {
-  const homes = SCENES.map((id) => homeColor(backgroundById(id))!); assert.equal(new Set(homes).size, SCENES.length);
-  for (const id of homes) { const p = palette(id); assert.equal(p.ink, "#ffffff", id); assert.ok(contrast("#ffffff", p.bg) >= EASY, id); }
+test("posts made with a drawing we took away open with the closest simple one", () => {
+  const gone = "mesh sweep halo light echo copier sheets cutouts blocks bars contour halftone arcs strokes tiles petals blooms ripples terrain checks warp grid rays repeat sideways dawn folds leak motion horizon swell ridges rooftops skyline river riso strata offset stairs overlap lenses fade grain sunny clouds moon waves globe heart blossom rainbow savanna sprout leaves squiggle strip simple-flower".split(" ");
+  for (const background of gone) {
+    const saved = { v: 1, template: "awareness", format: "portrait", layout: "statement", palette: "matte-sky", background, text: samples("awareness"), photos: {} }, { design, redrawn } = openDesign(saved);
+    assert.equal(readDesign(saved), null, background); assert.ok(design && redrawn && backgroundById(design.background).simple, background); assert.deepEqual([design.layout, design.palette, design.text], [saved.layout, saved.palette, saved.text]);
+  }
+  for (const [old, now] of [["horizon", "simple-sun"], ["swell", "simple-wave"], ["terrain", "simple-hills"], ["ridges", "simple-peaks"], ["rooftops", "simple-houses"], ["skyline", "simple-city"], ["river", "simple-river"], ["petals", "plain"], ["simple-flower", "plain"], ["mesh", "plain"]]) assert.equal(openDesign({ v: 1, template: "awareness", format: "portrait", layout: "statement", palette: "matte-sky", background: old, text: samples("awareness"), photos: {} }).design?.background, now);
+  // A photo covers this one, so it looks the same as before and doesn't need another check.
+  const covered = openDesign({ v: 1, template: "delivery", format: "portrait", layout: "caption", palette: "matte-sky", background: "mesh", text: samples("delivery"), photos: photosOf("delivery") }); assert.ok(covered.design && !covered.redrawn);
 });
 
+test("photos around a sun fill their slices, keep the first one in the middle, and stay below the words", () => {
+  for (const t of TEMPLATES.filter((t) => t.layouts.includes("sun"))) for (const format of t.formats) for (const count of [3, 4, 5]) {
+    const photos = Object.fromEntries(Object.entries(photosOf(t.id)).slice(0, count)), d: Design = { v: 1, template: t.id, format, layout: "sun", palette: "new-year-plum", background: "plain", text: samples(t.id), photos }, s = compose(d, context(d)), ops = flat(s.ops), at = `${t.id} ${format} ${count}`;
+    assert.deepEqual(s.problems, [], at); const slices = ops.flatMap((o) => (o.op === "photo" ? [o] : [])), last = Math.max(...ops.flatMap((o) => (o.op === "text" ? [o.y] : []))); assert.equal(slices.length, count, at);
+    for (const o of slices) { const g = o.wedge!; assert.ok(g.cy - g.outer > last && o.x >= 0 && o.x + o.w <= s.format.w + 0.01 && o.y + o.h <= s.format.h + 0.01, at);
+      // Every point of the slice that's on the graphic has photo behind it.
+      for (let i = 0; i <= 20; i++) for (const r of [g.inner, g.outer]) { const a = g.from + ((g.to - g.from) * i) / 20, x = g.cx + Math.cos(a) * r, y = g.cy + Math.sin(a) * r; if (x >= 0 && x <= s.format.w && y <= s.format.h) assert.ok(x >= o.x - 0.5 && x <= o.x + o.w + 0.5 && y >= o.y - 0.5 && y <= o.y + o.h + 0.5, at); } }
+    if (count % 2) { const g = slices.find((o) => o.slot === "photo")!.wedge!; assert.ok(Math.abs((g.from + g.to) / 2 - Math.PI * 1.5) < 0.001, at); }
+    for (const o of ops) if (o.op === "text") assert.ok(Math.abs(o.segs[0].x + o.w / 2 - 540) < 12, at);
+  }
+  assert.ok(!layoutsFor({ template: "delivery", format: "portrait", text: samples("delivery"), photos: { photo: { asset: "a" }, photo2: { asset: "b" } } }).some((l) => l.id === "sun"), "two photos aren't enough");
+});
 
+test("the two colors from our New Year post are saved", () => { assert.equal(palette("new-year-plum").bg, "#551d5a"); assert.equal(palette("berry").bg, "#7b2b47"); });
 
 test("a wrap-up shows the whole picture of the call", () => {
-  const d: Design = { v: 1, template: "event-recap", format: "portrait", layout: "recap", palette: "soft-blue", background: "fade", text: samples("event-recap"), photos: { photo: { asset: "a" } } };
+  const d: Design = { v: 1, template: "event-recap", format: "portrait", layout: "recap", palette: "soft-blue", background: "simple-hills", text: samples("event-recap"), photos: { photo: { asset: "a" } } };
   for (const [w, h] of [[2550, 1624], [900, 1600]]) { const photo = flat(compose(d, { ...context(d), photos: { photo: { w, h } } }).ops).find((o) => o.op === "photo"); assert.ok(photo?.op === "photo" && Math.abs(photo.w / photo.h - w / h) < 0.01); assert.ok(Math.abs(photo.x + photo.w / 2 - 540) < 1); }
 });
 
@@ -169,12 +188,12 @@ test("automatic cards aren't orange, pink or purple by default", () => {
 });
 
 test("photo colors are checked and never change the words", () => {
-  const d: Design = { v: 1, template: "opportunity", format: "portrait", layout: "crowd", palette: "sky", background: "grain", text: samples("opportunity"), photos: photosOf("opportunity") }, words = (x: Design) => flat(compose(x, context(x)).ops).filter((o) => o.op === "text");
+  const d: Design = { v: 1, template: "opportunity", format: "portrait", layout: "crowd", palette: "sky", background: "simple-wave", text: samples("opportunity"), photos: photosOf("opportunity") }, words = (x: Design) => flat(compose(x, context(x)).ops).filter((o) => o.op === "text");
   for (const { id } of TONES) { assert.deepEqual(words({ ...d, tone: id }), words(d)); assert.equal(readDesign({ ...d, tone: id })?.tone, id); } assert.equal(readDesign({ ...d, tone: "sepia" })?.tone, undefined);
 });
 
 test("a background only goes quiet when there are words near the bottom", () => {
-  const foot = (template: string, layout: string) => { const d: Design = { v: 1, template, format: "portrait", layout, palette: "lavender", background: "mesh", text: { ...samples(template), org: "" }, photos: {} }, o = compose(d, context(d)).ops[0]; assert.ok(o.op === "background"); return o.foot; };
+  const foot = (template: string, layout: string) => { const d: Design = { v: 1, template, format: "portrait", layout, palette: "lavender", background: "simple-hills", text: { ...samples(template), org: "" }, photos: {} }, o = compose(d, context(d)).ops[0]; assert.ok(o.op === "background"); return o.foot; };
   assert.equal(foot("milestone", "number"), undefined); assert.ok(foot("awareness", "open")! > 1370 * 0.55);
 });
 
@@ -207,15 +226,6 @@ test("the colors are Sunrise's own", () => {
   // The soft colors are ours. Each names the Sunrise color it comes from, and carries a white headline.
   for (const c of SUNRISE) if (c.from) { assert.ok(real.has(c.from), c.id); assert.ok(contrast(palette(c.id).ink, c.hex) >= (c.tone ? 4.5 : EASY), c.id); } else assert.equal(c.hex, real.get(c.id), c.id);
   for (const id of ["red", "orange", "sun", "lime", "sky", "blue", "navy", "purple", "pink", "ink", "text", "muted", "surface", "cream", "white"]) assert.ok(SUNRISE.some((c) => c.id === id), id);
-});
-
-test("words keep clear of anything along the edges of a background", () => {
-  for (const b of BACKGROUNDS) if (b.room) for (const l of LAYOUTS) if (l.backgrounds.includes(b.id) && l.layers.every((x) => x.k !== "photo")) for (const t of TEMPLATES) for (const format of t.formats) {
-    if (!t.layouts.includes(l.id) || (l.formats && !l.formats.includes(format))) continue;
-    const d: Design = { v: 1, template: t.id, format, layout: l.id, palette: "blue", background: b.id, text: samples(t.id), photos: photosOf(t.id) }, scene = compose(d, context(d)), h = scene.format.h;
-    assert.deepEqual(scene.problems, [], `${b.id} ${l.id} ${t.id} ${format}`);
-    for (const o of flat(scene.ops)) if (o.op === "text") assert.ok(o.y <= h * (1 - (b.room.bottom ?? 0)) + 2 && o.y - o.size * 0.75 >= h * (b.room.top ?? 0) - 12, `${b.id} ${l.id} ${t.id} ${format}`);
-  }
 });
 
 test("colors can be mixed, but only from Sunrise", () => {
@@ -259,7 +269,7 @@ test("looks differ in shape, background and color, keep photos in their own colo
   const start = { template: "delivery", format: "portrait" as const, text: samples("delivery"), photos: photosOf("delivery") };
   for (const seed of [1, 2, 3, 4]) {
     const list = variations(start, { count: 8, seed }), kinds = (of: (d: Design) => string | undefined) => new Set(list.map(of).filter(Boolean)).size;
-    assert.ok(kinds((d) => d.layout) >= 6 && kinds((d) => d.palette) === 8 && kinds((d) => d.background) >= 3 && list.every((d) => layoutById(d.layout).simple && backgroundById(d.background).set === "simple" && (!d.tone || d.tone === "color")), JSON.stringify(list.map((d) => [d.layout, d.palette, d.background, d.tone])));
+    assert.ok(kinds((d) => d.layout) >= 6 && kinds((d) => d.palette) === 8 && kinds((d) => d.background) >= 3 && list.every((d) => layoutById(d.layout).simple && backgroundById(d.background).simple && (!d.tone || d.tone === "color")), JSON.stringify(list.map((d) => [d.layout, d.palette, d.background, d.tone])));
     for (const d of list) if (layoutById(d.layout).backgrounds.length) assert.ok(palettesFor(d.background).some((p) => p.id === d.palette), "color goes with the background");
     // The next post never repeats the one before it.
     const [one] = list, [next] = variations(start, { count: 1, seed, avoid: [one.layout, one.palette, one.background, one.tone!] }); assert.ok(next.layout !== one.layout && next.palette !== one.palette && (next.background !== one.background || next.background === "plain" || !layoutById(next.layout).backgrounds.length));
@@ -274,7 +284,7 @@ test("changing one choice moves the others to something that goes with it", () =
 test("a chosen color always sticks", () => {
   const start = { template: "opportunity", format: "portrait" as const, text: samples("opportunity"), photos: photosOf("opportunity") };
   for (const seed of [1, 2, 3]) for (const d of variations(start, { count: 24, seed })) for (const to of ["navy", "lime", "cream", "red/white/sun"]) assert.equal(recolored(d, to).palette.split("/")[0], to.split("/")[0], `${d.layout} ${d.background} ${to}`);
-  assert.equal(recolored({ ...variations(start)[0], layout: "statement", background: "sunny", palette: "apricot" }, "apricot//ink").background, "sunny", "a color the background comes in keeps it");
+  assert.equal(recolored({ ...variations(start)[0], layout: "statement", background: "snowy", palette: "soft-blue" }, "soft-blue//ink").background, "snowy", "a color the background comes in keeps it");
 });
 
 test("saved designs are checked before they're used", () => {
@@ -296,19 +306,19 @@ test("designs made with a layout, color or background we replaced still open", (
 });
 
 test("a photo added after picking a look still shows, and the colors stay", () => {
-  const d: Design = { v: 1, template: "opportunity", format: "portrait", layout: "statement", palette: "navy", background: "mesh", text: samples("opportunity"), photos: {} }, added = { ...d, photos: photosOf("opportunity") };
+  const d: Design = { v: 1, template: "opportunity", format: "portrait", layout: "statement", palette: "navy", background: "simple-sun", text: samples("opportunity"), photos: {} }, added = { ...d, photos: { photo: { asset: "photo" } } };
   const now = showPhoto(added); assert.notEqual(now.layout, "statement"); assert.deepEqual(assetsIn(now), ["photo"]); assert.equal(now.palette, "navy"); assert.equal(showPhoto(d), d); assert.equal(showPhoto(now), now);
 });
 
 test("the photo treatment we say is on is the one that's drawn", () => {
-  const start = { v: 1 as const, template: "opportunity", format: "portrait" as const, palette: "navy", background: "mesh", text: samples("opportunity"), photos: photosOf("opportunity") };
+  const start = { v: 1 as const, template: "opportunity", format: "portrait" as const, palette: "navy", background: "simple-sun", text: samples("opportunity"), photos: photosOf("opportunity") };
   for (const l of layoutsFor(start)) { const d: Design = { ...start, layout: l.id }; for (const o of flat(compose(d, context(d)).ops)) if (o.op === "photo" && o.shape !== "logo") assert.equal(o.tone ?? "color", toneOf(d), l.id); }
 });
 
 test("backgrounds draw even when the words fill the whole graphic", () => {
   // Browsers refuse a circle smaller than nothing. This canvas doesn't, so check for it here.
   const c = createCanvas(108, 135).getContext("2d") as unknown as CanvasRenderingContext2D, arc = c.arc.bind(c); c.arc = (x, y, r, ...rest) => { assert.ok(r >= 0, "a circle smaller than nothing"); arc(x, y, r, ...rest); };
-  for (const b of BACKGROUNDS) if (!b.file) for (const format of [FORMATS.square, FORMATS.story]) paint(c, { format, palette: palette("navy"), problems: [], ops: [{ op: "background", id: b.id, echo: "HELLO", symbol: format.h, below: format.h }] }, FONTS, { photos: {} }, 0.1);
+  for (const b of BACKGROUNDS) if (!b.file) for (const format of [FORMATS.square, FORMATS.story]) paint(c, { format, palette: palette("navy"), problems: [], ops: [{ op: "background", id: b.id, symbol: format.h, below: format.h }] }, FONTS, { photos: {} }, 0.1);
 });
 
 test("only photos that show count as used", () => {
@@ -330,17 +340,17 @@ test("exports are the sizes we post and print", () => {
   assert.deepEqual(pixels(FORMATS.square), { w: 2160, h: 2160 }); assert.deepEqual(pixels(FORMATS.story), { w: 2160, h: 3840 }); assert.equal(pixels(FORMATS.poster).w, 2550); assert.equal(palette("nope").id, PALETTES[0].id);
 });
 
-test("every simple background belongs to a set in the Studio, and works with bright, pale and dark colors", () => {
-  const simple = BACKGROUNDS.filter((b) => b.simple); for (const b of simple) assert.ok(SETS.some((s) => s.id === b.set), b.id);
-  assert.equal(simple.filter((b) => b.set !== "bold").length, 28); assert.equal(new Set(BACKGROUNDS.map((b) => b.name)).size, BACKGROUNDS.length);
+test("every simple background is its own drawing in bright, pale and dark colors", () => {
+  const simple = BACKGROUNDS.filter((b) => b.simple);
+  assert.equal(simple.length, 8); assert.equal(new Set(BACKGROUNDS.map((b) => b.name)).size, BACKGROUNDS.length);
   // Each one is its own drawing, not a repeat of another.
-  const look = (id: string, p: string) => { const c = createCanvas(108, 137), f = FORMATS.portrait; paint(c.getContext("2d") as unknown as CanvasRenderingContext2D, { format: f, palette: palette(p), ops: [{ op: "background", id, echo: "Volunteer", symbol: 700, below: f.h * 0.4 }], problems: [] }, FONTS, { photos: {} }, 0.1); return c.toBuffer("image/png").toString("base64"); };
+  const look = (id: string, p: string) => { const c = createCanvas(108, 137), f = FORMATS.portrait; paint(c.getContext("2d") as unknown as CanvasRenderingContext2D, { format: f, palette: palette(p), ops: [{ op: "background", id, symbol: 700, below: f.h * 0.4 }], problems: [] }, FONTS, { photos: {} }, 0.1); return c.toBuffer("image/png").toString("base64"); };
   for (const p of ["bright-sky", "blush", "midnight"]) assert.equal(new Set(simple.map((b) => look(b.id, p))).size, simple.length, p);
 });
 
 test("a photo can be the background, and a drawn one is always a click away", () => {
-  const start = { v: 1 as const, template: "delivery", format: "portrait" as const, palette: "bright-sky", background: "petals", text: samples("delivery"), photos: photosOf("delivery") };
-  for (const b of PHOTO_BACKGROUNDS) { const d = readDesign({ ...start, layout: b.layout, tone: b.tone })!; assert.equal(d.tone, b.tone); assert.equal(photoBackground(d)?.id, b.id); assert.deepEqual(compose(d, context(d)).problems, [], b.id); const back = anyBackground(d)!; assert.ok(back.list.some((x) => x.id === "petals"), b.id); assert.equal(settle({ ...d, layout: back.layout, background: "petals" }).background, "petals"); }
+  const start = { v: 1 as const, template: "delivery", format: "portrait" as const, palette: "bright-sky", background: "simple-hills", text: samples("delivery"), photos: photosOf("delivery") };
+  for (const b of PHOTO_BACKGROUNDS) { const d = readDesign({ ...start, layout: b.layout, tone: b.tone })!; assert.equal(d.tone, b.tone); assert.equal(photoBackground(d)?.id, b.id); assert.deepEqual(compose(d, context(d)).problems, [], b.id); const back = anyBackground(d)!; assert.ok(back.list.some((x) => x.id === "simple-hills"), b.id); assert.equal(settle({ ...d, layout: back.layout, background: "simple-hills" }).background, "simple-hills"); }
   assert.ok(photoBackgroundsFor({ ...start, layout: "statement", photos: {} }).every((b) => !b.ready)); assert.equal(photoBackgroundsFor({ ...start, layout: "statement" }).length, PHOTO_BACKGROUNDS.length);
   for (const t of ["event", "event-recap"]) assert.equal(photoBackgroundsFor({ ...start, template: t, layout: "speaker" }).length, 0, "a call or a speaker is never a background");
 });

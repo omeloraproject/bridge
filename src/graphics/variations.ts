@@ -60,7 +60,7 @@ export function variations(start: Start, { count = 8, seed = 1, avoid = [] as st
     // Bright, light, medium and dark take turns in the share we want across the feed. Any other color is a fallback.
     // A photo across the bottom gets a solid color behind it, so no piece of a drawing peeks out from under it. Without one, a drawing keeps it from being one color.
     const layout = plain[turn % plain.length], mood = MOODS[FEED_MIX[(first + out.length) % FEED_MIX.length]] as readonly string[], colors = SUGGESTED.map((p) => p.id);
-    const covered = !BESIDE.includes(layout.id) && shows(layout).some((id) => photos[id]), background = least(layout.backgrounds.filter((b) => backgroundById(b).set === "simple" && (b === "plain") === covered), "back ")[0] ?? "plain", palette = least(colors.filter((id) => suits(backgroundById(background), id)), "color ").sort((a, b) => Number(mood.includes(b)) - Number(mood.includes(a))).find((id) => !looks.has(`${layout.id}|${id}|${background}`));
+    const covered = !BESIDE.includes(layout.id) && shows(layout).some((id) => photos[id]), background = least(layout.backgrounds.filter((b) => backgroundById(b).simple && (b === "plain") === covered), "back ")[0] ?? "plain", palette = least(colors.filter((id) => suits(backgroundById(background), id)), "color ").sort((a, b) => Number(mood.includes(b)) - Number(mood.includes(a))).find((id) => !looks.has(`${layout.id}|${id}|${background}`));
     // Photos keep their own color. The other treatments can be picked by hand.
     const tone = layout.tones && shows(layout).some((id) => photos[id]) ? (layout.tones.includes("color") ? "color" : layout.tones[0]) : undefined;
     if (layout.backgrounds.length) took("back ", background); if (!palette) continue; if (tone) took("tone ", tone);
@@ -73,8 +73,7 @@ export function variations(start: Start, { count = 8, seed = 1, avoid = [] as st
 /** Photos used as the whole background. Each one is a layout and a photo treatment, picked together like any other background. */
 export const PHOTO_BACKGROUNDS: { id: string; name: string; layout: string; tone: Tone }[] = [
   { id: "photo-caption", name: "Photo with a caption", layout: "caption", tone: "color" }, { id: "photo-card", name: "Photo with a caption card", layout: "caption-card", tone: "color" },
-  { id: "photo-full", name: "Full photo", layout: "documentary", tone: "color" }, { id: "photo-leak", name: "Photo with a light leak", layout: "documentary", tone: "leak" }, { id: "photo-motion", name: "Photo with motion", layout: "documentary", tone: "motion" },
-  { id: "photo-riso", name: "Two-ink photo", layout: "documentary", tone: "riso" }, { id: "photo-collage", name: "One-color collage", layout: "mosaic", tone: "tint" }, { id: "photo-side", name: "Photo down one side", layout: "tall", tone: "color" },
+  { id: "photo-full", name: "Full photo", layout: "documentary", tone: "color" }, { id: "photo-side", name: "Photo down one side", layout: "tall", tone: "color" },
 ];
 /** The photo backgrounds a kind of post can use, and whether its photos are in yet. */
 export const photoBackgroundsFor = (design: Design) => { const ready = new Set(layoutsFor(design).map((l) => l.id)); return PHOTO_BACKGROUNDS.filter((b) => templateById(design.template).layouts.includes(b.layout)).map((b) => ({ ...b, ready: ready.has(b.layout) })); };
