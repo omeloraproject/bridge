@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Paperclip, XCircle } from "lucide-react";
+import { AlertTriangle, Paperclip } from "lucide-react";
 import { Button, DataCell, DataRow, DataTable, EmptyState, TableSkeleton } from "@omelora/sunrise";
 import type { HoursRequest } from "@/lib/airtable";
 import { HoursStatus } from "./HoursStatus";
@@ -25,10 +25,10 @@ export function HoursTable({ loading, rows, onOpen }: HoursTableProps) {
   }
 
   return (
-    <DataTable headers={["Volunteer", { label: "Activity", hideBelow: "sm" }, "Hours", { label: "Date", hideBelow: "md" }, { label: "Track", hideBelow: "lg" }, "Status", "Actions"]}>
+    <DataTable headers={["Volunteer", { label: "Activity", hideBelow: "sm" }, "Hours", { label: "Date", hideBelow: "md" }, { label: "Track", hideBelow: "lg" }, { label: "Status", hideBelow: "md" as const }, "Actions"]}>
           {rows.map((row) => (
-            <DataRow key={row.id}>
-              <DataCell className="whitespace-nowrap font-medium">
+            <DataRow key={row.id} onOpen={() => onOpen(row.id)}>
+              <DataCell className="align-middle! font-medium sm:whitespace-nowrap">
                 <button
                   type="button"
                   className="flex items-center gap-1.5 text-left hover:underline"
@@ -42,21 +42,21 @@ export function HoursTable({ loading, rows, onOpen }: HoursTableProps) {
                   ) : null}
                 </button>
               </DataCell>
-              <DataCell hideBelow="sm" muted className="max-w-[220px] truncate">
+              <DataCell hideBelow="sm" muted className="align-middle! max-w-[220px] truncate">
                 {truncateUrl(row.activityName)}
               </DataCell>
-              <DataCell>{row.hoursRequested ?? "—"}</DataCell>
-              <DataCell hideBelow="md" muted className="whitespace-nowrap">{row.dateLabel || "—"}</DataCell>
-              <DataCell hideBelow="lg" muted>{row.track || "—"}</DataCell>
-              <DataCell><HoursStatus status={row.status} /></DataCell>
-              <DataCell>
+              <DataCell className="align-middle!">{row.hoursRequested ?? "—"}</DataCell>
+              <DataCell hideBelow="md" muted className="align-middle! whitespace-nowrap">{row.dateLabel || "—"}</DataCell>
+              <DataCell hideBelow="lg" muted className="align-middle!">{row.track || "—"}</DataCell>
+              <DataCell hideBelow="md" className="align-middle!"><HoursStatus status={row.status} /></DataCell>
+              <DataCell className="align-middle!">
                 {row.status === "Submitted" ? (
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="primary" size="sm" className="gap-1.5" onClick={() => onOpen(row.id, "approve")}>
-                      <CheckCircle2 className="h-4 w-4" /> Approve
+                  <div className="-ml-1 flex items-center gap-1 sm:ml-0 sm:gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => onOpen(row.id, "approve")}>
+                      Approve
                     </Button>
-                    <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => onOpen(row.id, "reject")}>
-                      <XCircle className="h-4 w-4" /> Reject
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onOpen(row.id, "reject")}>
+                      Reject
                     </Button>
                   </div>
                 ) : (

@@ -4,8 +4,8 @@ import { shortDate } from "@/lib/clubs/domain";
 import type { PlanStep } from "@/lib/clubs/plan";
 
 const STATE = { done: "Done", now: "Now", late: "Late", next: "" } as const;
-/** "Jan 4 to 8", or "Jan 28 to Feb 3" across months. */
-const span = (from: string, to: string) => { const [a, b] = [shortDate(from), shortDate(to)].map((d) => d.split(",")[0]); return `${a} to ${a.slice(0, 3) === b.slice(0, 3) ? b.split(" ")[1] : b}`; };
+/** "Jan 4 to 8", "Jan 28 to Feb 3" across months, or one date for a single day. */
+const span = (from: string, to: string) => { const [a, b] = [shortDate(from), shortDate(to)].map((d) => d.split(",")[0]); return a === b ? a : `${a} to ${a.slice(0, 3) === b.slice(0, 3) ? b.split(" ")[1] : b}`; };
 /** The plan, in order. Each step opens the page where you do it. */
 export function Plan({ steps }: { steps: PlanStep[] }) {
   return <ol className="flex flex-col">{steps.map((s) => <li key={s.key} className="border-t border-border first:border-t-0">

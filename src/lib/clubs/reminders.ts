@@ -7,7 +7,7 @@ import { BRIDGE_URL } from "@/lib/urls";
 import { memberships } from "./access";
 import { clock, moneyFor, ticketsSold, type Kind } from "./domain";
 import { commitment, daysFor, roundsFor, type Commitment } from "./commit";
-import { CHECK_BACK, daysBetween, due, isStuck, position, type ClubState, type FundraiserState, type Position, type Reminder } from "./follow-up";
+import { addDays, CHECK_BACK, daysBetween, due, isStuck, position, THANKS_FOR, type ClubState, type FundraiserState, type Position, type Reminder } from "./follow-up";
 import { advisorChecks, listEveryFundraiser, summary, type Listed } from "./fundraisers";
 import { findProject, links, openProjects, read, str, today as realToday, clubsNamed } from "./records";
 
@@ -49,7 +49,7 @@ export const seasonOf = cache(async (projectId: string): Promise<Season | null> 
   const [[rows, clubs], people, profiles, fundraisers, registrations, events] = await Promise.all([
     inIt(), memberships(), prisma.clubProfile.findMany(), listEveryFundraiser(project.id),
     prisma.clubRegistration.findMany({ where: { status: { in: ["pending", "approved"] } }, select: { status: true, teamId: true, projectId: true, inGroupChat: true, ideaKey: true, plannedDate: true }, orderBy: { createdAt: "desc" } }),
-    prisma.clubEvent.findMany({ where: { OR: [{ kind: { startsWith: PREFIX } }, { kind: { in: ["reminders_off", "reminders_on", "fundraiser_changes", "contacted", "contact_undone"] } }] }, orderBy: { at: "asc" } }),
+    prisma.clubEvent.findMany({ where: { OR: [{ kind: { startsWith: PREFIX } }, { kind: { in: ["reminders_off", "reminders_on", "fundraiser_changes", "photos_sent", "contacted", "contact_undone"] } }] }, orderBy: { at: "asc" } }),
   ]);
   const byTeam = new Map<string, ClubEvent[]>();
   for (const e of events) if (e.teamId) byTeam.set(e.teamId, [...(byTeam.get(e.teamId) ?? []), e]);
@@ -70,7 +70,7 @@ export const seasonOf = cache(async (projectId: string): Promise<Season | null> 
         teamId: club.id, name: club.name, projectEnd: project.end, highSchool: p?.schoolType === "high-school", advisorEmail: p?.advisorEmail ?? null, advisorDecision: p?.advisorDecision ?? null,
         advisorDecidedOn: dayOf(p?.advisorDecidedAt), older: Number(row.fields["Reported Cents"]) > 0 && !mine.length, advisorChecks: !!advisorChecks(p), schoolOk: p?.schoolPermission === "yes", joinedOn: str(row.fields["Registered Date"]) || project.start, activatedOn: dayOf(p?.activatedAt),
         remindersOff: own.filter((e) => e.kind === "reminders_off" || e.kind === "reminders_on").pop()?.kind === "reminders_off",
-        fundraisers: mine.map((f) => fundraiserState(f, dayOf(own.filter((e) => e.kind === "fundraiser_changes" && e.fundraiserId === f.id).pop()?.at))),
+        fundraisers: mine.map((f) => ({ ...fundraiserState(f, dayOf(own.filter((e) => e.kind === "fundraiser_changes" && e.fundraiserId === f.id).pop()?.at)), photosSent: own.some((e) => e.kind === "photos_sent" && e.fundraiserId === f.id) })),
       },
     };
     return [{ ...t, commitment: commitment(t.state, leaders.length, days, plan) }];
@@ -92,7 +92,7 @@ async function send(t: Tracked, r: Reminder, day: string) {
     return tx.clubEvent.create({ data: { kind, actor: "system", teamId: t.state.teamId, ...(day === realToday() ? {} : { at: new Date(`${day}T21:00:00Z`) }) } });
   });
   if (!claimed) return false;
-  const footer = r.to === "advisor" ? `You're getting this because ${t.state.name} named you as its advisor. If that's wrong, reply and we'll take you off.` : `You're getting this because you lead ${t.state.name}. You can turn reminders off from your club's page.`;
+  const footer = r.to === "advisor" ? `You're receiving this email because ${t.state.name} listed you as its advisor. If this isn't correct, please reply and we'll remove you.` : `You're receiving this email because you lead ${t.state.name}. You can turn off reminders from your club's page.`;
   const results = await Promise.allSettled(to.map((email) => sendMail({ to: email, subject: r.subject, heading: r.heading, body: r.body, action: { label: r.label, url: BRIDGE_URL + r.path }, footer })));
   // Nobody got it, so try again tomorrow.
   if (results.every((x) => x.status === "rejected")) { console.error("[reminders]", r.key, results); await prisma.clubEvent.delete({ where: { id: claimed.id } }); return false; }
@@ -101,7 +101,7 @@ async function send(t: Tracked, r: Reminder, day: string) {
 
 /** Once a day. Safe to run twice. `dry` only lists what would go out. */
 export async function runReminders({ day = realToday(), dry = false } = {}) {
-  const s = await season(), events = await eventClubs(s?.project.id);
+  const s = await season(), events = await eventClubs(day, s?.project.id);
   const sent: { club: string; to: string; subject: string }[] = []; let failed = 0;
   // A club can be in the main project and in an event for another one. It still hears from us once a day, and the event is sooner.
   const wrote = new Set<string>();
@@ -113,9 +113,9 @@ export async function runReminders({ day = realToday(), dry = false } = {}) {
   if (s && !dry) await digest(s, events.filter((t) => !s.clubs.some((c) => c.state.teamId === t.state.teamId)), day, sent.length);
   return { day, sent, failed };
 }
-/** Clubs in an open shared event whose project isn't the main one. Other clubs in those projects aren't emailed. */
-async function eventClubs(mainProject = ""): Promise<Tracked[]> {
-  const open = await prisma.sharedEvent.findMany({ where: { status: "open" }, select: { id: true, projectIds: true } });
+/** Clubs in a shared event that's open or has just ended, whose project isn't the main one. Other clubs in those projects aren't emailed. */
+async function eventClubs(day: string, mainProject = ""): Promise<Tracked[]> {
+  const open = await prisma.sharedEvent.findMany({ where: { OR: [{ status: "open" }, { status: "ended", eventDate: { gte: addDays(day, -THANKS_FOR) } }] }, select: { id: true, projectIds: true } });
   const projects = [...new Set(open.flatMap((e) => e.projectIds))].filter((id) => id !== mainProject);
   return (await Promise.all(projects.map(seasonOf))).flatMap((s) => s?.clubs ?? []).filter((t) => t.state.fundraisers.some((f) => f.event && f.status !== "cancelled"));
 }
@@ -130,7 +130,7 @@ async function digest(s: Season, others: Tracked[], day: string, sentCount: numb
   const list = (xs: typeof at) => xs.slice(0, 8).map((x) => x.t.state.name).join(", ") + (xs.length > 8 ? `, and ${xs.length - 8} more` : ""), n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
   await tellStaff({
     subject: `Clubs today: ${n(s.pending + review.length, "thing")} to approve, ${stuck.length} stuck`, heading: "Your clubs today",
-    body: [...(s.pending ? [`${n(s.pending, "new club")} waiting to be let in.`] : []), ...(review.length ? [`${n(review.length, "fundraiser")} to review: ${list(review)}.`] : []), ...(stuck.length ? [`${n(stuck.length, "club")} stuck: ${list(stuck)}.`] : []), `${s.clubs.reduce((sum, t) => sum + t.commitment.count, 0)} of ${targetFor(s.project)} fundraisers are committed.`, `We sent ${n(sentCount, "reminder")} for you today.`],
+    body: [...(s.pending ? [`${n(s.pending, "new club")} awaiting approval.`] : []), ...(review.length ? [`${n(review.length, "fundraiser")} to review: ${list(review)}.`] : []), ...(stuck.length ? [`${n(stuck.length, "club")} stuck: ${list(stuck)}.`] : []), `${s.clubs.reduce((sum, t) => sum + t.commitment.count, 0)} of ${targetFor(s.project)} fundraisers are committed.`, `We sent ${n(sentCount, "reminder")} for you today.`],
     action: { label: "Open your clubs", url: `${BRIDGE_URL}/admin/clubs/track` },
   });
 }
@@ -140,9 +140,9 @@ export async function nudgeAdvisor(t: { teamId: string; name: string; advisorEma
   const kind = `${PREFIX}advisor:by-hand:${realToday()}`;
   if (await prisma.clubEvent.findFirst({ where: { kind, teamId: t.teamId } })) return false;
   await sendMail({
-    to: t.advisorEmail, subject: `${t.name} is waiting for your answer`, heading: t.title ? `Is ${t.title} okay with your school?` : `Can ${t.name} raise money online?`,
-    body: [`${t.name} can't go live until you answer. Students never handle money, and you can stop the club at any time.`, "It takes about a minute. If your school needs a form signed, reply and send it to us."],
-    action: { label: "Look and answer", url: `${BRIDGE_URL}/clubs/${t.teamId}${t.fundraiserId ? `/fundraisers/${t.fundraiserId}` : ""}` },
+    to: t.advisorEmail, subject: `${t.name} is waiting for your approval`, heading: t.title ? `${t.title} needs your approval` : `${t.name} would like to fundraise online`,
+    body: [`${t.name} can't publish its fundraiser without your approval. Students never handle funds, and you can withdraw your approval at any time.`, "It takes about a minute to respond. If your school requires a signed form, reply to this email and attach it."],
+    action: { label: "Review and respond", url: `${BRIDGE_URL}/clubs/${t.teamId}${t.fundraiserId ? `/fundraisers/${t.fundraiserId}` : ""}` },
   });
   await prisma.clubEvent.create({ data: { kind, actor: "leader", teamId: t.teamId } });
   return true;

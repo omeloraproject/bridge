@@ -1,4 +1,5 @@
-import { cachedRecords, escapeFormulaString, getRecord, asStringArray, createRecord, formatTrack, listAllRecords, listPage, updateRecord } from "./client";
+import { cachedRecords, escapeFormulaString, getRecord, asStringArray, createRecord, formatTrack, listAllRecords, listPage, recordIdOrFormula, updateRecord, updateRecords } from "./client";
+import { withNewOptions } from "./selectOptions";
 import { mapPersonRecord, type Person, type PersonFields } from "./people";
 
 // ——— Applications ———
@@ -28,7 +29,6 @@ export interface ApplicationFields {
   "Review Rating"?: string;
   "Rejection Reason"?: string;
   "Onboarding Details"?: string;
-  "Linked Person"?: string[];
   /** The People History stint made when it was accepted. */
   "Linked History"?: string[];
   Assignee?: string[];
@@ -57,6 +57,16 @@ export interface Application {
   interestStatement: string | null;
   comments: string | null;
   assigneeIds: string[];
+  /** The day it was submitted. */
+  appliedOn: string;
+}
+
+/** The day it was submitted. Imported applications have it as 4/26/2026 14:39:36, and their own record was made later. */
+function submittedOn(written: string | undefined, created: string): string {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})/.exec(written ?? "") ?? [];
+  if (year) return `${year}-${month}-${day}`;
+  const [, m, d, y] = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(written ?? "") ?? [];
+  return y ? `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}` : created.slice(0, 10);
 }
 
 export function mapApplicationRecord(record: {
@@ -96,6 +106,7 @@ export function mapApplicationRecord(record: {
     interestStatement: record.fields["Interest Statement"]?.trim() || null,
     comments,
     assigneeIds: asStringArray(record.fields.Assignee),
+    appliedOn: submittedOn(record.fields["Application Date"]?.trim(), record.createdTime),
   };
 }
 
@@ -122,19 +133,20 @@ export async function fetchApplicationsByStatus(status: string): Promise<Applica
 }
 
 /**
- * One page of the applications assigned to a director. Airtable does the picking, because there are
+ * One page of the applications a director can see: their own, or everyone's for the Executive Director. Airtable does the picking, because there are
  * thousands in all. In a formula a linked person reads as their email. The ID is there in case that changes.
  */
 export async function fetchReviewedApplications(
-  reviewer: { email?: string | null; personId?: string | null }, status: string, after: string | null
+  reviewer: { email?: string | null; personId?: string | null; seesAll?: boolean }, status: string, after: string | null
 ): Promise<{ rows: Application[]; next: string | null }> {
   const assignee = "ARRAYJOIN({Assignee})";
   const mine = [
     reviewer.email ? `FIND('${escapeFormulaString(reviewer.email.toLowerCase())}', LOWER(${assignee}))` : "",
     reviewer.personId ? `FIND('${escapeFormulaString(reviewer.personId)}', ${assignee})` : "",
   ].filter(Boolean).join(", ");
-  if (!mine) return { rows: [], next: null };
-  const formula = status === "All" ? `OR(${mine})` : `AND({Status}='${escapeFormulaString(status)}', OR(${mine}))`;
+  if (!mine && !reviewer.seesAll) return { rows: [], next: null };
+  const wanted = [status === "All" ? "" : `{Status}='${escapeFormulaString(status)}'`, reviewer.seesAll ? "" : `OR(${mine})`].filter(Boolean);
+  const formula = wanted.length ? `AND(${wanted.join(", ")})` : undefined;
   const { records, offset } = await listPage<ApplicationFields>("Applications", { filterByFormula: formula, offset: after });
   return { rows: records.map(mapApplicationRecord), next: offset ?? null };
 }
@@ -152,6 +164,15 @@ export async function fetchAcceptedWithoutHistory(): Promise<Application[]> {
   })).map(mapApplicationRecord);
 }
 
+export async function fetchApplicationsById(ids: string[]): Promise<Application[]> {
+  return (await listAllRecords<ApplicationFields>("Applications", { filterByFormula: recordIdOrFormula(ids) })).map(mapApplicationRecord);
+}
+
+/** Who reviews these applications. Null leaves them with no one. */
+export async function assignApplications(ids: string[], personId: string | null): Promise<void> {
+  await updateRecords("Applications", ids, { Assignee: personId ? [personId] : [] });
+}
+
 export type ReviewUpdateMeta = {
   /** Approve rating (Great / Good / Adequate / Needs Follow-up). */
   reviewRating?: string;
@@ -161,6 +182,8 @@ export type ReviewUpdateMeta = {
   reviewNote?: string;
   /** People record id of the signed-in reviewer, linked into "Reviewer". */
   reviewerId?: string;
+  /** Who it belongs to, when Airtable doesn't have that yet. */
+  assigneeId?: string;
   /**
    * Hours to award, when the reviewer overrides what the volunteer requested
    * (e.g. crediting one hour per submitted item). Hours requests only.
@@ -184,11 +207,12 @@ export async function updateApplicationStatus(
     typeof meta === "string" ? { reviewNote: meta } : meta ?? {};
 
   if (options.reviewerId) fields["Reviewer"] = [options.reviewerId];
+  if (options.assigneeId) fields["Assignee"] = [options.assigneeId];
 
   // "Review Rating" / "Rejection Reason" aren't real Airtable fields on this
   // table — fold the chosen label and note into "Review Notes" instead.
   const label = options.reviewRating || options.rejectionReason;
-  const reviewNotes = [label, options.reviewNote].filter(Boolean).join(" — ");
+  const reviewNotes = [label, options.reviewNote].filter(Boolean).join("\n\n");
   if (reviewNotes) fields["Review Notes"] = reviewNotes;
 
   const updated = await updateRecord("Applications", id, fields);
@@ -216,36 +240,14 @@ export async function createPersonFromApplication(
   if (app.country) fields.Country = app.country;
   if (app.languages.length) fields.Languages = app.languages;
 
-  try {
-    return await createPersonRecord(fields);
-  } catch (err) {
-    // State/Country/Languages are single-selects. An applicant whose value is
-    // not already an option (e.g. a country we have never seen) makes Airtable
-    // reject the entire create, and the token cannot add options. Losing the
-    // whole person over an optional field is worse than losing the field, so
-    // retry with just the identity, and say loudly what was dropped.
-    if (!isUnknownSelectOptionError(err)) throw err;
-
-    const dropped = ["State", "Country", "Languages"].filter((f) => f in fields);
-    console.warn(
-      `[airtable] People create for ${app.email} rejected an unknown select option — retrying without ${dropped.join(", ")}:`,
-      err instanceof Error ? err.message : err
-    );
-    for (const f of dropped) delete fields[f];
-    return createPersonRecord(fields);
-  }
-}
-
-function isUnknownSelectOptionError(err: unknown): boolean {
-  return (
-    err instanceof Error && err.message.includes("INVALID_MULTIPLE_CHOICE_OPTIONS")
-  );
+  return withNewOptions(["State", "Country", "Languages"], fields, createPersonRecord);
 }
 
 async function createPersonRecord(
-  fields: Record<string, unknown>
+  fields: Record<string, unknown>,
+  options?: { typecast?: boolean }
 ): Promise<Person> {
-  const created = await createRecord("People", fields);
+  const created = await createRecord("People", fields, options);
   return mapPersonRecord({
     id: created.id,
     createdTime: "",
@@ -299,25 +301,9 @@ export async function createPeopleHistoryForApplication(options: {
   if (options.state) fields.State = options.state;
   if (options.country) fields.Country = options.country;
 
-  try {
-    const created = await createRecord("People History", fields);
-    return created.id;
-  } catch (err) {
-    // Same single-select trap as People: an unknown Track/School/State/Country
-    // would otherwise cost the whole stint record.
-    if (!isUnknownSelectOptionError(err)) throw err;
-
-    const dropped = ["Track", "School", "State", "Country"].filter(
-      (f) => f in fields
-    );
-    console.warn(
-      `[airtable] People History create rejected an unknown select option — retrying without ${dropped.join(", ")}:`,
-      err instanceof Error ? err.message : err
-    );
-    for (const f of dropped) delete fields[f];
-    const created = await createRecord("People History", fields);
-    return created.id;
-  }
+  // School and State are plain text here, so they never need to be left out.
+  const created = await withNewOptions(["Track", "Country"], fields, (kept, options) => createRecord("People History", kept, options));
+  return created.id;
 }
 
 /** People History rows as stored — only the fields callers here care about. */

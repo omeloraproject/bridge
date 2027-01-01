@@ -1,3 +1,4 @@
+import { Facts } from "@/components/clubs/Facts";
 import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Paperclip, XCircle } from "lucide-react";
 import { Badge, Button } from "@omelora/sunrise";
 import { HOURS_REJECT_REASONS, ReviewConfirmPanel, type ReviewDecision } from "@/components/ReviewConfirmPanel";
@@ -27,8 +28,8 @@ function Submissions({ row }: { row: HoursRequest }) {
 
   return (
     <section className="mt-6 border-t border-border pt-4">
-      <p className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-        <FileText className="h-3.5 w-3.5" /> Submissions ({row.submissions.length})
+      <p className="mb-2 text-sm text-muted-foreground">
+        Submissions ({row.submissions.length})
       </p>
       <div className="space-y-2">
         {row.submissions.map((submission) => (
@@ -66,9 +67,6 @@ function LinkedActivity({ row }: { row: HoursRequest }) {
     <section className="mt-6 rounded-xl border border-border bg-background p-4">
       <p className="mb-2 text-sm text-muted-foreground">Linked Activity</p>
       <p className="font-semibold text-foreground">{activity.name}</p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {[activity.track, activity.hoursValue ? `${activity.hoursValue} hrs` : null].filter(Boolean).join(" · ")}
-      </p>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
         <DetailField label="Track" value={activity.track} />
         <DetailField label="Hours Value" value={activity.hoursValue || null} />
@@ -95,13 +93,15 @@ export function HoursDialog({
     <ReviewConfirmPanel
       key={decision}
       decision={decision}
+      recipient="volunteer"
+      noteHint="The volunteer can see this."
       rejectOptions={HOURS_REJECT_REASONS}
       onCancel={() => onDecisionChange(null)}
       onConfirm={onConfirm}
     />
   ) : (
     <div className="grid grid-cols-2 gap-3 border-t border-border px-6 py-4">
-      <Button type="button" variant="destructive" size="lg" className="w-full gap-2" onClick={() => onDecisionChange("reject")}>
+      <Button type="button" variant="outline" size="lg" className="w-full gap-2" onClick={() => onDecisionChange("reject")}>
         <XCircle className="h-5 w-5" /> Reject
       </Button>
       <Button type="button" variant="primary" size="lg" className="w-full gap-2" disabled={!validApplicationAward} onClick={() => onDecisionChange("approve")}>
@@ -112,7 +112,7 @@ export function HoursDialog({
 
   return (
     <ReviewDialog
-      title={`${row.personName || "Volunteer"} — Hours Request`}
+      title={row.personName || "Volunteer"}
       badges={<><HoursStatus status={row.status} />{row.track ? <Badge variant="outline">{row.track}</Badge> : null}</>}
       footer={footer}
       onClose={onClose}
@@ -132,11 +132,11 @@ export function HoursDialog({
                 className="w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-2xl font-bold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               />
               {application && <p className="mt-1 text-sm text-muted-foreground">
-                Application credit: maximum one hour.
+                Application credit is limited to one hour.
               </p>}
               <p className="mt-1 text-sm text-muted-foreground">
                 {row.linkedActivity?.hoursValue
-                  ? `Activity value: ${row.linkedActivity.hoursValue} · Requested: ${row.requestedHours ?? "—"}`
+                  ? <Facts items={[`Activity value: ${row.linkedActivity.hoursValue}`, `Requested: ${row.requestedHours ?? "—"}`]} />
                   : `Requested: ${row.requestedHours ?? "—"}`}
               </p>
             </>
@@ -182,7 +182,7 @@ export function HoursDialog({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div>
             <p className="text-sm font-semibold text-amber-900">No submission provided</p>
-            <p className="mt-0.5 text-sm text-amber-800">This activity requires the volunteer&apos;s work before its hours can be approved.</p>
+            <p className="mt-0.5 text-sm text-amber-800">Hours for this activity can&apos;t be approved until the volunteer submits their work.</p>
           </div>
         </div>
       ) : null}

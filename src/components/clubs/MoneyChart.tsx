@@ -23,13 +23,13 @@ export function MoneyChart({ money, from, to }: { money: MoneyDay[]; from: strin
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className="block h-28 w-full overflow-visible">
           <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="#c2c2c2" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           <path d={`${path} V ${y(0)} H 0 Z`} fill="#0a78c8" opacity="0.1" />
-          <path d={path} fill="none" stroke="#0a78c8" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          <path d={path} fill="none" stroke="#0a78c8" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           {day ? <line x1={x(shown)} x2={x(shown)} y1="0" y2={H} stroke="#6b6b6b" strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
         </svg>
-        <span aria-hidden="true" className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#0a78c8] ring-2 ring-background" style={{ left: `${(x(shown) / W) * 100}%`, top: `${(y(soFar) / H) * 100}%` }} />
+        <span aria-hidden="true" className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 bg-[#0a78c8] ring-2 ring-background" style={{ left: `${(x(shown) / W) * 100}%`, top: `${(y(soFar) / H) * 100}%` }} />
       </div>
       <div className="flex justify-between text-sm text-muted-foreground"><span>{shortDate(iso(a))}</span><span>{shortDate(iso(b))}</span></div>
-      <details><summary className="cursor-pointer text-base font-medium text-link">See every day</summary>
+      <details><summary className="cursor-pointer text-base font-medium text-link">View daily totals</summary>
         <table className="mt-3 w-full text-left text-base tabular-nums"><thead><tr className="text-muted-foreground"><th className="py-1 font-normal">Day</th><th className="py-1 text-right font-normal">Raised</th><th className="py-1 text-right font-normal">Total</th></tr></thead>
           <tbody>{[...money].reverse().map((m) => <tr key={m.date} className="border-t border-border"><td className="py-2">{shortDate(m.date)}</td><td className="py-2 text-right">{dollars(m.cents)}</td><td className="py-2 text-right">{dollars(m.total)}</td></tr>)}</tbody></table>
       </details>

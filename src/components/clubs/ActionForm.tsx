@@ -1,10 +1,14 @@
 "use client";
-import { useActionState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
-import { Button, Notice, cn, type ButtonProps } from "@omelora/sunrise";
+import { createContext, startTransition, useActionState, useContext, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { requestFormReset } from "react-dom";
+import { Button, Notice, cn, useToast, type ButtonProps } from "@omelora/sunrise";
+import { CopyText } from "@/components/clubs/CopyText";
 import type { FormState } from "@/lib/clubs/form";
 
-/** A form that saves on the server and shows what happened in place. */
+/** Which button is saving right now, by its value. Null when nothing is. */
+const Saving = createContext<{ pressed: string } | null>(null);
+
+/** A form that saves on the server and shows what happened in place. If something needs fixing, what was typed stays. */
 export function ActionForm({ action, children, className, confirm }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   children: ReactNode;
@@ -12,16 +16,36 @@ export function ActionForm({ action, children, className, confirm }: {
   /** Ask first. For things that can't be undone. */
   confirm?: string;
 }) {
-  const [state, run] = useActionState(action, null);
+  const form = useRef<HTMLFormElement>(null), { push } = useToast(), [pressed, setPressed] = useState("");
+  const [state, run, saving] = useActionState<FormState, FormData>(async (last, data) => {
+    const result = await action(last, data);
+    if (result?.done) push(result.done);
+    // The boxes go back to what's saved, which by now is what was typed. An error leaves them alone.
+    if (!result?.error) startTransition(() => { if (form.current) requestFormReset(form.current); });
+    return result;
+  }, null);
+  // Sent by hand, because React empties every box in a form it sends itself, even when the save didn't work.
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (saving || (confirm && !window.confirm(confirm))) return;
+    const button = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const data = new FormData(e.currentTarget, button);
+    setPressed(button?.value ?? "");
+    startTransition(() => run(data));
+  };
   return (
-    <form action={run} className={cn("flex flex-col gap-5", className)} onSubmit={(e) => { if (confirm && !window.confirm(confirm)) e.preventDefault(); }}>
-      {children}
-      {state?.error ? <Notice tone="error">{state.error}</Notice> : state?.ok ? <Notice tone="success">{state.ok}</Notice> : null}
-    </form>
+    <Saving.Provider value={saving ? { pressed } : null}>
+      <form ref={form} action={run} aria-busy={saving} className={cn("flex flex-col gap-5", className)} onSubmit={submit}>
+        {children}
+        {state?.error ? <Notice tone="error">{state.error}</Notice> : state?.ok ? <Notice tone="success">{state.ok}</Notice> : null}
+        {state?.copy ? <CopyText {...state.copy} /> : null}
+      </form>
+    </Saving.Provider>
   );
 }
 
+/** `pending` is what the button says while it saves. For something you can undo, use what it will say next, so the click takes effect at once. */
 export function SubmitButton({ children, pending = "Saving…", ...props }: Omit<ButtonProps, "type"> & { pending?: string }) {
-  const status = useFormStatus();
-  return <Button type="submit" {...props} disabled={props.disabled || status.pending}>{status.pending ? pending : children}</Button>;
+  const saving = useContext(Saving);
+  return <Button type="submit" {...props} disabled={props.disabled || !!saving}>{saving && saving.pressed === String(props.value ?? "") ? pending : children}</Button>;
 }

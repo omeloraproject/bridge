@@ -29,15 +29,15 @@ export function healthOf(p: { status: string; start: string; end: string; goalCe
   // Nobody new is joining, so what matters is hearing back from every club and getting its money in.
   if (p.clubs?.total && !p.rounds.length) {
     const { total, settled, late } = p.clubs, left = total - settled;
-    if (!left) return { light: "done", reason: "Every club is settled. You can mark this project complete." };
+    if (!left) return { light: "done", reason: "Every club has settled, so you can mark this project complete." };
     if (late) return { light: "behind", reason: `${late} ${late === 1 ? "club is" : "clubs are"} two weeks past ${late === 1 ? "its" : "their"} fundraiser and not settled.` };
-    return { light: "closing", reason: `${settled} of ${total} clubs settled. Get a date, a result and the money from ${settled ? `the other ${left}` : "each one"}.` };
+    return { light: "closing", reason: `${settled} of ${total} clubs settled. Confirm the date, results and proceeds with ${settled ? `the other ${left}` : "each one"}.` };
   }
   if (!p.rounds.length || over) {
-    if (!p.goalCents) return { light: "none", reason: "It has no money goal, so there's nothing to compare with." };
-    if (!over && !(p.start && p.end)) return { light: "none", reason: "It has no dates, so there's nothing to compare with." };
+    if (!p.goalCents) return { light: "none", reason: "This project doesn't have a fundraising goal, so its progress can't be compared." };
+    if (!over && !(p.start && p.end)) return { light: "none", reason: "This project doesn't have dates, so its progress can't be compared." };
     const plan = over ? p.goalCents : Math.round(p.goalCents * through(p.start, p.end, day));
-    if (!plan) return { light: "early", reason: "It hasn't started yet." };
+    if (!plan) return { light: "early", reason: "This project hasn't started yet." };
     return { light: lightFor(p.raisedCents, plan), reason: over ? `It ended with ${dollars(p.raisedCents)} of its ${dollars(p.goalCents)} goal.` : `${dollars(p.raisedCents)} raised. The plan is ${dollars(plan)} by today.` };
   }
   const sum = (key: "committed" | "finished") => p.rounds.reduce((n, r) => n + planned(r, day)[key], 0), finished = sum("finished");

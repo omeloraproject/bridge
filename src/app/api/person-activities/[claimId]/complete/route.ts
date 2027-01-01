@@ -91,7 +91,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cla
       const existing = reservation.fields as HoursFields;
       if (asStringArray(existing["Linked Person"]).some((id) => id !== personId) || asStringArray(existing["Linked Activity"]).some((id) => id !== activity.id) ||
         (!claim.isLegacySignUp && asStringArray(existing["Linked Claim"]).some((id) => id !== claim.id))) {
-        throw new Error("This batch belongs to another signup.");
+        throw new Error("This batch belongs to a different signup.");
       }
       if (hasFinalizedHoursWork(existing)) {
         const submitted = await fetchHoursRequestById(reservation.id);
@@ -210,6 +210,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cla
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
     console.error("[complete] submission failed", error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not submit this activity. Your draft is still available." }, { status: 503 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "We couldn't submit this activity, but your draft has been saved." }, { status: 503 });
   }
 }

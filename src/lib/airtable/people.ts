@@ -1,4 +1,6 @@
+import { roleNow } from "../roles";
 import { asStringArray, escapeFormulaString, getRecord, listAllRecords, snapshotRecords, updateRecord } from "./client";
+import { isLeaderRole } from "../roles";
 
 export interface PersonFields {
   Email?: string;
@@ -15,6 +17,8 @@ export interface PersonFields {
   Languages?: string[];
   Notes?: string;
   "Latest Role"?: string[];
+  /** Every role with a start date and no end date. */
+  "Current Roles"?: string[];
   "All Roles"?: string[];
   "Latest Position"?: (string | null)[];
   "Total Stints"?: number;
@@ -59,12 +63,7 @@ export function isVolunteer(person: Person): boolean {
 }
 
 export function mapPersonRecord(record: { id: string; createdTime: string; fields: PersonFields }): Person {
-  const latestRole = record.fields["Latest Role"];
-  const latest = Array.isArray(latestRole)
-    ? latestRole.find((item) => typeof item === "string" && item.trim()) ?? null
-    : null;
-  // Leading a club says nothing about volunteering. Fall back to the least access, never to an older role.
-  const role = latest === TEAM_LEADER ? "Volunteer" : latest;
+  const latest = asStringArray(record.fields["Latest Role"])[0] ?? null, role = roleNow(latest, asStringArray(record.fields["Current Roles"]));
   return {
     id: record.id,
     createdTime: record.createdTime,
@@ -84,7 +83,12 @@ export async function fetchAllPeople(): Promise<Person[]> {
 
 /** Everyone, with only what the volunteer list shows. The whole table is over 3,000 rows and 34 requests. */
 export async function fetchPeopleDirectory(): Promise<Person[]> {
-  return (await snapshotRecords<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Status", "Country"], 10 * 60)).map(mapPersonRecord);
+  return (await snapshotRecords<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Current Roles", "Status", "Country"], 10 * 60)).map(mapPersonRecord);
+}
+
+/** Everyone who can be given applications to review, by name. */
+export async function fetchDirectors(): Promise<{ id: string; name: string }[]> {
+  return (await fetchPeopleDirectory()).filter((p) => isLeaderRole(p.role)).map((p) => ({ id: p.id, name: [p.fields["First Name"], p.fields["Last Name"]].map((x) => x?.trim()).filter(Boolean).join(" ") || "Unnamed director" })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getPersonByEmailDirect(email: string): Promise<Person | null> {

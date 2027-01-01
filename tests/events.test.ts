@@ -1,26 +1,47 @@
+import { heads, roster, sheet } from "../src/lib/clubs/guest-rules.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clubSpots, clubTrouble, eventProblems, eventSteps, goNoGo, joinState, perTicket, startingDates, ticketsFor, type EventFacts } from "../src/lib/clubs/event-rules.ts";
+import { clubSpots, clubTrouble, eventProblems, eventSteps, extraForFee, goalLine, goNoGo, joinState, perTicket, startingDates, type EventFacts } from "../src/lib/clubs/event-rules.ts";
 import { costsOf, moneyFor, nextStep, ticketsSold } from "../src/lib/clubs/domain.ts";
 import { due, personalMessage, position, type ClubState, type FundraiserState } from "../src/lib/clubs/follow-up.ts";
+import { canSendPhotos, isJpeg } from "../src/lib/clubs/photo-rules.ts";
+import { eventFields, pageFields, whatChanged } from "../src/lib/clubs/event-record-rules.ts";
+import { groupPosts } from "../src/lib/clubs/group-posts.ts";
 import { commitment } from "../src/lib/clubs/commit.ts";
 
 const skate: EventFacts = {
-  title: "Skate Night", description: "Skate with us. What's left after rink admission goes toward our project.", buttonText: "Get skate tickets", projectIds: ["a"], eventDate: "2027-01-26", startTime: "17:00", endTime: "19:00", location: "Main Rink", ticketName: "Admission and skates",
-  priceCents: 2000, costCents: 1000, capacity: 250, ticketsPerClub: 40, ticketGoal: 30, minTickets: 100, joinBy: "2027-01-15", advisorBy: "2027-01-19", decideBy: "2027-01-22", depositDue: "2027-01-23", waiverUrl: null, cancellation: "You'll get your money back.",
+  title: "Ice Skating Fundraiser", description: "Skate with us. What's left after rink admission goes toward our project.", buttonText: "Get skate tickets", projectIds: ["a"], eventDate: "2027-01-26", startTime: "17:00", endTime: "19:00", location: "Main Rink", ticketName: "Admission and skates",
+  priceCents: 2000, costCents: 1000, capacity: 250, ticketsPerClub: 40, ticketGoal: 30, minTickets: 100, joinBy: "2027-01-15", advisorBy: "2027-01-19", decideBy: "2027-01-22", depositDue: "2027-01-23", waiverUrl: null, waiverGroup: null, cancellation: "You'll get your money back.",
 };
 const paid = (quantity: number, more = {}) => ({ grossCents: quantity * 2000, feeCents: 0, refundedCents: 0, settledAt: null, lines: [{ itemId: "t", quantity }], ...more });
-const page = (more: Partial<FundraiserState> = {}): FundraiserState => ({ id: "f", title: "Skate Night", kind: "ticketed", status: "published", paused: false, createdOn: "2027-01-08", changesOn: null, submittedOn: "2027-01-08", approvedOn: "2027-01-08", publishedOn: "2027-01-10", endedOn: null, eventDate: "2027-01-26", orderDeadline: null, advisorOkOn: "2027-01-09", collectedCents: 28000, goalCents: 60000, payments: 9, unfulfilled: 0, event: { sold: 14, goal: 30, where: "Main Rink at 5 PM", advisorBy: "2027-01-19", named: true }, ...more });
+const page = (more: Partial<FundraiserState> = {}): FundraiserState => ({ id: "f", title: "Ice Skating Fundraiser", kind: "ticketed", status: "published", paused: false, createdOn: "2027-01-08", changesOn: null, submittedOn: "2027-01-08", approvedOn: "2027-01-08", publishedOn: "2027-01-10", endedOn: null, eventDate: "2027-01-26", orderDeadline: null, advisorOkOn: "2027-01-09", collectedCents: 28000, goalCents: 60000, payments: 9, unfulfilled: 0, event: { sold: 14, goal: 30, where: "Main Rink at 5 PM", advisorBy: "2027-01-19", named: true }, ...more });
 const club = (f: FundraiserState): ClubState => ({ teamId: "t", name: "Test Club", projectEnd: "", highSchool: true, advisorEmail: "a@example.test", advisorDecision: "yes", advisorDecidedOn: "2027-01-09", advisorChecks: true, schoolOk: true, joinedOn: "2027-01-05", activatedOn: "2027-01-05", remindersOff: false, fundraisers: [f] });
 
-test("a $20 ticket at a $10 rink raises $8.60, so a club needs 30 for $250", () => {
-  assert.equal(perTicket(2000, 1000), 860); assert.equal(ticketsFor(25_000, 2000, 1000), 30); assert.equal(ticketsFor(25_000, 2000, 1900), null);
+test("a $20 ticket at a $10 rink raises $8.60, and one that costs too much raises nothing", () => {
+  assert.equal(perTicket(2000, 1000), 860); assert.ok(perTicket(2000, 1900) < 0);
+});
+test("covering the sponsor's fee takes more tickets than the goal", () => {
+  const e = { ticketTarget: 200, ticketGoal: 20, priceCents: 2000, costCents: 1000 }; assert.equal(extraForFee(e), 33); assert.ok(233 * 860 >= 200_000 && 232 * 860 < 200_000);
+  assert.match(goalLine(e), /200 tickets earns \$2,000 .*7% fee as well, sell 33 more, for 233 in total across 12 clubs/);
 });
 test("the rink's price comes off each club's own total, and refunded tickets cost nothing", () => {
   const f = { unitCostCents: 1000, costs: [{ amountCents: 500, status: "approved" }, { amountCents: 900, status: "requested" }], payments: [paid(2), paid(3), paid(1, { refundedCents: 2000 })] };
   const m = moneyFor(f.payments, costsOf(f));
   assert.equal(ticketsSold(f.payments), 5); assert.equal(m.collected, 10000); assert.equal(m.costs, 5500); assert.equal(m.net, 10000 - 700 - 5500);
   assert.equal(moneyFor(f.payments, costsOf({ ...f, unitCostCents: 0 })).costs, 500, "a club's own fundraiser is unchanged");
+});
+test("Airtable gets the same totals as the event's page, and keeps what people added", () => {
+  const e = { ...skate, status: "ended", eventDate: "2027-01-30", ticketTarget: 200 }, part = (n: number, more = {}) => ({ teamId: `team${n}`, projectId: "a", airtableId: `page${n}`, status: "ended", unitCostCents: 1000, payments: [paid(5)], costs: [], came: 4, ...more });
+  const clubs = [part(1), part(2), part(3, { status: "cancelled", came: 1 }), part(4, { airtableId: null, payments: [], came: 0 })];
+  const was = { ...e, title: "Skating", projectIds: ["a", "gone"] }, renamed = (name: string) => eventFields(e, clubs, { "Fundraiser Name": name, Projects: ["gone", "byHand"] }, was);
+  assert.equal(renamed("Skating 2027")["Fundraiser Name"], `${e.title} 2027`); assert.ok(!("Fundraiser Name" in renamed("Our own name")), "a name someone typed stays"); assert.deepEqual(renamed("x").Projects, ["byHand", "a"], "a project taken off the event comes off the record");
+  const next = eventFields(e, clubs, { Clubs: ["team3", "byHand"], "Team Fundraisers": ["page3"], Projects: ["other"] });
+  assert.equal(next["Money Raised"], 200); assert.equal(next["Money Spent"], 114); assert.equal(Number(next["Money Raised"]) - Number(next["Money Spent"]), moneyFor([paid(10)], [{ amountCents: 10000, status: "approved" }]).net / 100);
+  assert.equal(next.Goal, 2000); assert.equal(next.Status, "Completed"); assert.equal(next["People Who Came"], 8);
+  assert.deepEqual(next.Clubs, ["byHand", "team1", "team2"], "a cancelled club comes off, and one linked by hand stays"); assert.deepEqual(next["Team Fundraisers"], ["page1", "page2"]); assert.deepEqual(next.Projects, ["other", "a"]);
+  assert.deepEqual(whatChanged({ ...next, Clubs: ["team2", "team1", "byHand"] }, next), {}, "the same clubs in another order isn't a change"); assert.deepEqual(whatChanged({ ...next, "Money Raised": 180 }, next), { "Money Raised": 200 });
+  assert.ok(!("People Who Came" in eventFields(e, [part(1, { came: 0 })]))); for (const k of ["Summary", "Photos", "Photo Permission", "Notes", "Other Costs", "Fundraiser Name"]) assert.ok(!(k in next), k);
+  assert.deepEqual(pageFields(2000, 0), { "Collected Online": 20 }); assert.equal(eventFields({ ...e, status: "cancelled" }, clubs.map((c) => ({ ...c, status: "cancelled" }))).Status, "Canceled");
 });
 test("clubs can't oversell the rink between them", () => {
   assert.equal(clubSpots(skate, 5), 1); assert.equal(clubSpots(skate, 6), 0); assert.equal(clubSpots({ ...skate, capacity: null }, 50), null);
@@ -30,13 +51,18 @@ test("clubs can't oversell the rink between them", () => {
 test("an event can't open until it's ready", () => {
   assert.deepEqual(eventProblems(skate, "2026-12-30"), []);
   const bad = (more: Partial<EventFacts>, text: RegExp) => assert.match(eventProblems({ ...skate, ...more }, "2026-12-30").join(" "), text);
-  bad({ startTime: null }, /start time/); bad({ location: "" }, /where/); bad({ projectIds: [] }, /project/); bad({ costCents: 1900 }, /raises nothing/); bad({ ticketsPerClub: 20 }, /at least as many/); bad({ joinBy: "2027-01-27" }, /last day to join/); bad({ minTickets: 100, decideBy: null }, /both/); bad({ minTickets: 300 }, /can hold/);
-  assert.deepEqual(startingDates("2027-01-26"), { depositDue: "2027-01-23", advisorBy: "2027-01-19", joinBy: "2027-01-23", decideBy: "2027-01-22" });
-  bad({ joinBy: "2027-01-24" }, /after the deposit/); bad({ decideBy: "2027-01-24" }, /Decide before the deposit/); bad({ depositDue: "2027-01-28" }, /deposit has to be due/); bad({ advisorBy: "" }, /Advisor details/);
-  assert.deepEqual(eventProblems({ ...skate, depositDue: null, joinBy: "2027-01-24" }, "2026-12-30"), [], "the deposit day is optional");
+  bad({ startTime: null }, /start time/); bad({ location: "" }, /location/); bad({ projectIds: [] }, /project/); bad({ costCents: 1900 }, /wouldn't raise/); bad({ ticketTarget: 300 }, /total ticket goal is higher/); bad({ ticketsPerClub: 20 }, /at least as high/); bad({ joinBy: "2027-01-27" }, /registration deadline/); bad({ minTickets: 100, decideBy: null }, /both/); bad({ minTickets: 300 }, /venue's capacity/);
+  assert.deepEqual(startingDates("2027-01-30"), { joinBy: "2027-01-19", advisorBy: "2027-01-23", decideBy: "2027-01-26", depositDue: "2027-01-27" });
+  bad({ joinBy: "2027-01-20" }, /before registration closes/); bad({ joinBy: "2027-01-24", advisorBy: "2027-01-24" }, /after the deposit/); bad({ decideBy: "2027-01-24" }, /decision date must be before the deposit/); bad({ depositDue: "2027-01-28" }, /deposit deadline/); bad({ advisorBy: "" }, /advisor details/);
+  assert.deepEqual(eventProblems({ ...skate, depositDue: null, joinBy: "2027-01-24", advisorBy: "2027-01-24" }, "2026-12-30"), [], "the deposit day is optional");
 });
 test("the go or no-go line says how far off you are", () => {
   assert.equal(goNoGo(skate, 62, "2027-01-20")!.line, "38 more tickets by Friday, January 22 to go ahead."); assert.match(goNoGo(skate, 99, "2027-01-22")!.line, /Decide today\. You're 1 ticket short/); assert.equal(goNoGo(skate, 100, "2027-01-22")!.ok, true); assert.equal(goNoGo({ minTickets: null, decideBy: null }, 5, "2027-01-20"), null);
+});
+test("the group chat hears about the event until it's over, and isn't asked to register once that's closed", () => {
+  const next = { title: "Ice Skating Fundraiser", eventDate: "2027-01-26", joinBy: "2027-01-15", ticketGoal: 20 }, posts = (day: string, e: typeof next | null = next) => Object.fromEntries(groupPosts(null, [], day, e).map((p) => [p.day, p.text]));
+  assert.match(posts("2027-01-05").Welcome, /sell 20 tickets.*register by Friday, January 15/); assert.match(posts("2027-01-15").Monday, /registration is open until/);
+  assert.match(posts("2027-01-18").Monday, /Ice Skating Fundraiser is Tuesday, January 26\. If 4 officers each sell 5 tickets, your club will reach its goal of 20/); assert.doesNotMatch(posts("2027-01-08").Friday, /lab/); assert.doesNotMatch(posts("2027-01-18").Welcome + posts("2027-01-18").Monday, /regist/); assert.equal(posts("2027-01-05", null).Welcome, undefined);
 });
 test("only clubs that need a push show up", () => {
   const why = (f: FundraiserState, last: string | null, day: string, c = club(f)) => clubTrouble(position(c, day), f, last, day);
@@ -48,6 +74,10 @@ test("only clubs that need a push show up", () => {
 test("clubs hear about tickets, not dollars, and where to meet the day before", () => {
   const c = club(page()); assert.match(personalMessage(c, position(c, "2027-01-15")).text, /14 of 30 tickets/);
   const [r] = due(c, "2027-01-25", new Set(), null); assert.match(r.subject, /tomorrow/); assert.match(r.body.join(" "), /14 of 30 tickets/); assert.match(r.body.join(" "), /Meet at Main Rink at 5 PM/);
+});
+test("a club with a new page is asked for its first five tickets, and one that has them isn't", () => {
+  const on = (sold: number) => due(club(page({ event: { sold, goal: 20, where: "" } })), "2027-01-12", new Set(), null)[0].subject;
+  assert.match(on(2), /first five tickets/); assert.match(on(6), /ten people/);
 });
 test("an event's day counts even when it's outside the project's own dates", () => {
   const days = [{ name: "February", from: "2027-02-01", to: "2027-02-26" }];
@@ -61,18 +91,66 @@ test("the shared event is the first thing a club is asked to do", () => {
 test("a club sees what's done and what's next", () => {
   const next = (f: FundraiserState, more = {}, day = "2027-01-15") => eventSteps(f, { highSchool: true, named: true, block: null, ...more }, day).find((s) => !s.done)?.title;
   const held = page({ status: "approved", publishedOn: null }), sold = page({ event: { sold: 30, goal: 30, where: "" } });
-  assert.equal(next(held, { named: false, block: "advisor" }), "Add your advisor"); assert.equal(next(held, { block: "advisor" }), "Get your advisor's yes"); assert.equal(next(held, { highSchool: false, block: "school" }), "Open your page");
-  assert.equal(next(page(), { highSchool: false, named: false }), "Tell us who's leading your group"); assert.equal(next(page()), "Sell 30 tickets"); assert.equal(next(sold), "Bring your group"); assert.equal(next(sold, {}, "2027-01-27"), "Send us a photo");
+  assert.equal(next(held, { named: false, block: "advisor" }), "Add your advisor"); assert.equal(next(held, { block: "advisor" }), "Get advisor approval"); assert.equal(next(held, { highSchool: false, block: "school" }), "Open your page");
+  assert.equal(next(page(), { highSchool: false, named: false }), "Add your group lead"); assert.equal(next(page()), "Sell 30 tickets"); assert.equal(next(sold), "Bring your group"); assert.equal(next(sold, {}, "2027-01-27"), "Share your photos"); assert.equal(next({ ...sold, photosSent: true }, {}, "2027-01-27"), undefined); assert.equal(next(page(), {}, "2027-01-27"), "Share your photos", "nobody is asked to sell once it's over");
 });
 test("a club that signed up without an advisor is followed up, and its advisor isn't blamed", () => {
   const f = page({ status: "approved", publishedOn: null, advisorOkOn: null, submittedOn: "2027-01-05", createdOn: "2027-01-05", approvedOn: "2027-01-05" }), c = { ...club(f), advisorEmail: null, advisorDecision: null, advisorDecidedOn: null };
   const p = position(c, "2027-01-10"); assert.equal(p.stage, "no-advisor"); assert.equal(p.waitingOn, "club"); assert.match(personalMessage(c, p).text, /Tuesday, January 19/);
   const on = (day: string, sent: string[] = []) => due(c, day, new Set(sent), null).map((r) => r.subject + " " + r.body.join(" "));
-  assert.equal(on("2027-01-06").length, 0); for (const day of ["2027-01-08", "2027-01-14", "2027-01-17", "2027-01-19", "2027-01-20", "2027-01-22"]) { const m = on(day); assert.equal(m.length, 1, day); assert.match(m[0], /Who's your advisor.*Reply to this email/); }
+  assert.equal(on("2027-01-06").length, 0); for (const day of ["2027-01-08", "2027-01-14", "2027-01-17", "2027-01-19", "2027-01-20", "2027-01-22"]) { const m = on(day); assert.equal(m.length, 1, day); assert.match(m[0], /Add your advisor.*reply to this email/); }
   assert.equal(clubTrouble(p, f, null, "2027-01-10"), null); assert.match(clubTrouble(p, f, null, "2027-01-17")!, /are due Tuesday, January 19/); assert.match(clubTrouble(p, f, null, "2027-01-20")!, /were due/);
+});
+test("the thank-you links to the photo form, goes out the next day, and survives staff closing the event first", () => {
+  const on = (more: Partial<FundraiserState>, day: string, last: string | null = "2027-01-26") => due(club(page(more)), day, new Set(), last);
+  const [open] = on({}, "2027-01-27"); assert.equal(open.path, "/clubs/t/fundraisers/f/photos"); assert.equal(open.label, "Share your photos");
+  const [closed] = on({ status: "ended", endedOn: "2027-01-26" }, "2027-01-27"); assert.equal(closed.key, open.key, "never both"); assert.equal(closed.path, open.path);
+  assert.equal(on({ status: "ended", endedOn: "2027-01-26" }, "2027-02-10").length, 0, "not weeks later"); assert.equal(on({ status: "ended", event: undefined }, "2027-01-27").length, 0);
+  const [thanked] = on({ photosSent: true }, "2027-01-27"); assert.equal(thanked.label, "View your results"); assert.doesNotMatch(thanked.body.join(" "), /love to see/);
+});
+test("a club that hasn't sent photos is asked once more, and then left alone", () => {
+  for (const more of [{}, { status: "ended", endedOn: "2027-01-26" }]) {
+    const on = (day: string, sent: string[], extra: Partial<FundraiserState> = {}) => due(club(page({ ...more, ...extra })), day, new Set(sent), "2027-01-27");
+    const [again] = on("2027-01-30", ["f:thanks"]); assert.equal(again.path, "/clubs/t/fundraisers/f/photos"); assert.match(again.subject, /photo from Ice Skating Fundraiser/);
+    assert.equal(on("2027-01-29", ["f:thanks"]).length, 0, "too soon"); assert.equal(on("2027-01-30", ["f:thanks"], { photosSent: true }).length, 0, "already sent"); assert.equal(on("2027-01-31", ["f:thanks", "f:photos"]).length, 0, "only once"); assert.equal(on("2027-02-10", ["f:thanks"]).length, 0, "not weeks later");
+  }
+});
+test("photos open on the day of the event, and only for a page that went live", () => {
+  const can = (status: string, day: string) => canSendPhotos({ status, eventDate: "2027-01-26" }, day);
+  assert.ok(!can("published", "2027-01-25")); assert.ok(can("published", "2027-01-26")); assert.ok(can("ended", "2027-01-20")); for (const s of ["draft", "approved", "cancelled"]) assert.ok(!can(s, "2027-01-30"), s);
+  assert.ok(isJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))); assert.ok(!isJpeg(new Uint8Array([0x89, 0x50, 0x4e]))); assert.ok(!isJpeg(new Uint8Array()));
 });
 test("after the event a club gets one thank-you, and closing it is up to us", () => {
   const c = club(page({ unfulfilled: 4 })), all = due(c, "2027-01-27", new Set(), null); assert.equal(all.length, 1); assert.match(all[0].subject, /^Thank you/); assert.match(all[0].body.join(" "), /14 tickets and collected \$280/);
-  assert.equal(due(c, "2027-01-31", new Set([all[0].key]), "2027-01-27").length, 0); assert.equal(position(c, "2027-01-27").waitingOn, "us");
+  assert.equal(due(c, "2027-01-29", new Set([all[0].key]), "2027-01-27").length, 0); assert.equal(position(c, "2027-01-27").waitingOn, "us");
   assert.equal(nextStep({ activated: true, inOpenProject: true, openProject: true, today: "2027-01-27", fundraisers: [{ id: "f", status: "published", shared: true, eventDate: "2027-01-26", orderDeadline: null, unfulfilled: 0 }] }).key, "thanks");
+});
+
+const at = (n: number) => new Date(2027, 0, n);
+const guest = (id: string, more = {}) => ({ id, firstName: id, lastName: "Test", grade: null, member: true, withMember: null, minor: false, sort: 0, formSignedAt: null, formSignedBy: null, arrivedAt: null, ...more });
+const signup = (id: string, guests: ReturnType<typeof guest>[], more = {}) => ({ id, email: `${id}@example.test`, phone: null, createdAt: at(1), guests, ...more });
+const payment = (id: string, signupId: string | null, quantity: number, more = {}) => ({ id, signupId, buyerName: `Buyer ${id}`, buyerEmail: null, grossCents: quantity * 2000, refundedCents: 0, lines: [{ id: `line-${id}`, itemId: "i", quantity, fulfilledAt: null }], ...more });
+test("a name only counts once it's paid for", () => {
+  const r = roster([signup("a", [guest("Ana")]), signup("b", [guest("Bo")])], [payment("1", "a", 1)]);
+  assert.deepEqual([r.people.map((p) => p.firstName), r.unpaid.map((p) => p.firstName), heads(r)], [["Ana"], ["Bo"], 1]);
+});
+test("paying for fewer tickets than people covers the first ones, and more leaves tickets to name", () => {
+  const two = signup("a", [guest("Second", { sort: 1 }), guest("First")]);
+  const few = roster([two], [payment("1", "a", 1)]); assert.deepEqual([few.people.map((p) => p.firstName), few.unpaid.map((p) => p.firstName)], [["First"], ["Second"]]);
+  const more = roster([two], [payment("1", "a", 3)]); assert.deepEqual([more.people.length, more.unnamed[0].quantity, heads(more)], [2, 1, 3]);
+});
+test("a payment with no form keeps its tickets, and a donation doesn't make one", () => {
+  const gift = payment("2", null, 1); gift.lines[0].itemId = null as never;
+  const r = roster([], [payment("1", null, 2), gift]); assert.deepEqual([r.unnamed.map((u) => [u.buyer, u.quantity]), heads(r)], [[["Buyer 1", 2]], 2]);
+});
+test("a refund frees the ticket without calling them unpaid", () => {
+  const r = roster([signup("a", [guest("Ana")])], [payment("1", "a", 1, { refundedCents: 2000 })]); assert.deepEqual([r.people.length, r.unpaid.length, r.refunded.length], [0, 0, 1]);
+});
+test("filling the form in twice shows up once", () => {
+  const again = roster([signup("a", [guest("Ana")]), signup("a2", [guest("Ana")], { email: "A@example.test", createdAt: at(2) })], []); assert.equal(again.unpaid.length, 1);
+  const done = roster([signup("a", [guest("Ana")], { createdAt: at(3) }), signup("a2", [guest("Ana")], { email: "a@example.test", createdAt: at(2) })], [payment("1", "a2", 1)]); assert.deepEqual([done.people.length, done.unpaid.length], [1, 0]);
+});
+test("the copied list can't run as a formula or break its columns", () => {
+  const rows = roster([signup("a", [guest("=1+1", { lastName: "Tab\tName", withMember: null })])], [payment("1", "a", 1)]).people.map((p) => ({ ...p, club: "Club" }));
+  const [head, row] = sheet(rows, true, true).split("\n").map((l) => l.split("\t")); assert.equal(head.length, row.length); assert.equal(row[0], "'=1+1"); assert.equal(row[1], "Tab Name");
 });

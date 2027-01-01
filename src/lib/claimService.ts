@@ -1,7 +1,9 @@
 import { asStringArray, getRecord, listAllRecords, updateRecord, createRecord } from "./airtable/client";
+import { fetchHoursForPerson } from "./airtable/hours";
 import { isPastDue } from "./activityDates";
 import { isPartnership } from "./partnerProgress";
 import { withProjectLock } from "./activityLock";
+import { hoursBelongsToClaim } from "./workReview";
 
 export class ClaimError extends Error {
   constructor(message: string, readonly status = 409) {
@@ -47,8 +49,8 @@ export async function claimActivity(personId: string, activityId: string): Promi
     if (existing) return { claimId: existing.id, created: false };
 
     const status = String(activity.fields.Status || "").trim().toLowerCase();
-    if (!SIGNUP_STATUSES.has(status)) throw new ClaimError("This activity isn't open for signups.");
-    if (isPastDue(activity.fields["End Date"])) throw new ClaimError("Sign-ups for this activity have closed.");
+    if (!SIGNUP_STATUSES.has(status)) throw new ClaimError("This activity isn't open for registration.");
+    if (isPastDue(activity.fields["End Date"])) throw new ClaimError("Registration for this activity has closed.");
 
     // People who hold a Claim (any status) are counted by their Claims only.
     const occupying = new Set(
@@ -75,5 +77,21 @@ export async function claimActivity(personId: string, activityId: string): Promi
       "Claimed Date": new Date().toISOString(),
     });
     return { claimId: created.id, created: true };
+  });
+}
+
+/** Only work that hasn't been turned in yet. Finished work stays on someone's record. */
+export const canCancel = (status: string) => ["claimed", "in progress"].includes((status.trim() || "Claimed").toLowerCase());
+
+/** A director takes someone off an activity, which opens the spot. Shares the sign-up lock, so the spot is never counted twice. */
+export async function cancelSignUp(personId: string, signUpId: string): Promise<void> {
+  const found = await getRecord<ClaimFields>("Sign Ups", signUpId), activityId = asStringArray(found?.fields["Linked Activity"])[0] ?? null;
+  await withProjectLock(`activity:${activityId ?? signUpId}`, async () => {
+    const signUp = await getRecord<ClaimFields>("Sign Ups", signUpId);
+    if (!signUp || !asStringArray(signUp.fields["Linked Person"]).includes(personId)) throw new ClaimError("We couldn't find this sign-up.", 404);
+    if (!canCancel(signUp.fields.Status ?? "")) throw new ClaimError("This sign-up has already been completed or cancelled.");
+    const hours = (await fetchHoursForPerson(personId)).filter((row) => hoursBelongsToClaim(row, { id: signUpId, activityId, isLegacySignUp: false }));
+    if (hours.some((row) => row.status === "Submitted" || row.status === "Approved")) throw new ClaimError("This volunteer has already submitted hours for this activity, so the sign-up can't be cancelled.");
+    await updateRecord("Sign Ups", signUpId, { Status: "Cancelled" });
   });
 }

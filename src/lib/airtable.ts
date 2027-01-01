@@ -10,6 +10,11 @@ export * from "./airtable/claims";
 
 export interface PendingReviewCounts {
   applications: number;
+  /** Of those, how many nobody is assigned to. Only counted for the Executive Director. */
+  unassigned: number;
+  /** Who they're waiting on, longest wait first. Only for the Executive Director. */
+  waitingOn: { id: string; name: string; count: number; oldest: string }[];
   hours: number;
-  activitiesInProgress: number;
+  /** New volunteer activities that need approval before anyone can sign up. */
+  activities: number;
 }

@@ -1,0 +1,87 @@
+// Set up the Ice Skating Fundraiser, then try to break its two forms: refreshes, lost connections, closed tabs, double clicks.
+// Start the sandbox fresh first, the same three commands as journeys.mjs, then:
+//   node sandbox/forms.mjs [folder for screenshots]
+// It leaves the event open for sales, so you can try both forms yourself. Their addresses are printed at the end.
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const BRIDGE = "http://localhost:3000", FUND = "http://localhost:3100", BOX = "http://localhost:4010", shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: true });
+const browser = await chromium.launch(), failures = []; let passed = 0;
+const ok = (what, value) => { if (value) { passed++; console.log("  ok  ", what); } else { failures.push(what); console.log("  FAIL", what); } };
+const json = async (path) => (await fetch(BOX + path)).json(), mailTo = async (email, subject) => (await json("/mail.json")).filter((m) => m.to === email && subject.test(m.subject));
+async function person(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...options }); context.setDefaultTimeout(12_000); await context.route(/unpkg\.com/, (r) => r.abort());
+  return tab(context);
+}
+async function tab(context) {
+  const page = await context.newPage(); page.errors = []; page.on("pageerror", (e) => page.errors.push(String(e))); page.on("dialog", (d) => d.accept());
+  page.shot = (name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); page.go = (path) => page.goto(path.startsWith("http") ? path : BRIDGE + path, { waitUntil: "networkidle" }); page.text = async () => (await page.locator("body").innerText()).replace(/\s+/g, " ");
+  return page;
+}
+async function viewAs(page, name) { await page.goto(BOX); await page.getByRole("button", { name: new RegExp(`^${name}`) }).click(); await page.waitForURL((u) => u.origin === BRIDGE && !u.pathname.startsWith("/signin")); }
+/** Every answer on the form, the way a person would see it. */
+const answers = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll("form input, form select")].filter((x) => x.name && x.type !== "hidden" && x.tabIndex !== -1 && (!/radio|checkbox/.test(x.type) || x.checked)).map((x) => [x.name, x.value])));
+const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort()), stored = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("form:")));
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1" };
+/** Both projects, each with its summary and a link that opens its page in a new tab. */
+const aboutProjects = async (p) => { const found = await p.locator(".srf-links a").evaluateAll((all) => all.map((a) => [a.textContent, a.href, a.target])), text = await p.text(); return found.length === 2 && found[0][0] === "Holiday Support for Wasima's Orphans" && /\/projects\/holiday-support$/.test(found[0][1]) && found[1][0] === "Holiday Support for Martina's Orphans" && /\/projects\/./.test(found[1][1]) && found.every((f) => f[2] === "_blank") && /barriers to education/.test(text) && /supplies its students need/.test(text) && /center in Nigeria/.test(text) || console.log(found, text.slice(0, 1500)); };
+const back = (p) => p.getByText("We've restored the answers you entered earlier.").waitFor();
+
+try {
+  // The two projects it really supports, as they are in Airtable.
+  for (const [id, fields] of Object.entries({ recProjectHoliday: { "Project Name": "Holiday Support for Wasima's Orphans" }, recProjectWinter1: { "Project Name": "Holiday Support for Martina's Orphans", Status: "Active", Summary: "Help Martina's center in Nigeria provide holiday support for the children in its care." } })) await fetch(`${BOX}/v0/appSandbox/Projects/${id}`, { method: "PATCH", body: JSON.stringify({ fields: { ...fields, "Registration Open": true } }) });
+
+  console.log("The Ice Skating Fundraiser");
+  const dana = await person(); await viewAs(dana, "Dana Director"); await dana.go("/admin/clubs/events/new");
+  await dana.getByLabel("Name", { exact: true }).fill("Ice Skating Fundraiser"); await dana.getByText("Holiday support for Wasima's Orphans").click(); await dana.getByText("Holiday Support for Martina's Orphans").click();
+  await dana.getByLabel("Starts").fill("12:00"); await dana.getByLabel("Ends (optional)").fill("15:00"); await dana.getByLabel("Where").fill("World Ice Arena, Flushing Meadows Corona Park, Queens");
+  await dana.getByText("Ticket limits, deadlines, waiver").click(); await dana.getByLabel("Link to the venue's waiver (optional)").fill("https://rink.example.test/form"); await dana.getByLabel("Group name for the waiver").fill("Ice Skating Fundraiser"); await dana.getByLabel("Venue capacity").fill("300");
+  await dana.getByRole("button", { name: "Save" }).click(); await dana.waitForURL(/\/events\/(?!new)[\w-]+$/); const slug = dana.url().split("/").pop();
+  await dana.getByRole("button", { name: "Open registration" }).click(); await dana.getByRole("button", { name: "Open registration" }).waitFor({ state: "detached" }); await dana.getByText("Tickets sold, of 200").waitFor(); ok("300 people and 200 tickets", /Tickets sold, of 200/.test(await dana.text())); await dana.shot("event");
+  const riley = await person(); await viewAs(riley, "Riley Return"); await riley.go(`/join?event=${slug}`); await riley.waitForURL(/\/events\//); await riley.waitForLoadState("networkidle");
+  await riley.getByText("College", { exact: true }).click(); await riley.getByText("I understand and agree", { exact: false }).click(); await riley.getByText("Yes, we're approved.").click(); await riley.getByText("Holiday support for Wasima's Orphans").click(); await riley.getByRole("button", { name: /^Join / }).click(); await riley.waitForURL(/\/fundraisers\/\w+$/); await riley.waitForLoadState("networkidle");
+  await riley.getByLabel("Name", { exact: true }).fill("Riley Return"); await riley.getByLabel("Phone", { exact: true }).fill("(212) 555-0111"); await riley.getByRole("button", { name: "Save", exact: true }).first().click(); await riley.getByText("We have their details", { exact: false }).waitFor();
+  await riley.getByRole("button", { name: "Publish", exact: true }).click(); await riley.waitForURL(/\/share$/); ok("a club is selling tickets", true);
+  const JOIN = `/join?event=${slug}`, TICKETS = `${FUND}/tickets/${slug}`;
+
+  console.log("A club registers"); await Promise.all([(async () => {
+    const early = await person({ javaScriptEnabled: false }); await early.goto(BRIDGE + JOIN); await early.getByLabel("Your name").fill("Early Ellis"); await early.getByRole("button", { name: "Register our club" }).click(); ok("sending before the page is ready doesn't put answers in the address", !/Early/.test(early.url()));
+    let p = await person(phone); await p.go(JOIN); await p.shot("join-empty-phone"); ok("the title says what it is", await p.getByRole("heading", { name: "Club Sign-Ups: Ice Skating Fundraiser 2027" }).isVisible()); ok("it says what it's for and links both projects", await aboutProjects(p)); await p.getByRole("button", { name: "Register our club" }).click(); await p.getByText("Please check this box to continue.").waitFor();
+    ok("every missing answer is marked at once, starting at the first", await p.locator(".srf-error").count() === 10 && await p.getByLabel("Your name").evaluate((x) => x === document.activeElement) || console.log(await p.locator(".srf-error").count())); await p.shot("join-errors-phone");
+    await p.getByLabel("Your name").fill("Farah Flynn"); ok("a mark goes away once it's answered", await p.locator(".srf-error").count() === 9);
+    await p.getByLabel("Your role").fill("President"); await p.getByRole("textbox", { name: "Email" }).fill("farah@school"); await p.getByLabel("Your role").focus(); await p.getByText("This email address appears to be incomplete", { exact: false }).waitFor(); ok("a half-typed email is caught on the way out of the box", true); await p.getByRole("textbox", { name: "Email" }).fill("farah@example.test");
+    await p.getByLabel("City and state").fill("Flushing, NY"); await p.getByRole("combobox", { name: /^Club/ }).fill("Northgate"); await p.getByRole("option", { name: /Northgate Key Club/ }).click(); ok("picking a club doesn't replace a city they typed", await p.getByLabel("City and state").inputValue() === "Flushing, NY");
+    await p.getByLabel(/^School \*/).fill("Northgate High School"); await p.getByText("High school", { exact: true }).click(); await p.getByText("I understand and agree", { exact: false }).click(); await p.getByText("We haven't asked our advisor yet.").click(); await p.locator("form").getByText("Holiday Support for Martina's Orphans").click(); await p.getByText("Not sure yet", { exact: true }).click();
+    const typed = await answers(p); await p.reload({ waitUntil: "networkidle" }); await back(p); ok("a refresh keeps every answer", same(typed, await answers(p)) || console.log(typed, await answers(p))); ok("and the club they picked", /already in our records/.test(await p.text()) && await p.locator('input[name="teamId"]').inputValue() !== "" && !(await p.getByRole("option").count())); await p.shot("join-restored-phone");
+    // Gone straight after typing, before the pause that usually saves.
+    await p.getByLabel("Your role").fill("Co-president"); const context = p.context(); await p.goto("about:blank"); await p.close(); p = await tab(context); await p.go(JOIN); await back(p); ok("closing the tab straight after typing keeps it too", await p.getByLabel("Your role").inputValue() === "Co-president");
+    await context.setOffline(true); await p.getByRole("button", { name: "Register our club" }).click(); await p.getByText("Your answers are saved on this device, so please check your connection", { exact: false }).waitFor(); ok("a lost connection says so, and keeps the form", await p.getByLabel("Your name").inputValue() === "Farah Flynn"); await p.shot("join-offline-phone"); await context.setOffline(false);
+    await p.getByRole("button", { name: "Register our club" }).evaluate((b) => { b.click(); b.click(); b.click(); }); await p.getByLabel("Six-digit code").waitFor(); ok("pressing it three times sends it once", (await mailTo("farah@example.test", /is your /)).length === 1);
+    await p.reload({ waitUntil: "networkidle" }); await p.getByLabel("Six-digit code").waitFor(); ok("leaving to read the email doesn't lose their place", /farah@example\.test/.test(await p.text())); await p.shot("join-code-phone");
+    await p.getByLabel("Six-digit code").fill((await mailTo("farah@example.test", /is your /))[0].subject.slice(0, 7)); await p.waitForURL((u) => !/join/.test(u.pathname)); ok("once it's through, nothing is left on the device", !(await stored(p)).length); ok("no errors on the page", !p.errors.length || console.log(p.errors));
+  })(), (async () => {
+    // The longer form, for a club planning its own.
+    const p = await person(); await p.go("/join/recK4yJnH8E1buTX6"); await p.getByText("Yes, our school allows it").click(); await p.getByRole("button", { name: "Continue" }).click(); await p.getByLabel("Your name").fill("Sol Stone"); await p.getByLabel("Your role").fill("Treasurer"); await p.getByRole("textbox", { name: "Email" }).fill("sol@example.test"); await p.getByRole("combobox", { name: /^Club/ }).fill("Harbor Helpers"); await p.getByLabel(/^School \*/).fill("Harbor College"); await p.getByText("College", { exact: true }).click(); await p.getByLabel("City and state").fill("Boston, MA"); await p.getByRole("button", { name: "Continue" }).click();
+    await p.getByText("What would you like to organize?").waitFor(); await p.getByRole("radio", { name: /^Something else/ }).check(); const months = p.locator('input[name="plannedMonth"]'); if (await months.count()) await months.first().check({ force: true }); const day = p.locator('input[name="plannedDate"]'); await day.fill(await day.getAttribute("min"));
+    const typed = await answers(p); await p.reload({ waitUntil: "networkidle" }); await back(p); ok("a form with steps comes back on the same step, with its date", await day.isVisible() && same(typed, await answers(p)) || console.log(typed, await answers(p))); await p.shot("steps-restored");
+    await p.getByRole("button", { name: "Clear form" }).click(); await p.getByText("Yes, our school allows it").waitFor(); ok("Clear form really clears it", !(await p.getByText("We've restored").count()) && !Object.values(await answers(p)).some(Boolean) && !(await stored(p)).length || console.log(await answers(p), await stored(p))); await p.reload({ waitUntil: "networkidle" }); ok("and it stays clear", !Object.values(await answers(p)).some(Boolean)); ok("no errors on that page", !p.errors.length || console.log(p.errors));
+  })(), (async () => {
+    console.log("Members buy tickets");
+    const p = await person(); await p.go(TICKETS); await p.shot("tickets-empty"); ok("the ticket form says what it supports and links both projects", await aboutProjects(p) && /Riverside Key Club is raising funds for Holiday Support for Wasima's Orphans\./.test(await p.text()) && !/\{project\}|our project:/.test(await p.text())); await p.getByRole("button", { name: /Continue to payment/ }).click(); await p.getByText("This field is required.").first().waitFor(); ok("the ticket form marks what's missing", await p.locator(".srf-error").count() >= 5); await p.shot("tickets-errors");
+    for (const [n, [first, last]] of [["Ada", "Ames"], ["Ben", "Ames"], ["Cleo", "Cruz"], ["Dev", "Dunn"]].entries()) {
+      if (n) await p.getByRole("button", { name: /Add another person/ }).click(); const part = p.locator("form .srf-section").nth(n); await part.getByLabel("First name").fill(first); await part.getByLabel("Last name").fill(last); await part.getByLabel(/^Grade/).selectOption("10th grade");
+      if (!n) { await p.getByLabel("Email").fill("ada@example.test"); await p.getByLabel("Phone number").fill("718-555-0142"); await p.getByLabel(/Which school or club/).selectOption({ index: 1 }); }
+      await part.getByRole("group", { name: /member of/ }).getByText(n % 2 ? "No" : "Yes", { exact: true }).click(); if (n % 2) await part.getByLabel(/Which member/).fill("Ada Ames"); await part.getByRole("group", { name: /under 18/ }).getByText(n ? "Yes" : "No", { exact: true }).click();
+    }
+    await p.getByRole("button", { name: "Remove person 3" }).click(); const typed = await answers(p); await p.reload({ waitUntil: "networkidle" }); await back(p); ok("a refresh keeps every guest", same(typed, await answers(p)) && /Continue to payment · \$60/.test(await p.text()) || console.log(typed, await answers(p))); await p.shot("tickets-restored");
+    // How long the page takes to show each letter, with a full form on screen.
+    const box = p.getByLabel("Last name").first(); await p.evaluate(() => { window.slow = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => window.slow.push(e.duration))).observe({ type: "event", durationThreshold: 16 }); }); await box.fill(""); await box.pressSequentially("Ames-Montgomery-Okonkwo", { delay: 30 }); await p.waitForTimeout(400); const worst = await p.evaluate(() => Math.max(0, ...window.slow)); console.log(`       slowest keystroke: ${worst || "under 16"} ms`); ok("typing never lags", worst < 100);
+    await p.context().setOffline(true); await p.getByRole("button", { name: /Continue to payment/ }).click(); await p.getByText("Your answers are saved on this device, so please check your connection", { exact: false }).waitFor(); ok("a lost connection keeps the guests", await box.inputValue() === "Ames-Montgomery-Okonkwo"); await p.context().setOffline(false);
+    await p.getByRole("button", { name: /Continue to payment/ }).evaluate((b) => { b.click(); b.click(); }); await p.getByRole("heading", { name: "Pay for your tickets" }).waitFor(); ok("then it goes on to payment", /\$60/.test(await p.text())); await p.shot("payment");
+    await p.getByRole("link", { name: "Edit your details" }).click(); await back(p); ok("going back to fix something finds it all there", await box.inputValue() === "Ames-Montgomery-Okonkwo" && await p.getByLabel("First name").count() === 3);
+    const other = await person(phone); await other.go(TICKETS); await other.shot("tickets-empty-phone"); ok("nothing is wider than a phone", await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); ok("boxes are large enough that phones don't zoom in", await other.getByLabel("First name").evaluate((x) => parseFloat(getComputedStyle(x).fontSize) >= 16)); ok("no errors on the ticket pages", !p.errors.length && !other.errors.length || console.log(p.errors, other.errors));
+  })()]);
+  console.log(`\nClub registration  ${BRIDGE}${JOIN}\nTickets            ${TICKETS}`);
+} catch (error) { failures.push("stopped early"); console.log(error); }
+for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) if (failures.length && shots) await p.screenshot({ path: `${shots}/end-${browser.contexts().indexOf(c)}-${i}.png` }).catch(() => {});
+await browser.close(); console.log(`\n${passed} passed, ${failures.length} failed${failures.length ? ":\n- " + failures.join("\n- ") : ""}`); process.exit(failures.length ? 1 : 0);

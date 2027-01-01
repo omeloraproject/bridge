@@ -115,7 +115,6 @@ export async function createWorkHours(input: {
     "Started Date": (input.startedAt || now).slice(0, 10),
     "Completed Date": input.completedAt || (input.completedDate ? `${input.completedDate}T12:00:00.000Z` : now),
     "Submitted Date": now,
-    "Request Date": now.slice(0, 10),
     Status: input.approved ? "Approved" : "Submitted",
     "Ownership Agreement": input.ownershipAgreement ?? false,
     "Photo Permissions": input.photoPermissions ?? false,
@@ -127,7 +126,6 @@ export async function createWorkHours(input: {
   if (input.verifiedHours != null) fields["Verified Hours"] = input.verifiedHours;
   if (input.externalReference) fields["External Reference"] = input.externalReference;
   if (input.approved) {
-    fields["Review Date"] = now.slice(0, 10);
     fields["Reviewed Date"] = now;
     fields["Review Notes"] = `Approved from signed external completion ${input.externalReference || input.reference}`;
   }

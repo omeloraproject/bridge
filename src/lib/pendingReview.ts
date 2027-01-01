@@ -1,22 +1,32 @@
 import { getApplications } from "@/lib/applicationsCache";
-import { getAllActivities } from "@/lib/activitiesCache";
+import { fetchAllActivities } from "@/lib/airtable/activities";
 import { fetchWaitingHoursBasics } from "@/lib/airtable/hours";
+import { volunteerDirectorOrNone, withDirector } from "@/lib/volunteerDirector";
+import { peopleNames } from "@/lib/recentPerson";
 import type { PendingReviewCounts } from "@/lib/airtable";
-import { isAssignedToReviewer, canReviewHoursAssignment, type ReviewerIdentity } from "@/lib/reviewAssignee";
+import { canReviewApplication, canReviewHoursAssignment, NO_ONE, type ReviewerIdentity } from "@/lib/reviewAssignee";
 
 /**
  * Director home "Pending Your Review" counts. Everything loads at the same time, including who is asking.
- * Applications count when they're assigned to this director. Hours also count when nobody is assigned.
+ * Applications count when they're assigned to this director, or all of them for the Executive Director. Hours also count when nobody is assigned.
  */
 export async function getPendingReviewCounts(who: Promise<ReviewerIdentity | null>): Promise<PendingReviewCounts | null> {
-  const [reviewer, applications, hours, activities] = await Promise.all([
-    who, getApplications("Submitted"), fetchWaitingHoursBasics(), getAllActivities(),
+  const [reviewer, inbox, hours, activities, volunteers] = await Promise.all([
+    who, getApplications("Submitted"), fetchWaitingHoursBasics(), fetchAllActivities(), volunteerDirectorOrNone(),
   ]);
   if (!reviewer) return null;
+  const applications = withDirector(inbox, volunteers);
+  const waiting = new Map<string, { count: number; oldest: string }>();
+  if (reviewer.seesAll) for (const app of applications) for (const id of app.assigneeIds.length ? app.assigneeIds : [NO_ONE]) {
+    const last = waiting.get(id);
+    waiting.set(id, { count: (last?.count ?? 0) + 1, oldest: last && last.oldest < app.appliedOn ? last.oldest : app.appliedOn });
+  }
+  const names = await peopleNames([...waiting.keys()].filter((id) => id !== NO_ONE));
   return {
-    applications: applications.filter((app) => isAssignedToReviewer(app.assigneeIds, reviewer)).length,
+    applications: applications.filter((app) => canReviewApplication(app.assigneeIds, reviewer)).length,
+    unassigned: reviewer.seesAll ? applications.filter((app) => !app.assigneeIds.length).length : 0,
+    waitingOn: [...waiting].map(([id, w]) => ({ id, name: id === NO_ONE ? "No one" : names[id], ...w })).sort((a, b) => a.oldest.localeCompare(b.oldest)),
+    activities: activities.filter((activity) => activity.status === "Submitted").length,
     hours: hours.filter((row) => canReviewHoursAssignment(row.assigneeIds, reviewer)).length,
-    // Activities aren't assigned to anyone, so this counts all of them.
-    activitiesInProgress: activities.filter((activity) => activity.status === "Active").length,
   };
 }

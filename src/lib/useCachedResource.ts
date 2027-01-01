@@ -16,6 +16,13 @@ const store = new Map<string, Entry>();
 const loads = new Map<string, Promise<unknown>>();
 const listeners = new Set<() => void>();
 let saving = 0;
+/** Something was saved here since Home last checked. */
+let changed = false;
+/** True once after each change, so Home knows to ask the server for new counts. */
+export function takeChanged() { const was = changed; changed = false; return was; }
+const saves = new Set<() => void>();
+/** Runs after each save, for a page that opened while one was still on its way. */
+export function onSaved(listener: () => void) { saves.add(listener); return () => { saves.delete(listener); }; }
 
 /** How old a copy can be before opening its page checks for a newer one. */
 const FRESH_MS = 15_000;
@@ -58,7 +65,7 @@ export function updateResource<T>(key: string, change: (data: T) => T) {
 /** While something is being saved, a background check could bring back the old version. This holds them off. */
 export function whileSaving<T>(request: Promise<T>): Promise<T> {
   saving += 1;
-  return request.finally(() => { saving -= 1; });
+  return request.finally(() => { saving -= 1; changed = true; saves.forEach((listener) => listener()); });
 }
 
 /** Load something before its page is opened. Failing is fine: the page loads it as usual. */

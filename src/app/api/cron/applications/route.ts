@@ -1,11 +1,17 @@
 import { finishAcceptances } from "@/lib/acceptance";
 import { isCron } from "@/lib/cronAuth";
+import { findRecordGaps } from "@/lib/recordsCheck";
+import { assignNewApplications } from "@/lib/volunteerDirector";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Once a day, acceptances that stopped partway are finished. Sends no email. */
+/** Once a day, acceptances that stopped partway are finished, new volunteer applications are assigned to the Volunteer Director, who gets one email about them, and anything still incomplete is logged. Directors see the same list on Home. */
 export async function GET(request: Request) {
   if (!isCron(request)) return Response.json({ error: "Not found" }, { status: 404 });
-  return Response.json({ finished: await finishAcceptances() });
+  const finished = await finishAcceptances().catch((error) => { console.error("[acceptance]", error); return 0; });
+  const assigned = await assignNewApplications();
+  const gaps = await findRecordGaps();
+  if (gaps.length) console.warn("[records] incomplete", gaps.map((gap) => `${gap.problem}: ${gap.id}`));
+  return Response.json({ finished, assigned, incomplete: gaps.length });
 }

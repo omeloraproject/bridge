@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getPersonByEmailDirect } from "@/lib/airtable/people";
@@ -9,14 +10,16 @@ import { getClub, links, read, readFresh, str, today, type Club } from "./record
 const checked = new Map<string, { staff: boolean; at: number }>();
 /**
  * Staff can approve, publish and see money for every club. Checked against Airtable, not the saved session. Anything that
- * saves asks each time. Opening a page can use an answer from the last minute, so pages don't wait on it.
+ * saves asks each time. Opening a page can use an answer from the last ten minutes, and one older than a minute is checked
+ * again once the page has been sent, so pages don't wait on it.
  */
 export async function isStaff(email: string, { recent = false } = {}) {
   const key = email.toLowerCase(), last = checked.get(key);
-  if (recent && last && Date.now() - last.at < 60_000) return last.staff;
-  const staff = await askStaff(email);
-  checked.set(key, { staff, at: Date.now() });
-  return staff;
+  const ask = async () => { const staff = await askStaff(email); checked.set(key, { staff, at: Date.now() }); return staff; };
+  const age = last ? Date.now() - last.at : Infinity;
+  if (!recent || !last || age > (last.staff ? 600_000 : 60_000)) return ask();
+  if (age > 60_000) after(() => ask().catch((error) => console.error("[clubs] checking staff", error)));
+  return last.staff;
 }
 async function askStaff(email: string) {
   const listed = (process.env.CLUB_ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -41,6 +44,17 @@ export async function memberships({ fresh = false } = {}): Promise<Membership[]>
       })));
   };
   return [...list(captains, terms, "Captain", "Access Status", "leader"), ...list(advisors, advisorTerms, "Advisor", "Verification", "advisor")];
+}
+
+export const contactLine = (people: { name: string; email: string }[] = []) => people.map((c) => [c.name, c.email].filter(Boolean).join(", ")).join("; ");
+/** Everyone we have on file for each club, whether or not they can sign in. For staff only, because these are mostly students. */
+export async function contactsByClub(): Promise<Map<string, { name: string; email: string }[]>> {
+  const [captains, terms] = await Promise.all([read("Captains"), read("Captains History")]), now = today(), byId = new Map(captains.map((p) => [p.id, p.fields])), clubs = new Map<string, { name: string; email: string }[]>();
+  for (const r of terms) if (!str(r.fields["End Date"]) || str(r.fields["End Date"]) > now) for (const teamId of links(r.fields.Team)) for (const id of links(r.fields.Captain)) {
+    const person = byId.get(id), name = str(person?.Name), email = str(person?.Email), known = clubs.get(teamId) ?? [];
+    if ((name || email) && !known.some((k) => k.name === name && k.email === email)) clubs.set(teamId, [...known, { name, email }]);
+  }
+  return clubs;
 }
 
 /** Someone's clubs. Leading beats advising when they do both. */
@@ -79,13 +93,13 @@ export const requireClub = cache(async (teamId: string): Promise<ClubSession> =>
 /** For anything that saves. Reads access straight from Airtable, so a removed leader is stopped at once. */
 export async function requireClubEditor(teamId: string): Promise<ClubSession> {
   const session = await clubSession(teamId, true);
-  if (!session?.canEdit) throw new Error("You can't change this club.");
+  if (!session?.canEdit) throw new Error("You don't have permission to edit this club.");
   return session;
 }
 /** For the one thing an advisor can decide. Staff can record it for them. */
 export async function requireClubAdvisor(teamId: string): Promise<ClubSession> {
   const session = await clubSession(teamId, true);
-  if (!session || session.as === "leader") throw new Error("Only the club's advisor can answer this.");
+  if (!session || session.as === "leader") throw new Error("Only the club's advisor can respond to this.");
   return session;
 }
 async function clubSession(teamId: string, fresh: boolean): Promise<ClubSession | null> {

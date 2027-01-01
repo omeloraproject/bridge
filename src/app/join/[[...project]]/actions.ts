@@ -13,10 +13,10 @@ export async function register(form: FormData): Promise<JoinResult> {
     if (result === "not-eligible") return { stopped: true };
     const next = `/welcome?r=${result.registrationId}`;
     const sent = await sendCode(result.email, next);
-    return sent.error ? { error: `${sent.error} Your answers are saved.` } : { email: result.email, next };
+    return sent.error ? { error: `${sent.error} Your answers have been saved.` } : { email: result.email, next };
   } catch (error) {
     if (error instanceof ClubError) return { error: error.message };
     console.error("[clubs] registration", error);
-    return { error: "That didn't go through. Try again in a minute." };
+    return { error: "We couldn't submit your registration. Please try again in a moment." };
   }
 }

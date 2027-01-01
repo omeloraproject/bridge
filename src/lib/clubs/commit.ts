@@ -42,7 +42,7 @@ export function daysText(days: Days[]) {
 }
 
 /** What the one date means for each kind of fundraiser. */
-export const DATE_LABEL: Record<Kind, string> = { ticketed: "What day is it?", product: "What day will you hand things out?", donation: "What's the last day people can give?" };
+export const DATE_LABEL: Record<Kind, string> = { ticketed: "What is the date of your event?", product: "When will you distribute orders?", donation: "When should your campaign end?" };
 /** "on Friday, February 12", or "until Friday, February 12" for a page people give to. */
 export const whenText = (kind: string, date: string) => `${kind === "donation" ? "until" : "on"} ${longDate(date)}`;
 /** Orders close three days before pickup, so there's time to buy. Empty when that day has passed. */
@@ -51,7 +51,7 @@ export const ordersClose = (pickup: string, today: string) => { const day = addD
 export function tightTiming(idea: { name: string; weeks: number }, date: string, today: string) {
   if (!isDate(date) || date < today) return null;
   const days = daysBetween(today, date);
-  return days >= idea.weeks * 7 ? null : `${idea.name} usually takes about ${idea.weeks} ${idea.weeks === 1 ? "week" : "weeks"}, and that's ${days === 0 ? "today" : days === 1 ? "tomorrow" : `${days} days away`}. Pick a later day if you can.`;
+  return days >= idea.weeks * 7 ? null : `${idea.name} usually takes about ${idea.weeks} ${idea.weeks === 1 ? "week" : "weeks"} to plan, and your date is ${days === 0 ? "today" : days === 1 ? "tomorrow" : `${days} days away`}. We recommend choosing a later date if possible.`;
 }
 
 export type Step = { key: "leader" | "idea" | "date" | "page" | "advisor"; label: string; done: boolean };
@@ -64,8 +64,8 @@ function stepsFor(c: ClubState, leaders: number, days: Days[], f: FundraiserStat
     { key: "leader", label: "A leader", done: leaders > 0 },
     { key: "idea", label: "An idea", done: !!f || !!plan?.idea },
     { key: "date", label: days.length && !f?.event ? `A date from ${daysText(days)}` : "A date", done: days.length && !f?.event ? inDays(date, days) : !!date },
-    { key: "page", label: "Your page sent to us", done: !!f && SENT.includes(f.status) },
-    ...(c.highSchool ? [{ key: "advisor" as const, label: "Your advisor's yes", done: f ? !needsAdvisor(c, f) : c.advisorDecision === "yes" && !c.advisorChecks }] : []),
+    { key: "page", label: "Your page submitted for review", done: !!f && SENT.includes(f.status) },
+    ...(c.highSchool ? [{ key: "advisor" as const, label: "Advisor approval", done: f ? !needsAdvisor(c, f) : c.advisorDecision === "yes" && !c.advisorChecks }] : []),
   ];
 }
 export type Commitment = { /** How many of its fundraisers count. */ count: number; /** The day of each one that counts. */ dates: string[]; steps: Step[]; date: string | null; fundraiser: FundraiserState | null };
@@ -78,5 +78,5 @@ export function commitment(c: ClubState, leaders: number, days: Days[], plan: Pl
   const best = all.sort((a, b) => left(a.steps) - left(b.steps))[0];
   return { count: dates.length, dates, steps: best?.steps ?? stepsFor(c, leaders, days, null, plan), date: (best ? best.f.eventDate ?? best.f.orderDeadline : plan?.date) || null, fundraiser: best?.f ?? null };
 }
-const NEEDS: Record<Step["key"], string> = { leader: "a leader", idea: "an idea", date: "a date", page: "the page sent", advisor: "the advisor's yes" };
+const NEEDS: Record<Step["key"], string> = { leader: "a leader", idea: "an idea", date: "a date", page: "a submitted page", advisor: "advisor approval" };
 export const stillNeeds = (steps: Step[]) => new Intl.ListFormat("en-US").format(steps.filter((s) => !s.done).map((s) => NEEDS[s.key]));

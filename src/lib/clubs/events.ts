@@ -7,6 +7,7 @@ import { BRIDGE_URL } from "@/lib/urls";
 import { leadersOf } from "./access";
 import { clock, costsOf, isEmail, longDate, moneyFor, slugify, ticketsSold } from "./domain";
 import { log, withLock } from "./db";
+import { keepEventRecord } from "./event-record";
 import { clubSpots, clubTrouble, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
 import { directMessage, position } from "./follow-up";
 import { finish, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
@@ -29,6 +30,9 @@ export async function joinable(teamId: string): Promise<SharedEvent[]> {
   return open.filter((e) => { const clubs = e.fundraisers.filter(isIn); return !clubs.some((f) => f.teamId === teamId) && joinState(e, clubs.length, day) === "open"; });
 }
 
+/** The next Fundraiser new clubs can join: one for this project if there is one, otherwise the soonest. While there is one, invitations lead to it. */
+export const nextFor = cache(async (projectId: string): Promise<SharedEvent | null> => { const all = await joinable(""); return all.find((e) => e.projectIds.includes(projectId)) ?? all[0] ?? null; });
+
 /** The event a new club is headed for: the one whose link it used, or one for a project it's in. Anyone who picked their own day keeps it. */
 export async function firstEvent(teamId: string): Promise<SharedEvent | null> {
   const [plan, events, asked, joined] = await Promise.all([planOf(teamId), joinable(teamId), prisma.clubRegistration.findFirst({ where: { teamId, status: "approved", sharedEventId: { not: null } }, orderBy: { decidedAt: "desc" }, select: { sharedEventId: true } }), participationsOf(teamId)]);
@@ -45,46 +49,48 @@ export async function projectsFor(event: SharedEvent, teamId: string) {
 // ── Staff ──
 
 export async function saveEvent(id: string | null, facts: EventFacts, by: string): Promise<SharedEvent> {
-  for (const p of facts.projectIds) if (!(await findProject(p))) throw new ClubError("Pick a project from the list.");
+  for (const p of facts.projectIds) if (!(await findProject(p))) throw new ClubError("Select a project from the list.");
   if (!id) {
     const base = slugify(`${facts.title} ${longDate(facts.eventDate).split(", ")[1]}`) || "event";
     const taken = new Set((await prisma.sharedEvent.findMany({ select: { slug: true } })).map((e) => e.slug));
     const slug = [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find((s) => !taken.has(s))!;
     return prisma.sharedEvent.create({ data: { ...facts, slug, createdBy: by } });
   }
-  const { saved, moved } = await withLock(`event:${id}`, async (tx) => {
+  const { saved, moved, was } = await withLock(`event:${id}`, async (tx) => {
     const before = await tx.sharedEvent.findUnique({ where: { id }, include: { fundraisers: { where: { status: { in: ["approved", "published"] } } } } });
-    if (!before || !["draft", "open"].includes(before.status)) throw new ClubError("This event is over, so it can't be changed.");
+    if (!before || !["draft", "open"].includes(before.status)) throw new ClubError("This event has ended and can't be edited.");
     const clubs = before.fundraisers;
     if (before.status === "open") { const [first] = eventProblems(facts, today()); if (first) throw new ClubError(first); }
     if (clubs.length) {
       // Schools said yes to these, and Givebutter is already selling at this price.
       const fixed = (["title", "description", "buttonText", "eventDate", "ticketName", "priceCents", "ticketsPerClub", "ticketGoal", "cancellation", "waiverUrl"] as const).filter((k) => facts[k] !== before[k]);
-      if (fixed.length) throw new ClubError("Clubs have joined, so the name, words, day, price and ticket numbers can't change. You can still change the time, the place, what the venue charges and your deadlines.");
-      if (before.projectIds.some((p) => !facts.projectIds.includes(p) && clubs.some((c) => c.projectId === p))) throw new ClubError("A club is raising money for that project, so it has to stay.");
-      if (facts.capacity !== null && facts.capacity < clubs.length * facts.ticketsPerClub) throw new ClubError(`${clubs.length} clubs can already sell ${clubs.length * facts.ticketsPerClub} tickets, so the place has to fit that many.`);
+      if (fixed.length) throw new ClubError("Because clubs have joined, the name, description, date, price and ticket numbers are locked. You can still update the time, location, venue cost and deadlines.");
+      if (before.projectIds.some((p) => !facts.projectIds.includes(p) && clubs.some((c) => c.projectId === p))) throw new ClubError("A club is already fundraising for that project, so it can't be removed.");
+      if (facts.capacity !== null && facts.capacity < clubs.length * facts.ticketsPerClub) throw new ClubError(`${clubs.length} clubs can already sell ${clubs.length * facts.ticketsPerClub} tickets, so the venue's capacity must cover them.`);
       await tx.clubFundraiser.updateMany({ where: { sharedEventId: id }, data: { unitCostCents: facts.costCents, advisorBy: facts.advisorBy } });
       await tx.clubFundraiser.updateMany({ where: { id: { in: clubs.map((c) => c.id) } }, data: { startTime: facts.startTime, endTime: facts.endTime, location: facts.location } });
     }
-    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
+    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), was: before, moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
   });
+  if (saved.status === "open") await keepEventRecord(saved.id, was);
   // The people who agreed to the old time and place have to hear about the new one.
   for (const f of moved) {
-    const now = `It's now ${longDate(saved.eventDate)} at ${saved.location}, starting at ${clock(saved.startTime!)}.`, mail = { subject: `${saved.title} changed`, heading: "The time or place changed", label: "See the plan" };
-    await tellLeaders(f, { ...mail, body: [now, "Tell your chaperone and everyone who bought a ticket from you."] });
+    const now = `The event will now take place on ${longDate(saved.eventDate)} at ${saved.location}, starting at ${clock(saved.startTime!)}.`, mail = { subject: `${saved.title} has been updated`, heading: "The time or place changed", label: "See the plan" };
+    await tellLeaders(f, { ...mail, body: [now, "Please let your advisor or group lead and everyone who purchased a ticket from your club know."] });
     const advisor = (await getProfile(f.teamId))?.advisorEmail;
-    if (advisor) await trySendMail({ to: advisor, subject: mail.subject, heading: mail.heading, body: [`${f.teamName} is part of ${saved.title}. ${now}`, "If that isn't okay with your school, you can stop the club from its page."], action: { label: mail.label, url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` } });
+    if (advisor) await trySendMail({ to: advisor, subject: mail.subject, heading: mail.heading, body: [`${f.teamName} is part of ${saved.title}. ${now}`, "If this doesn't work for your school, you can withdraw your approval from the club's page."], action: { label: mail.label, url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` } });
   }
   return saved;
 }
 
 export async function openEvent(id: string) {
   const e = await prisma.sharedEvent.findUnique({ where: { id } });
-  if (!e || e.status !== "draft") throw new ClubError("This changed since you opened it. Refresh the page.");
+  if (!e || e.status !== "draft") throw new ClubError("This fundraiser has been updated since you opened it. Please refresh the page.");
   const [first] = eventProblems(e, today());
   if (first) throw new ClubError(first);
-  for (const p of e.projectIds) { const project = await findProject(p); if (!project?.open) throw new ClubError(`${project?.name ?? "A project"} isn't taking clubs. Turn on Registration Open for it in Airtable first.`); }
+  for (const p of e.projectIds) { const project = await findProject(p); if (!project?.open) throw new ClubError(`${project?.name ?? "A project"} isn't open to clubs. Turn on Registration Open for it in Airtable first.`); }
   await prisma.sharedEvent.update({ where: { id }, data: { status: "open" } });
+  await keepEventRecord(id);
 }
 
 /**
@@ -94,7 +100,7 @@ export async function openEvent(id: string) {
 export async function closeEvent(id: string, to: "ended" | "cancelled") {
   const e = await withLock(`event:${id}`, async (tx) => {
     const found = await tx.sharedEvent.findUnique({ where: { id } });
-    if (!found || !["open", to].includes(found.status)) throw new ClubError("This changed since you opened it. Refresh the page.");
+    if (!found || !["open", to].includes(found.status)) throw new ClubError("This fundraiser has been updated since you opened it. Please refresh the page.");
     return tx.sharedEvent.update({ where: { id }, data: { status: to } });
   });
   const pages = await prisma.clubFundraiser.findMany({ where: { sharedEventId: id, status: { in: ["approved", "published"] } }, select: { id: true } }), failed: string[] = [];
@@ -103,20 +109,21 @@ export async function closeEvent(id: string, to: "ended" | "cancelled") {
     // A page that never went live has nothing to finish.
     try { await finish(f, to === "ended" && f.status === "published" ? "ended" : "cancelled", "staff"); }
     catch (error) { console.error("[events] close", page, error); failed.push(f.teamName); continue; }
-    if (to === "cancelled") await tellLeaders(f, { subject: `${e.title} is cancelled`, heading: `${e.title} is cancelled`, body: ["We're sorry. Your page is closed, so nobody else can pay.", f.payments.length ? "We'll refund everyone who bought a ticket. Please tell them it's off." : "Nobody had paid yet, so there's nothing to refund."], label: "Open your club's page" });
+    if (to === "cancelled") await tellLeaders(f, { subject: `${e.title} has been cancelled`, heading: `${e.title} has been cancelled`, body: ["We're sorry to share that this event has been cancelled. Your page is closed and is no longer accepting payments.", f.payments.length ? "Everyone who purchased a ticket will be refunded in full. Please let your guests know that the event won't be taking place." : "No tickets had been purchased, so there are no refunds to process."], label: "Open your club's page" });
   }
-  if (failed.length) throw new ClubError(`We couldn't close ${new Intl.ListFormat("en-US").format(failed)} just now. Press it again in a minute.`);
+  await keepEventRecord(id);
+  if (failed.length) throw new ClubError(`We couldn't close ${new Intl.ListFormat("en-US").format(failed)}. Please try again in a moment.`);
 }
 
 // ── Clubs ──
 
 export async function joinEvent(input: { event: string; teamId: string; teamName: string; projectId: string; email: string; /** The leader's name, when they're too new to look up. */ name?: string; actor: "leader" | "staff" }) {
   const [e, profile] = await Promise.all([findEvent(input.event), getProfile(input.teamId)]);
-  if (!e) throw new ClubError("That event isn't here anymore.");
+  if (!e) throw new ClubError("This event is no longer available.");
   if (!isActivated(profile)) throw new ClubError("Finish setting up your club first.");
-  if (profile!.advisorDecision === "no") throw new ClubError("Your advisor asked us to stop. Talk to them first.");
+  if (profile!.advisorDecision === "no") throw new ClubError("Your advisor has withdrawn approval. Please speak with them first.");
   const choices = await projectsFor(e, input.teamId), project = choices.length === 1 ? choices[0] : choices.find((p) => p.id === input.projectId);
-  if (!project) throw new ClubError("Pick which project your club is raising money for.");
+  if (!project) throw new ClubError("Select the project your club would like to support.");
   const check = async (db: Prisma.TransactionClient) => {
     const now = await db.sharedEvent.findUniqueOrThrow({ where: { id: e.id }, include: { fundraisers: { where: { status: { not: "cancelled" } }, select: { id: true, teamId: true } } } });
     const mine = now.fundraisers.find((f) => f.teamId === input.teamId), state = joinState(now, now.fundraisers.length, today());
@@ -132,7 +139,7 @@ export async function joinEvent(input: { event: string; teamId: string; teamName
     const at = new Date();
     const f = await tx.clubFundraiser.create({ data: {
       teamId: input.teamId, teamName: input.teamName, projectId: project.id, projectName: project.name, participationId, ideaKey: SHARED, kind: "ticketed", sharedEventId: now.id, unitCostCents: now.costCents, advisorBy: now.advisorBy,
-      title: now.title, description: [now.description.replaceAll("{project}", project.name), now.waiverUrl ? `Everyone coming needs to sign the venue's form first: ${now.waiverUrl}` : ""].filter(Boolean).join("\n\n"), buttonText: now.buttonText,
+      title: now.title, description: [now.description.replaceAll("{project}", project.name), now.waiverUrl ? `All guests must complete the venue's waiver before the event: ${now.waiverUrl}` : ""].filter(Boolean).join("\n\n"), buttonText: now.buttonText,
       eventDate: now.eventDate, startTime: now.startTime, endTime: now.endTime, location: now.location, cancellation: now.cancellation, goalCents: now.ticketGoal * now.priceCents, contactName: leader?.name ?? input.name ?? null, contactEmail: leader?.email ?? input.email, createdBy: input.email,
       // We wrote the page, so it doesn't need our review. The school's yes is all that's left.
       status: "approved", submittedAt: at, approvedAt: at, approvedBy: now.createdBy, items: { create: [{ name: now.ticketName, priceCents: now.priceCents, quantity: now.ticketsPerClub, sort: 0 }] },
@@ -149,7 +156,7 @@ export async function activateForEvent(teamId: string, input: { schoolType: stri
   const before = await getProfile(teamId);
   if (isActivated(before)) return;
   const schoolType = before?.schoolType || input.schoolType;
-  if (!["college", "high-school", "other"].includes(schoolType)) throw new ClubError("Pick your kind of school.");
+  if (!["college", "high-school", "other"].includes(schoolType)) throw new ClubError("Select your school type.");
   checkAgreement(input.agreed, input.approval);
   const values = { schoolType, schoolPermission: input.approval, activatedAt: before?.activatedAt ?? new Date(), policyVersion: POLICY.version, policyAcceptedAt: new Date(), policyAcceptedBy: input.email, ...(schoolType === "high-school" && !before?.advisorApproval ? { advisorApproval: "yes" } : {}) };
   await prisma.clubProfile.upsert({ where: { teamId }, create: { teamId, ...values }, update: values });
@@ -162,14 +169,14 @@ export async function activateForEvent(teamId: string, input: { schoolType: stri
  */
 export async function addPerson(teamId: string, id: string, input: { name: string; email: string; phone: string }) {
   const [f, profile, leaders] = await Promise.all([prisma.clubFundraiser.findUnique({ where: { id } }), getProfile(teamId), leadersOf(teamId, { fresh: true })]);
-  if (!f || f.teamId !== teamId || !f.sharedEventId || !["approved", "published"].includes(f.status)) throw new ClubError("That event isn't here anymore.");
+  if (!f || f.teamId !== teamId || !f.sharedEventId || !["approved", "published"].includes(f.status)) throw new ClubError("This event is no longer available.");
   const person = checkChaperone({ chaperoneName: input.name, chaperonePhone: input.phone });
   if (profile?.schoolType !== "high-school") { await prisma.clubFundraiser.update({ where: { id }, data: person }); return; }
   const email = input.email.trim().toLowerCase();
-  if (!isEmail(email)) throw new ClubError("Check your advisor's email.");
-  if (leaders.some((l) => l.email === email)) throw new ClubError("That's a club leader's email. Your advisor has to be an adult at your school.");
-  if (profile.advisorDecision === "no") throw new ClubError("Your advisor asked us to stop, so you can't change advisors yourself. Write to us.");
-  if (f.status === "published" && email !== profile.advisorEmail) throw new ClubError("Your page is already live, so write to us to change advisors.");
+  if (!isEmail(email)) throw new ClubError("Check your advisor's email address.");
+  if (leaders.some((l) => l.email === email)) throw new ClubError("That email address belongs to a club leader. Your advisor must be an adult at your school.");
+  if (profile.advisorDecision === "no") throw new ClubError("Your advisor has withdrawn approval, so your advisor can't be changed here. Please email us.");
+  if (f.status === "published" && email !== profile.advisorEmail) throw new ClubError("Your page is already live. Please email us to change your advisor.");
   const same = email === profile.advisorEmail;
   await prisma.clubProfile.update({ where: { teamId }, data: { advisorName: person.chaperoneName, advisorEmail: email, /* We're emailing them now, so they've been asked. */ ...(profile.schoolPermission === "not-asked" ? { schoolPermission: "asking" } : {}), ...(same ? {} : { advisorDecision: null, advisorDecidedAt: null, advisorDecidedBy: null }) } });
   // The wait for their answer starts now, not when the club signed up.
@@ -178,18 +185,18 @@ export async function addPerson(teamId: string, id: string, input: { name: strin
 }
 
 function checkChaperone(c: { chaperoneName: string; chaperonePhone: string }) {
-  if (c.chaperoneName.trim().length < 2) throw new ClubError("Add the name of the adult or leader who'll be with your group.");
-  if (c.chaperonePhone.replace(/\D/g, "").length < 10) throw new ClubError("Add a phone number with its area code, so we can reach them that day.");
+  if (c.chaperoneName.trim().length < 2) throw new ClubError("Add the name of the adult or leader who will attend with your group.");
+  if (c.chaperonePhone.replace(/\D/g, "").length < 10) throw new ClubError("Enter a phone number, including the area code, so we can reach them on the day of the event.");
   return { chaperoneName: c.chaperoneName.trim().slice(0, 120), chaperonePhone: c.chaperonePhone.trim().slice(0, 40) };
 }
 /** Change who's coming with the group. The advisor said yes to the last person, so they hear about it. */
 export async function changeChaperone(teamId: string, id: string, input: { chaperoneName: string; chaperonePhone: string }) {
   const f = await prisma.clubFundraiser.findUnique({ where: { id } });
-  if (!f || f.teamId !== teamId || !f.sharedEventId) throw new ClubError("That event isn't here anymore.");
+  if (!f || f.teamId !== teamId || !f.sharedEventId) throw new ClubError("This event is no longer available.");
   const next = checkChaperone(input);
   await prisma.clubFundraiser.update({ where: { id }, data: next });
   const advisor = next.chaperoneName !== f.chaperoneName ? (await getProfile(teamId))?.advisorEmail : null;
-  if (advisor) await trySendMail({ to: advisor, subject: `${f.teamName} has a new chaperone for ${f.title}`, heading: `${next.chaperoneName} is the chaperone now`, body: [`${f.teamName} changed who's going with its group to ${f.title}. It was ${f.chaperoneName}.`, "If that isn't okay with your school, you can stop the club from its page."], action: { label: "See the plan", url: `${BRIDGE_URL}/clubs/${teamId}/fundraisers/${id}` } });
+  if (advisor) await trySendMail({ to: advisor, subject: `${f.teamName} has changed who's attending ${f.title}`, heading: `${next.chaperoneName} will attend with ${f.teamName}`, body: [`${f.teamName} has changed who will accompany its group to ${f.title}.${f.chaperoneName ? ` This was previously ${f.chaperoneName}.` : ""}`, "If this doesn't work for your school, you can withdraw your approval from the club's page."], action: { label: "See the plan", url: `${BRIDGE_URL}/clubs/${teamId}/fundraisers/${id}` } });
 }
 
 // ── The event's own page ──
@@ -206,20 +213,10 @@ export async function eventBoard(e: SharedEvent, day: string) {
     const own = t?.state.fundraisers.find((y) => y.id === f.id), state = t && own ? { ...t.state, fundraisers: [own] } : null, p = state && position(state, day);
     const lastSale = dayOf(f.payments.filter((x) => x.refundedCents < x.grossCents).map((x) => x.paidAt).sort((a, b) => Number(b) - Number(a))[0]);
     const m = t && state && p ? directMessage(state, p, { first: t.leaders[0]?.name.split(" ")[0] ?? "", date: e.eventDate, months: "", welcomed: true }) : null;
-    return { f, sold, money, lastSale, approval: approvals.get(f.teamId) ?? "asking", stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : "Its leader or project isn't in Airtable anymore", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
+    return { f, sold, money, lastSale, approval: approvals.get(f.teamId) ?? "asking", stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : "Its leader or project is no longer in Airtable", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
   }).sort((a, b) => b.sold - a.sold || a.f.teamName.localeCompare(b.f.teamName));
   // Money from a page that was cancelled goes back to its buyers, so it isn't counted as raised.
   const payments = inIt.flatMap((f) => f.payments), sold = clubs.reduce((n, c) => n + c.sold, 0);
   return { clubs, sold, money: moneyFor(payments, inIt.flatMap(costsOf)), live: clubs.filter((c) => c.f.status === "published").length, spots: clubSpots(e, inIt.length), goNoGo: goNoGo(e, sold, day), left: pages.filter((f) => f.status === "cancelled").length,
     /** People to refund by hand in Givebutter. */ owed: pages.filter((f) => f.status === "cancelled").flatMap((f) => f.payments.filter((p) => p.refundedCents < p.grossCents).map((p) => ({ id: p.id, buyer: p.buyerName, club: f.teamName, cents: p.grossCents - p.refundedCents }))) };
-}
-
-/** Everyone with a ticket, from every club, for one list at the door. */
-export async function doorList(eventId: string) {
-  const pages = await prisma.clubFundraiser.findMany({ where: { sharedEventId: eventId, status: { not: "cancelled" } }, include: { payments: { include: { lines: true } } } });
-  return pages.flatMap((f) => f.payments.filter((p) => p.refundedCents < p.grossCents).flatMap((p) => p.lines.filter((l) => l.itemId).map((l) => ({ id: l.id, name: p.buyerName, club: f.teamName, quantity: l.quantity, in: !!l.fulfilledAt }))))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-export async function checkIn(eventId: string, lineId: string, here: boolean, by: string) {
-  await prisma.clubOrderLine.updateMany({ where: { id: lineId, payment: { fundraiser: { sharedEventId: eventId } } }, data: here ? { fulfilledAt: new Date(), fulfilledBy: by } : { fulfilledAt: null, fulfilledBy: null } });
 }

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s - Bridge",
   },
   description:
-    "Run your club's fundraisers, find volunteer activities, and see what you made possible.",
+    "Plan your club's fundraisers, find volunteer opportunities and track your impact.",
 };
 
 export default function RootLayout({

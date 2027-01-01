@@ -6,10 +6,10 @@ export const GIFTS = "reclFURktqDPhrNWS";
 
 export const seed = {
   People: {
-    recDirector000001: { "First Name": "Dana", "Last Name": "Director", Email: "director@example.test", "Latest Role": ["Executive Director"], Status: "Active" },
-    recTrackDirector1: { "First Name": "Tara", "Last Name": "Track", Email: "track@example.test", "Latest Role": ["Track Director"], Status: "Active" },
-    recChapterDirect1: { "First Name": "Chris", "Last Name": "Chapter", Email: "chapter@example.test", "Latest Role": ["Chapter Director"], Status: "Active" },
-    recVolunteer00001: { "First Name": "Vic", "Last Name": "Volunteer", Email: "volunteer@example.test", "Latest Role": ["Volunteer"], Status: "Active" },
+    recDirector000001: { "First Name": "Dana", "Last Name": "Director", Email: "director@example.test", "Latest Role": ["Executive Director"], "Current Roles": ["Executive Director"], Status: "Active" },
+    recTrackDirector1: { "First Name": "Tara", "Last Name": "Track", Email: "track@example.test", "Latest Role": ["Track Director"], "Current Roles": ["Track Director"], Status: "Active" },
+    recChapterDirect1: { "First Name": "Chris", "Last Name": "Chapter", Email: "chapter@example.test", "Latest Role": ["Chapter Director"], "Current Roles": ["Chapter Director"], Status: "Active" },
+    recVolunteer00001: { "First Name": "Vic", "Last Name": "Volunteer", Email: "volunteer@example.test", "Latest Role": ["Volunteer"], "Current Roles": ["Volunteer"], Status: "Active" },
     recHelper00000001: { "First Name": "Amara", "Last Name": "Okafor", Email: "helper1@example.test", Status: "Active" },
     recHelper00000002: { "First Name": "Jonah", "Last Name": "Reyes", Email: "helper2@example.test", Status: "Active" },
     recHelper00000003: { "First Name": "Priya", "Last Name": "Shah", Email: "helper3@example.test", Status: "Active" },
@@ -60,8 +60,8 @@ export const seed = {
   },
   Projects: {
     [LAB]: { "Project Name": "Build a computer lab in Nigeria", Slug: "computer-lab", Status: "Active", "Group Chat URL": "https://ig.me/j/SandboxOnly/", "Booking URL": "https://example.test/book", "Linked Center": ["recPartner0000001"], "Fundraising Goal": 20000, "Club Target": 100, "Campaign Start": "2026-12-15", "Campaign End": "2027-03-31", "Registration Open": true, Summary: "Students at this learning center share 30 computers. We're building them a lab of their own.", "Project Summary": "The center needs 250 computers and has 30. Clubs are raising $20,000 to help close the gap.", Thumbnail: photo("attLab00000000001", `${PHOTOS}/nigeria.jpg`) },
-    recProjectHoliday: { "Project Name": "Holiday support for Wasima's Orphans", Slug: "holiday-support", Status: "Active", "Linked Center": ["recPartner0000002"], Summary: "Help Wasima's center in Uganda get the supplies its students need for class.", Thumbnail: photo("attHoliday0000001", `${PHOTOS}/how-support.jpg`) },
-    recProjectWinter1: { "Project Name": "Christmas gifts for Amina's Orphans", Status: "Active", "Linked Center": ["recPartner0000001"], Summary: "Clubs are raising money for Christmas gifts for the children in Nsukka." },
+    recProjectHoliday: { "Project Name": "Holiday support for Wasima's Orphans", Slug: "holiday-support", Status: "Active", "Registration Open": true, "Linked Center": ["recPartner0000002"], Summary: "Help Wasima's center in Uganda get the supplies its students need for class.", Thumbnail: photo("attHoliday0000001", `${PHOTOS}/how-support.jpg`) },
+    recProjectWinter1: { "Project Name": "Christmas gifts for Amina's Orphans", Status: "Active", "Registration Open": true, "Linked Center": ["recPartner0000001"], Summary: "Clubs are raising money for Christmas gifts for the children in Nsukka." },
     rec7DT2ErkNy30Ekf: { "Project Name": "School supplies for Emmanuel's Orphans", Status: "Completed", "Linked Center": ["recPartner0000003"], Summary: "Help Emmanuel's center in Uganda get the supplies its students need for class.", "Impact Report": "280", Thumbnail: photo("attEmmanuel000001", `${PHOTOS}/mlsf.jpg`) },
     rectGEGtmhox34xT4: { "Project Name": "School supplies for Martina's Students", Status: "Completed", "Linked Center": ["recPartner0000001"], "Project Summary": "480 books, 200 care items, 100 school supplies, $800+", "Impact Report": "192", Thumbnail: photo("attSupply00000001", `${PHOTOS}/how-mobilize.jpg`) },
     recST5oEjd6o9GOwv: { "Project Name": "Care supplies for 100 Bronx kids", Status: "Completed", "Project Summary": "$300 in care supplies packed into 100 kits, and the remaining boxes delivered.", Thumbnail: photo("attCare0000000001", `${PHOTOS}/how-equip.jpg`) },
@@ -116,5 +116,6 @@ export const seed = {
   "Liaisons History": { recLiaisonTerm001: { Liaison: ["recLiaison0000001"], Division: "Michigan" } },
   Advisors: { recAdvisor0000001: { Name: "Avery Advisor", Email: "advisor@example.test" } },
   "Advisors History": { recAdvisorTerm001: { Advisor: ["recAdvisor0000001"], Team: ["recTeamReturning1"], "Start Date": "2026-11-05", Verification: "Approved" } },
-  "Group Chats": {}, "Team Chats": {},
+  "Team Chats": {},
+  Fundraisers: {},
 };

@@ -1,3 +1,4 @@
+import { BRAND } from "@omelora/sunrise/brand";
 import type { HoursRequest } from "@/lib/airtable";
 import { formatDate, formatHours } from "./format";
 
@@ -14,7 +15,7 @@ type CertificateProps = {
 export function Certificate({ firstName, lastName, role, tracks, rows, total, printedAt }: CertificateProps) {
   return (
     <div id="hours-certificate" className="hidden bg-white p-8 text-black">
-      <div className="flex items-start justify-between"><p className="text-lg italic">Omelora Volunteer Program</p><div className="text-right text-sm"><p>Page 1 of 1</p><p>{printedAt}</p></div></div>
+      <div className="flex items-start justify-between"><p className="text-lg italic">{BRAND.name} Volunteer Program</p><div className="text-right text-sm"><p>Page 1 of 1</p><p>{printedAt}</p></div></div>
       <table className="mt-8 w-full border-collapse text-sm">
         <thead><tr className="text-gray-500"><th className="w-1/2 pb-2 text-left font-normal">Job</th><th className="pb-2 text-left font-normal">Start</th><th className="pb-2 text-right font-normal">Hours</th></tr></thead>
         <tbody>

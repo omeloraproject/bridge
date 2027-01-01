@@ -1,10 +1,6 @@
 import type { ClaimedActivity } from "@/lib/airtable";
 
-export type PendingCounts = {
-  applications: number;
-  hours: number;
-  activitiesInProgress: number;
-};
+export type { PendingReviewCounts as PendingCounts } from "@/lib/airtable";
 
 export type HoursSummary = {
   approvedThisMonth: number;

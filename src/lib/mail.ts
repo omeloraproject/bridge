@@ -15,7 +15,7 @@ function html(m: Mail) {
 ${m.body.map(p).join("\n")}
 ${m.code ? `<p style="margin:8px 0 28px;padding:22px 12px;background:#eaf5ff;border-radius:14px;text-align:center;font-family:Menlo,Consolas,monospace;font-size:38px;line-height:1.2;font-weight:700;letter-spacing:3px;white-space:nowrap;color:#111111;-webkit-user-select:all;user-select:all">${m.code}</p>` : ""}
 ${m.action ? `<p style="margin:8px 0 28px"><a href="${esc(m.action.url)}" style="display:inline-block;background:#0094ff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:600;padding:15px 26px;border-radius:999px">${esc(m.action.label)}</a></p>` : ""}
-<p style="margin:0;padding-top:20px;border-top:1px solid #e8e8e5;font-size:14px;line-height:1.6;color:#555555">${esc(m.footer ?? `Questions? Reply to this email or write to ${BRAND.email}.`)}</p>
+<p style="margin:0;padding-top:20px;border-top:1px solid #e8e8e5;font-size:14px;line-height:1.6;color:#555555">${esc(m.footer ?? `If you have any questions, reply to this email or contact ${BRAND.email}.`)}</p>
 </td></tr></table></td></tr></table></body></html>`;
 }
 const text = (m: Mail) => [m.heading, ...m.body, m.code, m.action && `${m.action.label}: ${m.action.url}`, m.footer].filter(Boolean).join("\n\n");

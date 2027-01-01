@@ -6,6 +6,7 @@ export const KIND_LABEL: Record<Kind, string> = { ticketed: "Ticketed event", pr
 
 export const STATUSES = ["draft", "in_review", "changes_requested", "approved", "published", "ended", "cancelled"] as const;
 export type Status = (typeof STATUSES)[number];
+export const COST_LABEL: Record<string, string> = { requested: "Under review", approved: "Approved", paid: "Paid", declined: "Not approved" };
 export const STATUS_LABEL: Record<Status, string> = {
   draft: "Draft", in_review: "In review", changes_requested: "Changes needed", approved: "Approved",
   published: "Live", ended: "Finished", cancelled: "Cancelled",
@@ -44,6 +45,8 @@ export const longDate = (date: string) => new Intl.DateTimeFormat("en-US", { tim
 export const shortDate = (date: string | Date) => new Intl.DateTimeFormat("en-US", { timeZone: typeof date === "string" ? "UTC" : "America/New_York", month: "short", day: "numeric", year: "numeric" }).format(new Date(date));
 /** "18:00" as "6 PM". */
 export const clock = (time: string) => { const [h, m] = time.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
+/** "12 PM to 3 PM", or only when it starts. */
+export const hours = (e: { startTime: string | null; endTime: string | null }) => (e.startTime ? clock(e.startTime) + (e.endTime ? ` to ${clock(e.endTime)}` : "") : "");
 export const isEmail = (text: string) => text.length <= 200 && /^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[^\s@<>"',;:]+$/.test(text);
 
 /** "Riverside Key Club: Cookie Box Preorder". Skips the club's name if they already typed it. */
@@ -68,47 +71,47 @@ export type Problem = { field: string; message: string };
 export function problems(draft: Draft, project: { start?: string; end?: string }, today: string): Problem[] {
   const out: Problem[] = [];
   const need = (field: string, ok: unknown, message: string) => { if (!ok) out.push({ field, message }); };
-  need("title", draft.title.trim().length >= 4 && draft.title.length <= 90, "Give it a name between 4 and 90 characters.");
-  need("description", draft.description.trim().length >= 40, "Write a sentence or two about what's happening and why your club is doing it.");
-  need("buttonText", draft.buttonText.length <= BUTTON_MAX, `Keep the button to ${BUTTON_MAX} letters or fewer.`);
-  need("contactEmail", isEmail(draft.contactEmail), "Add an email where we can send you buyers' questions.");
-  need("goalCents", draft.goalCents > 0, "Set a goal.");
+  need("title", draft.title.trim().length >= 4 && draft.title.length <= 90, "Enter a name between 4 and 90 characters.");
+  need("description", draft.description.trim().length >= 40, "Add a sentence or two describing your fundraiser and why it matters to your club.");
+  need("buttonText", draft.buttonText.length <= BUTTON_MAX, `Button text must be ${BUTTON_MAX} characters or fewer.`);
+  need("contactEmail", isEmail(draft.contactEmail), "Add an email address where we can forward supporters' questions.");
+  need("goalCents", draft.goalCents > 0, "Enter a goal.");
 
   const within = (field: string, date: string, what: string) => {
     if (!date) return;
     if (!isDate(date)) return void out.push({ field, message: `Check the ${what}.` });
     if (date < today) out.push({ field, message: `The ${what} has already passed.` });
-    else if ((project.start && date < project.start) || (project.end && date > project.end)) out.push({ field, message: `The ${what} has to be while the project is open.` });
+    else if ((project.start && date < project.start) || (project.end && date > project.end)) out.push({ field, message: `The ${what} must fall within the project's dates.` });
   };
   if (draft.kind === "ticketed") {
-    need("eventDate", draft.eventDate, "Pick a date.");
+    need("eventDate", draft.eventDate, "Choose a date.");
     need("startTime", isTime(draft.startTime), "Add a start time.");
-    need("location", draft.location.trim(), "Say where it is.");
+    need("location", draft.location.trim(), "Add a location.");
   }
-  if (draft.kind === "donation") need("eventDate", draft.eventDate, "Pick the last day people can give.");
+  if (draft.kind === "donation") need("eventDate", draft.eventDate, "Choose the last day to donate.");
   if (draft.kind === "product") {
-    need("orderDeadline", draft.orderDeadline, "Pick the last day to order.");
-    need("pickup", draft.pickup.trim(), "Tell buyers when and where to pick up.");
-    if (isDate(draft.orderDeadline) && isDate(draft.eventDate) && draft.orderDeadline > draft.eventDate) out.push({ field: "orderDeadline", message: "Orders have to close on or before pickup day." });
+    need("orderDeadline", draft.orderDeadline, "Choose the last day to order.");
+    need("pickup", draft.pickup.trim(), "Add details about when and where to pick up orders.");
+    if (isDate(draft.orderDeadline) && isDate(draft.eventDate) && draft.orderDeadline > draft.eventDate) out.push({ field: "orderDeadline", message: "The order deadline must be on or before the pickup day." });
   }
   within("eventDate", draft.eventDate, draft.kind === "product" ? "pickup day" : draft.kind === "donation" ? "last day to give" : "event date");
   within("orderDeadline", draft.orderDeadline, "order deadline");
-  if (isTime(draft.startTime) && isTime(draft.endTime) && draft.endTime <= draft.startTime) out.push({ field: "endTime", message: "The end time has to be after the start time." });
+  if (isTime(draft.startTime) && isTime(draft.endTime) && draft.endTime <= draft.startTime) out.push({ field: "endTime", message: "The end time must be after the start time." });
 
   if (draft.kind !== "donation") {
-    need("cancellation", draft.cancellation.trim(), "Say what happens if it's cancelled or someone can't make it.");
+    need("cancellation", draft.cancellation.trim(), "Explain what happens if the event is cancelled or a guest can't attend.");
     need("items", draft.items.length > 0, draft.kind === "ticketed" ? "Add at least one ticket." : "Add at least one product.");
     const names = new Set<string>();
     for (const item of draft.items) {
       const name = item.name.trim().toLowerCase();
       if (!name) out.push({ field: "items", message: "Every item needs a name." });
       // Payments come back with the item's name, so two the same couldn't be told apart.
-      else if (names.has(name)) out.push({ field: "items", message: `Two items are called “${item.name.trim()}”. Give each its own name.` });
+      else if (names.has(name)) out.push({ field: "items", message: `Two items are named “${item.name.trim()}”. Please give each one a unique name.` });
       names.add(name);
       if (!(item.priceCents >= 100)) out.push({ field: "items", message: `Set a price of at least $1 for ${item.name.trim() || "each item"}.` });
-      if (item.quantity !== null && !(Number.isSafeInteger(item.quantity) && item.quantity > 0)) out.push({ field: "items", message: `Check how many ${item.name.trim() || "items"} you have.` });
+      if (item.quantity !== null && !(Number.isSafeInteger(item.quantity) && item.quantity > 0)) out.push({ field: "items", message: `Check the quantity for ${item.name.trim() || "each item"}.` });
     }
-    if (draft.kind === "ticketed") need("items", draft.items.every((i) => i.quantity !== null), "Say how many people fit, so you can't oversell.");
+    if (draft.kind === "ticketed") need("items", draft.items.every((i) => i.quantity !== null), "Enter your capacity so that tickets aren't oversold.");
   }
   return out;
 }

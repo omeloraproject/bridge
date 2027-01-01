@@ -31,8 +31,8 @@ export function submissionValidationError(
 ): string | null {
   if (!submissions.length || (target && submissions.length !== target)) {
     return target
-      ? `Save all ${target} required submissions before requesting hours. You have saved ${submissions.length} of ${target}.`
-      : "Save at least one submission before requesting hours.";
+      ? `Please save all ${target} required submissions before requesting hours. You've saved ${submissions.length} so far.`
+      : "Please save at least one submission before requesting hours.";
   }
   if (format !== "Text" && format !== "File") return "This activity needs a submission format before work can be submitted.";
   if (submissions.some((submission) => format === "Text"

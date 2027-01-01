@@ -1,6 +1,7 @@
 import { revalidateTag, unstable_cache } from "next/cache";
 
 const AIRTABLE_API_URL = process.env.AIRTABLE_API_URL || "https://api.airtable.com/v0";
+const AIRTABLE_UPLOAD_URL = process.env.AIRTABLE_UPLOAD_URL || "https://content.airtable.com/v0";
 
 export type AirtableAttachment = {
   id?: string;
@@ -197,6 +198,38 @@ export async function updateRecord(table: string, id: string, fields: Record<str
   }
   invalidateTable(table);
   return (await response.json()) as { id: string; fields: Record<string, unknown> };
+}
+
+/** Add one file to a record, after any it already has. Airtable takes up to 5 MB. */
+export async function uploadAttachment(table: string, id: string, field: string, file: { name: string; type: string; bytes: Buffer }) {
+  const { apiKey, baseId } = getConfig();
+  const response = await fetch(`${AIRTABLE_UPLOAD_URL}/${baseId}/${id}/${encodeURIComponent(field)}/uploadAttachment`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ contentType: file.type, filename: file.name, file: file.bytes.toString("base64") }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`Airtable ${table} upload failed (${response.status}): ${await response.text()}`);
+  invalidateTable(table);
+}
+
+/** The same change to several records. Airtable takes ten at a time. */
+export async function updateRecords(table: string, ids: string[], fields: Record<string, unknown>) {
+  const { apiKey, baseId } = getConfig();
+  try {
+    for (let i = 0; i < ids.length; i += 10) {
+      const response = await fetch(`${AIRTABLE_API_URL}/${baseId}/${encodeURIComponent(table)}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ records: ids.slice(i, i + 10).map((id) => ({ id, fields })) }),
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Airtable ${table} update failed (${response.status}): ${await response.text()}`);
+    }
+  } finally {
+    // Some may have saved even if a later group didn't.
+    invalidateTable(table);
+  }
 }
 
 /** Reserve a retry key without overwriting any existing work or review status. */
