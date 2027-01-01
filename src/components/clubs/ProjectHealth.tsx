@@ -64,7 +64,8 @@ export function ProjectSummary({ card: c, links }: { card: ProjectCard; links?: 
 /** One project at a glance: how it's going, the money by date, and the fundraisers behind it. */
 export function ProjectHealth({ card: c, links }: { card: ProjectCard; /** Only for people who can open the clubs pages. */ links?: boolean }) {
   const look = LOOK[c.light], over = c.project.status === "Completed", unknown = over && !c.raisedCents && !c.finished && !c.reportedCents, goal = c.project.goal * 100, notes = [
-    c.reportedCents ? `Clubs have reported another ${dollars(c.reportedCents)} that we haven't received yet.` : "",
+    c.reportedCents ? `Another ${dollars(c.reportedCents)} has been reported, and we haven't confirmed that it arrived.` : "",
+    c.uncosted.count ? `${dollars(c.uncosted.cents)} isn't in the total after costs, because ${c.uncosted.count === 1 ? "one fundraiser doesn't" : `${c.uncosted.count} fundraisers don't`} have Money Spent filled in on Airtable.` : "",
     c.small ? `${c.small} closed without enough tickets or payments to count, so ${c.small === 1 ? "it isn't" : "they aren't"} counted.` : "",
     c.quiet ? `${c.quiet} ${c.quiet === 1 ? "club" : "clubs"} registered but never submitted a result.` : "",
   ].filter(Boolean);

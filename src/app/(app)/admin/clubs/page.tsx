@@ -26,7 +26,7 @@ const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(
 /** Everything waiting on staff as one list, then each Fundraiser we're running, then the plan. */
 export default async function ToDoPage({ searchParams }: { searchParams: Promise<{ today?: string; plan?: string }> }) {
   const { today, plan } = await searchParams, day = pretendToday(today ?? null);
-  const [, cards, shared, { registrations, fundraisers, costs, ask, quiet, count: todo }] = await Promise.all([staffPage(), projectCards(day), sharedFundraisers(), staffTodo(day)]);
+  const [, cards, shared, { registrations, fundraisers, costs, ask, quiet, photos, count: todo }] = await Promise.all([staffPage(), projectCards(day), sharedFundraisers(), staffTodo(day)]);
   // Clubs in each one that you'd want to message today, by the same rule as its own page.
   const follow = await Promise.all(shared.map(async (x) => { const e = x.status === "open" ? await findEvent(x.slug) : null; return e ? (await eventBoard(e, day)).clubs.filter((c) => c.trouble).length : 0; }));
   const steps = planFor(cards, day, shared), now = upNext(steps, day), later = steps.filter((x) => !now.includes(x));
@@ -49,6 +49,7 @@ export default async function ToDoPage({ searchParams }: { searchParams: Promise
           return clubs.length > 3 ? [<Row key={card.project.id} link={Link} href={list} title={`Contact ${clubs.length} clubs about their results`} text={card.project.name} />]
             : clubs.map((c) => <Row key={c.participationId} link={Link} href={`${list}&club=${c.teamId}#club-${c.teamId}`} title={`Contact ${c.name}`} text={<Facts items={[c.line, card.project.name]} />} />);
         })}
+        {photos.map((e) => <Row key={e.slug} link={Link} href={`/admin/clubs/events/${e.slug}#photos`} title={`${e.clubs} ${e.clubs === 1 ? "club hasn't" : "clubs haven't"} sent photos`} text={e.title} />)}
         {quiet ? <Row link={Link} href="/admin/clubs/links" title={`Follow up with ${quiet} invited ${quiet === 1 ? "club" : "clubs"}`} text="Their links were sent at least a week ago, and they haven't joined." /> : null}
       </ul> : null}
 

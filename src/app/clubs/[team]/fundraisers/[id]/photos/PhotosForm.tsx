@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ImagePlus, X } from "lucide-react";
 import { Choices, DraftNote, Field, FormAlert, FormIntro, FormPage, FormSection, SubmitArea, useFormDraft } from "@omelora/sunrise/forms";
 import { MAX_FEEDBACK, MAX_PHOTO_BYTES, MAX_PHOTOS, PHOTO_SIDE } from "@/lib/clubs/photo-rules";
-import { finish } from "./actions";
+import { finish, removeSent } from "./actions";
 
 type Photo = { key: string; blob: Blob; preview: string };
 const count = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
@@ -23,9 +23,9 @@ async function shrink(file: File): Promise<Blob> {
   throw new Error("Too large");
 }
 
-export function PhotosForm({ team, id, about, back, sent }: { team: string; id: string; about: string; back: string; sent: { photos: number; feedback: string } }) {
+export function PhotosForm({ team, id, about, back, sent }: { team: string; id: string; about: string; back: string; sent: { files: { id: string; src: string }[]; feedback: string } }) {
   const form = useRef<HTMLFormElement>(null), picker = useRef<HTMLInputElement>(null), sending = useRef(false), shown = useRef<Photo[]>([]);
-  const [photos, setPhotos] = useState<Photo[]>([]), [already, setAlready] = useState(sent.photos);
+  const [photos, setPhotos] = useState<Photo[]>([]), [saved, setSaved] = useState(sent.files), [justSent, setJustSent] = useState(0), already = saved.length + justSent;
   const [busy, setBusy] = useState(""), [opening, setOpening] = useState(false), [error, setError] = useState(""), [photoError, setPhotoError] = useState(""), [done, setDone] = useState(false);
   const room = MAX_PHOTOS - already - photos.length;
   // Photos stay out of the draft on purpose: this may be a shared school computer.
@@ -43,6 +43,14 @@ export function PhotosForm({ team, id, about, back, sent }: { team: string; id: 
   }
   const remove = (p: Photo) => { setPhotoError(""); URL.revokeObjectURL(p.preview); setPhotos((now) => now.filter((x) => x.key !== p.key)); };
 
+  async function takeBack(x: { id: string }) {
+    if (sending.current || !window.confirm("Remove this photo? We'll delete our copy.")) return;
+    sending.current = true; setBusy("Removing…"); setPhotoError("");
+    try { const result = await removeSent(team, id, x.id); if (result?.error) setPhotoError(result.error); else setSaved((now) => now.filter((y) => y.id !== x.id)); }
+    catch { setPhotoError("We couldn't remove that photo. Please check your connection and try again."); }
+    finally { sending.current = false; setBusy(""); }
+  }
+
   async function send() {
     if (sending.current || opening) return;
     const data = new FormData(form.current!), feedback = String(data.get("feedback") ?? "");
@@ -57,7 +65,7 @@ export function PhotosForm({ team, id, about, back, sent }: { team: string; id: 
         if (res.type === "opaqueredirect" || res.status === 401) return setError("You've been signed out. Please sign in again in another tab, then select Send. Your photos are still here.");
         const answer = await res.json().catch(() => null) as { ok?: true; error?: string } | null;
         if (!answer?.ok) return setError(`${answer?.error ?? "We couldn't upload that photo."} ${n ? `${count(n)} sent so far, and the rest are still here.` : "Your photos are still here."}`);
-        remove(p); setAlready((x) => x + 1);
+        remove(p); setJustSent((x) => x + 1);
       }
       setBusy("Saving…");
       const result = await finish(team, id, feedback);
@@ -81,6 +89,11 @@ export function PhotosForm({ team, id, about, back, sent }: { team: string; id: 
         <fieldset disabled={!!busy} className="m-0 min-w-0 border-0 p-0">
           <FormSection>
             <Field label="Photos" description={already ? `You've already sent ${count(already)}. ${room + photos.length > 0 ? `You can send ${room + photos.length} more.` : "That's the most we can accept for one event."}` : `Choose up to ${MAX_PHOTOS}. Group photos and candid moments both work well.`}>{(p) => <div className="flex flex-col gap-3">
+              {saved.length ? <ul aria-label="Photos you've sent" className="m-0 grid list-none grid-cols-3 gap-3 p-0 sm:grid-cols-4">{saved.map((x, n) => <li key={x.id} className="relative m-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={x.src} alt={`Sent photo ${n + 1}`} className="block aspect-square w-full rounded-xl object-cover" />
+                <button type="button" aria-label={`Remove sent photo ${n + 1}`} onClick={() => void takeBack(x)} className="absolute right-1 top-1 flex size-11 items-center justify-center"><span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white"><X className="size-4" aria-hidden /></span></button>
+              </li>)}</ul> : null}
               {photos.length ? <ul className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3">{photos.map((x, n) => <li key={x.key} className="relative m-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={x.preview} alt={`Photo ${n + 1} to send`} className="block aspect-square w-full rounded-xl object-cover" />

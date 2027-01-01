@@ -1,18 +1,20 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { costsOf, median, moneyFor } from "./domain";
+import { median, moneyFor } from "./domain";
 import { isIn } from "./event-rules";
+import { isVerified, otherMoney } from "./other-money";
+import { addUp, keptById } from "./project-money";
 import { clubsNamed, allProjects, links, num, read, str } from "./records";
 
 const DAY = 86_400_000;
 
 /** How the season is going. Counts clubs and dollars, never people. */
 export async function seasonNumbers() {
-  const [registrations, events, fundraisers, projects, history] = await Promise.all([
+  const [registrations, events, fundraisers, projects, history, lines] = await Promise.all([
     prisma.clubRegistration.findMany({ select: { status: true, teamId: true, verifiedAt: true } }),
     prisma.clubEvent.findMany({ select: { kind: true, actor: true, teamId: true, fundraiserId: true } }),
-    prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"),
-  ]);
+    prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"), otherMoney(),
+  ]), kept = keptById(fundraisers);
   // A cancelled page's money goes back to its buyers, so it was never raised.
   const counted = fundraisers.filter(isIn);
   const teams = (kind: string) => new Set(events.filter((e) => e.kind === kind && e.teamId).map((e) => e.teamId!));
@@ -29,7 +31,8 @@ export async function seasonNumbers() {
   const inPast = new Set(history.filter((h) => !open.has(links(h.fields.Project)[0])).flatMap((h) => links(h.fields.Team)));
   const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–"), days = (list: number[]) => { const m = median(list); return m === null ? "–" : m < 1 ? "Under a day" : `${Math.round(m)} ${Math.round(m) === 1 ? "day" : "days"}`; };
   return {
-    money: moneyFor(counted.flatMap((f) => f.payments), counted.flatMap(costsOf)),
+    /** Paid through Bridge. The net adds up to the clubs' own, to the cent. */ money: { ...moneyFor(counted.flatMap((f) => f.payments)), net: counted.reduce((n, f) => n + (kept.get(f.id) ?? 0), 0) },
+    /** From fundraisers for several projects, or none, so no one project can be credited with it. */ shared: addUp(lines.filter((l) => !projects.some((p) => p.id === l.projectId))),
     projected: fundraisers.filter((f) => ["in_review", "approved", "published"].includes(f.status)).reduce((n, f) => n + f.goalCents, 0),
     averagePerClub: earning.size ? Math.round(total / earning.size) : null,
     rows: [
@@ -41,25 +44,26 @@ export async function seasonNumbers() {
       ["Unable to join due to online payments", events.filter((e) => e.kind === "policy_declined").length],
       ["Clubs in an open project that have taken part before", share([...inOpen].filter((t) => inPast.has(t)).length, inOpen.size)],
     ].filter(([, value]) => value && value !== "–" && value !== "0%") as [string, string | number][],
-    byProject: projects.map((p) => { const own = counted.filter((f) => f.projectId === p.id); return { project: p, clubs: new Set(history.filter((h) => links(h.fields.Project).includes(p.id)).flatMap((h) => links(h.fields.Team))).size, live: own.filter((f) => f.status === "published").length, money: moneyFor(own.flatMap((f) => f.payments), own.flatMap(costsOf)) }; }),
+    byProject: projects.map((p) => { const own = counted.filter((f) => f.projectId === p.id); return { project: p, clubs: new Set(history.filter((h) => links(h.fields.Project).includes(p.id)).flatMap((h) => links(h.fields.Team))).size, live: own.filter((f) => f.status === "published").length }; }),
   };
 }
 
-/** Phase 1 clubs that told us they raised more than has arrived. Compares their word with verified donations. */
-/** Everything clubs reported that we haven't received. */
+/** Everything reported that we haven't received. */
 export const owedCents = (rows: { reported: number; received: number }[]) => rows.reduce((n, o) => n + o.reported - o.received, 0);
+/** Clubs that told us they raised more than has arrived, by our verified donations, and amounts in Airtable that nobody has confirmed. */
 export async function outstanding() {
   const [history, pages, donations, clubs, projects, own] = await Promise.all([read("Teams History"), read("Team Fundraisers"), read("Donations"), read("Teams History").then((all) => clubsNamed(all.filter((h) => num(h.fields["Reported Cents"])).flatMap((h) => links(h.fields.Team)))), allProjects(), prisma.clubFundraiser.findMany({ where: { airtableId: { not: null } }, select: { airtableId: true } })]);
-  const events = await prisma.clubEvent.findMany({ where: { kind: { in: ["money_arrived", "money_undone"] } }, orderBy: { at: "asc" } });
+  const [events, lines] = await Promise.all([prisma.clubEvent.findMany({ where: { kind: { in: ["money_arrived", "money_undone"] } }, orderBy: { at: "asc" } }), otherMoney()]);
   const phase2 = new Set(own.map((f) => f.airtableId));
-  return history.flatMap((h) => {
+  const typed = lines.filter((l) => !l.received && l.cents).map((l) => ({ id: l.id, teamId: "", club: l.name, projectId: l.projectId ?? "", project: projects.find((p) => p.id === l.projectId)?.name ?? "Not credited to one project", reported: l.cents, received: 0, submitted: "" }));
+  return [...typed, ...history.flatMap((h) => {
     const reported = num(h.fields["Reported Cents"]);
     if (!reported) return [];
     const mine = new Set(pages.filter((p) => !phase2.has(p.id) && links(p.fields["Teams History"]).includes(h.id)).map((p) => p.id));
-    const received = Math.round(donations.filter((d) => str(d.fields.Status) === "Verified" && !str(d.fields["Refunded At"]) && links(d.fields["Linked Team Project"]).some((id) => mine.has(id))).reduce((n, d) => n + num(d.fields.Value) * 100, 0));
+    const received = Math.round(donations.filter((d) => isVerified(d.fields) && links(d.fields["Linked Team Project"]).some((id) => mine.has(id))).reduce((n, d) => n + num(d.fields.Value) * 100, 0));
     const teamId = links(h.fields.Team)[0];
     // Staff already saw this money arrive.
     if (events.filter((e) => e.teamId === teamId && e.projectId === links(h.fields.Project)[0]).pop()?.kind === "money_arrived") return [];
     return reported > received ? [{ id: h.id, teamId, club: clubs.find((c) => c.id === teamId)?.name ?? "A club", projectId: links(h.fields.Project)[0] ?? "", project: projects.find((p) => p.id === links(h.fields.Project)[0])?.name ?? "", reported, received, submitted: str(h.fields["Funds Submitted"]) }] : [];
-  }).sort((a, b) => b.reported - b.received - (a.reported - a.received));
+  })].sort((a, b) => b.reported - b.received - (a.reported - a.received));
 }

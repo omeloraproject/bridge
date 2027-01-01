@@ -19,7 +19,7 @@ export default async function EventsPage() {
       <div className="-mb-4"><Link className={buttonClasses({})} href="/admin/clubs/events/new">New fundraiser</Link></div>
       {events.length ? <Rows>{events.map((e) => {
         const clubs = e.fundraisers.filter(isIn), payments = clubs.flatMap((f) => f.payments);
-        return <Row key={e.id} link={Link} href={`/admin/clubs/events/${e.slug}`} title={e.title} text={<Facts items={[longDate(e.eventDate), `${clubs.length} Team ${clubs.length === 1 ? "Fundraiser" : "Fundraisers"}`, `${ticketsSold(payments)} tickets`, dollars(moneyFor(payments).collected)]} />} side={<StatusBadge status={EVENT_LABEL[e.status]} />} />;
+        return <Row key={e.id} link={Link} href={`/admin/clubs/events/${e.slug}`} title={e.title} text={<Facts items={[longDate(e.eventDate), `${clubs.length} Team ${clubs.length === 1 ? "Fundraiser" : "Fundraisers"}`, `${ticketsSold(payments)} tickets`, `${dollars(moneyFor(payments).collected)} online`]} />} side={<StatusBadge status={EVENT_LABEL[e.status]} />} />;
       })}</Rows> : <p className="text-base text-muted-foreground">No fundraisers yet.</p>}
       <section className="flex flex-col gap-3"><SectionTitle>Solo fundraisers</SectionTitle>
         <Rows><Row link={Link} href="/admin/clubs/fundraisers" title="Fundraisers clubs plan themselves" text="For clubs that would rather host their own than join one of ours." side={String(solo)} />

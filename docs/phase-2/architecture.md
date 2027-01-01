@@ -26,34 +26,58 @@ Summaries flow one way, from Postgres to Airtable:
 | The registration is approved | Teams (if new), Captains, Captains History, Teams History |
 | A fundraiser is published | a Team Fundraisers row with its slug and Givebutter campaign ID |
 | A payment succeeds | a Donations row, exactly as in Phase 1, so public totals keep working |
-| A shared event opens, changes, gains a club or closes, and once a day | one Fundraisers row, found by `Bridge Event` (the event's slug): dates, place, status, clubs, goal, money and attendance. Each club's Team Fundraisers row gets `Collected Online` and `People Who Came` |
+| A shared event opens, changes, gains a club or closes, and once a day | one Fundraisers row, found by `Bridge Event` (the event's slug): dates, place, status, clubs, goal, money and attendance. Each club's Team Fundraisers row gets `Collected Online`, `Kept Online` and `People Who Came`. Solo fundraisers get the two money fields once a day |
 
 Bridge never writes a Fundraisers row's Summary, Photos, Photo Permission, Notes, Other Money or Other Costs. Those belong
 to people (`src/lib/clubs/event-record.ts`). Cash taken at the door goes in Other Money, because Bridge replaces Money
-Raised with what was paid online. Bridge fills in Money Status only when it's blank and every online payment has reached
-the bank. A name someone typed stays, and so does a head count that's higher than the door list.
+Raised with what was paid online. Bridge fills in Money Status only when it's blank, every online payment has reached the
+bank and there's no Other Money. If someone adds cash after that, Bridge changes its own Received to Reported, once, so a
+person confirms the cash. An answer a person chose always stays. A name someone typed stays, and so does a head count that's higher than the door list.
 
 `Bridge Last Saved` is a note Bridge keeps for itself on the row. It records what Bridge wrote last time, so a later run
 can tell its own values from a person's and finish an edit that was made while Airtable was down. Please don't edit it.
 
 Ticketed and multi-club events start in Bridge, which makes their Fundraisers row. Never add a second row for one by hand.
-If a row with no `Bridge Event` has the same start date and shares a club or project, the event's page shows a warning
+If a row with no `Bridge Event` has the same start date and shares a club, a project or a similar name, the event's page
+shows a warning
 with a link to it. Bridge never merges or deletes rows.
 
 These totals are formulas and rollups in Airtable, and Bridge doesn't write them:
 
 | Table | Totals | Views |
 | --- | --- | --- |
-| Fundraisers | Total Raised (Money Raised plus Other Money), Project Count, Clubs Add Up To, Still Needed (also flags a total that doesn't match its Team Fundraisers) | |
-| Team Fundraisers | Club Total, Projects in Fundraiser | Money by project |
-| Projects | Raised by Our Fundraisers, Raised by Clubs, Total Raised by Fundraisers | Money raised, Okay to post |
+| Fundraisers | Total Raised (Money Raised plus Other Money), Money Kept (less Money Spent and Other Costs), Project Count, Clubs Add Up To, Still Needed (also flags a total that doesn't match its Team Fundraisers) | Project money by year |
+| Team Fundraisers | Club Total, Club Kept (Kept Online plus Money Collected, less Money Spent), Projects in Fundraiser | Money by project |
+| Projects | Raised by Our Fundraisers, Raised by Clubs, Total Raised by Fundraisers, and the same three for what was kept | Money raised, Okay to post |
 | Partnerships | | Okay to post |
 
 Other Money on an event with several projects isn't split between them. A refund can take a day to appear in Airtable.
 
+**Goal** is the ticket target times what one ticket leaves after the venue's planned cost and our sponsor's 7%. It stays as
+it was once the event's day has passed, so the venue's final bill changes Money Kept and never the goal.
+
+**Kept Online** is a club's Collected Online less its venue, processing and sponsor costs, and 0 when it canceled. The
+sponsor's share is worked out once for the event and split to the cent (`keptOnline` in `src/lib/clubs/project-money.ts`), so
+the clubs always add up to Money Raised less Money Spent.
+
+**Bridge shows the same totals as Airtable.** The event's page, the project cards and Results add what only Airtable knows:
+Other Money, Other Costs and fundraisers entered by hand (`otherMoney` in `src/lib/clubs/other-money.ts`). The same rules
+apply as in Airtable's formulas. A canceled row doesn't count. A row with one project counts in full, less what Bridge already
+has for its clubs. With several projects, each club counts toward its own, and anything left over is shown as not credited to
+one project. Money counts as raised when Money Status is Received, and as reported until then. Airtable's project totals
+include both. Like Money Kept, nothing counts as kept until Money Spent is filled in. Edits made in Airtable take up to a
+minute to show.
+
+**Photo Permission** left blank means nobody has asked yet, so the photo must not be posted. That's true in every table.
+Programs also has an optional End Date, for programs longer than a day.
+
+If Airtable is down when an event changes, the change is still saved in Bridge. The event's page says Airtable is behind and
+has a button to update it. The daily run catches up too.
+
 **After an event.** Once the day has passed, only the venue's cost per ticket can still change, from the event's page. Each
 club's total and both Airtable tables follow. Photos and feedback are logged apart (`photos_sent`, `feedback_sent`), so a
-club that only left a comment is still asked for photos. The event's page reads the photos fresh from Airtable, because
+club that only left a comment is still asked for photos, and To do lists the event for 14 days. A club can see and remove
+photos it has sent. The event's page reads the photos fresh from Airtable, because
 Airtable's links to them expire.
 
 ## The journey

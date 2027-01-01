@@ -16,7 +16,9 @@ import { advise, askEachTime, join, setReminders } from "./actions";
 import { getProfile } from "@/lib/clubs/fundraisers";
 import { fundraiserState, remindersOff } from "@/lib/clubs/reminders";
 import { planOf } from "@/lib/clubs/registration";
+import { keptFor } from "@/lib/clubs/other-money";
 import { whoSent } from "@/lib/clubs/photos";
+import { withKept } from "@/lib/clubs/project-money";
 import { FUNDRAISE_URL, groupChat, publicPage, SITE_URL } from "@/lib/urls";
 
 export const dynamic = "force-dynamic";
@@ -67,7 +69,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     advisorChecks: !!advisorChecks(profile), schoolOk: profile?.schoolPermission === "yes", joinedOn: current.start, activatedOn: null, remindersOff: false, fundraisers: fundraisers.filter((f) => f.projectId === current.id).map((f) => fundraiserState(f)),
   }, leaders.length, daysFor(current), signUp) : null;
   // A cancelled page's money goes back to its buyers.
-  const counted = fundraisers.filter((f) => f.status !== "cancelled"), money = moneyFor(counted.flatMap((f) => f.payments), counted.flatMap(costsOf));
+  const counted = fundraisers.filter((f) => f.status !== "cancelled"), kept = await keptFor(counted), money = withKept(moneyFor(counted.flatMap((f) => f.payments), counted.flatMap(costsOf)), counted.reduce((n, f) => n + (kept.get(f.id) ?? 0), 0));
 
   // The chat for the fundraiser they're in. Otherwise the one for a project they're in.
   const theirs = participations.filter((p) => (going ? p.project.id === going.projectId : p.project.open && p.project.chatUrl))[0]?.project;

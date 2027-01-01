@@ -58,6 +58,8 @@ async function airtable(req, res, url) {
     return json(res, 200, { records: all.slice(at, at + 100), ...(all.length > at + 100 ? { offset: String(at + 100) } : {}) });
   }
   const body = JSON.parse(await read(req));
+  // Like the real one: files sent back by ID stay, and the rest are deleted.
+  const keep = (now, next) => Object.fromEntries(Object.entries(next).map(([k, v]) => [k, k === "Photos" && Array.isArray(v) ? v.map((x) => now.Photos?.find((y) => y.id === x.id) ?? x) : v]));
   const clean = fields => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined));
   if (req.method === "POST") {
     const row = { id: id("rec"), createdTime: new Date().toISOString(), fields: clean(body.fields) };
@@ -65,11 +67,11 @@ async function airtable(req, res, url) {
   }
   if (req.method === "PATCH" && !rid && Array.isArray(body.records) && body.records.length <= 10) {
     if (body.records.some((r) => !rows.has(r.id))) return json(res, 422, {});
-    return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...r.fields }); return row; }) });
+    return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...keep(row.fields, r.fields) }); return row; }) });
   }
   if (req.method === "PATCH" && rid) {
     const row = rows.get(rid); if (!row) return json(res, 404, {});
-    row.fields = clean({ ...row.fields, ...body.fields }); return json(res, 200, row);
+    row.fields = clean({ ...row.fields, ...keep(row.fields, body.fields) }); return json(res, 200, row);
   }
   return json(res, 400, { error: "Not in the sandbox" });
 }

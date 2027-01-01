@@ -8,7 +8,9 @@ import { whenText } from "@/lib/clubs/commit";
 import { progress } from "@/lib/clubs/follow-up";
 import { eventSteps } from "@/lib/clubs/event-rules";
 import { canSendPhotos } from "@/lib/clubs/photo-rules";
+import { keptFor } from "@/lib/clubs/other-money";
 import { whoSent } from "@/lib/clubs/photos";
+import { withKept } from "@/lib/clubs/project-money";
 import { today } from "@/lib/clubs/records";
 import { fundraiserState } from "@/lib/clubs/reminders";
 import type { FormState } from "@/lib/clubs/form";
@@ -25,7 +27,7 @@ export const metadata = { title: "Fundraiser" };
 
 export default async function FundraiserHome({ params }: { params: Promise<{ team: string; id: string }> }) {
   const { me, f, base } = await loadFundraiser(params);
-  const { money, sold, unfulfilled } = summary(f);
+  const { money: own, sold, unfulfilled } = summary(f), money = f.status === "cancelled" ? own : withKept(own, (await keptFor([f])).get(f.id) ?? 0);
   const [missing, profile, sent] = await Promise.all([isEditable(f.status) ? problemsWith(f) : [], getProfile(f.teamId), whoSent([f.id])]);
   const sharePhotos = me.canEdit && canSendPhotos(f, today()), photosLabel = sent.photos.has(f.id) ? "Add more photos" : "Share your photos";
   const live = f.status === "published", over = f.status === "ended" || f.status === "cancelled";

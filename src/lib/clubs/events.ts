@@ -10,6 +10,7 @@ import { log, withLock } from "./db";
 import { keepEventRecord } from "./event-record";
 import { clubSpots, clubTrouble, costOpen, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
 import { directMessage, position } from "./follow-up";
+import { keptById, withKept } from "./project-money";
 import { finish, finishOne, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
 import { findProject, participationsOf, today } from "./records";
 import { POLICY } from "./policy";
@@ -227,9 +228,9 @@ export async function eventBoard(e: SharedEvent, day: string) {
     prisma.clubFundraiser.findMany({ where: { sharedEventId: e.id }, include: { payments: { include: { lines: true } }, costs: true } }), Promise.all(e.projectIds.map(seasonOf)),
   ]);
   const approvals = new Map((await prisma.clubProfile.findMany({ where: { teamId: { in: pages.map((f) => f.teamId) } }, select: { teamId: true, schoolPermission: true } })).map((p) => [p.teamId, p.schoolPermission]));
-  const tracked = seasons.flatMap((s) => s?.clubs ?? []), inIt = pages.filter(isIn);
+  const tracked = seasons.flatMap((s) => s?.clubs ?? []), inIt = pages.filter(isIn), kept = keptById(pages);
   const clubs = inIt.map((f) => {
-    const t = tracked.find((x) => x.state.fundraisers.some((y) => y.id === f.id)), sold = ticketsSold(f.payments), money = moneyFor(f.payments, costsOf(f));
+    const t = tracked.find((x) => x.state.fundraisers.some((y) => y.id === f.id)), sold = ticketsSold(f.payments), money = withKept(moneyFor(f.payments, costsOf(f)), kept.get(f.id) ?? 0);
     const own = t?.state.fundraisers.find((y) => y.id === f.id), state = t && own ? { ...t.state, fundraisers: [own] } : null, p = state && position(state, day);
     const lastSale = dayOf(f.payments.filter((x) => x.refundedCents < x.grossCents).map((x) => x.paidAt).sort((a, b) => Number(b) - Number(a))[0]);
     const m = t && state && p ? directMessage(state, p, { first: t.leaders[0]?.name.split(" ")[0] ?? "", date: e.eventDate, months: "", welcomed: true }) : null;
