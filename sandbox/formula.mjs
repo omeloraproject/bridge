@@ -43,4 +43,6 @@ const FUNCTIONS = {
   LOWER: (_, s) => String(s).toLowerCase(), LEFT: (_, s, n = 1) => String(s).slice(0, n), RIGHT: (_, s, n = 1) => String(s).slice(-n),
   FIND: (_, needle, s) => String(s).indexOf(String(needle)) + 1, RECORD_ID: r => r.id, FALSE: () => false, TRUE: () => true,
   ARRAYJOIN: (_, s) => String(s), TRIM: (_, s) => String(s).trim(), IS_AFTER: (_, a, b) => a > b,
+  // A blank date is never before or after anything, the same as in Airtable.
+  IS_BEFORE: (_, a, b) => !!a && !!b && a < b, TODAY: () => new Date().toISOString().slice(0, 10),
 };

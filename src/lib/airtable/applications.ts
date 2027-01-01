@@ -29,6 +29,8 @@ export interface ApplicationFields {
   "Rejection Reason"?: string;
   "Onboarding Details"?: string;
   "Linked Person"?: string[];
+  /** The People History stint made when it was accepted. */
+  "Linked History"?: string[];
   Assignee?: string[];
   Reviewer?: string[];
 }
@@ -141,6 +143,13 @@ export async function fetchApplicationById(id: string): Promise<Application | nu
   if (!/^rec[a-zA-Z0-9]+$/.test(id)) return null;
   const record = await getRecord<ApplicationFields>("Applications", id);
   return record ? mapApplicationRecord(record) : null;
+}
+
+/** Accepted before today with an email but no People History stint. Today's may still be finishing. */
+export async function fetchAcceptedWithoutHistory(): Promise<Application[]> {
+  return (await listAllRecords<ApplicationFields>("Applications", {
+    filterByFormula: "AND({Status}='Accepted', {Linked History}='', {Email}!='', IS_BEFORE({Review Date}, TODAY()))",
+  })).map(mapApplicationRecord);
 }
 
 export type ReviewUpdateMeta = {
