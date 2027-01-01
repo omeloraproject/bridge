@@ -3,6 +3,7 @@ import { withProjectLock } from "@/lib/activityLock";
 import { listAllRecords } from "@/lib/airtable/client";
 import { allowsApplicationCredit, isCreditType } from "@/lib/partnerProgress";
 import { NextResponse } from "next/server";
+import { opportunityFor } from "@/lib/opportunities/catalog";
 import { auth } from "@/auth";
 import { getPersonActivities } from "@/lib/activitiesCache";
 import { createWorkHours, coalesceHoursWork, hasFinalizedHoursWork } from "@/lib/airtable/hours-work";
@@ -24,6 +25,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cla
   if (!personId) return NextResponse.json({ error: "Sign in is required" }, { status: 401 });
   const claim = (await getPersonActivities(personId)).find((item) => item.id === routeParams.claimId);
   if (!claim?.activity || !claim.activityId) return NextResponse.json({ error: "Activity signup not found" }, { status: 404 });
+  // These have their own workspace, with drafts and checks this form doesn't have.
+  if (opportunityFor(claim.activityId)) return NextResponse.json({ error: "Please refresh this page to submit your work." }, { status: 410 });
   if (claim.status === "Cancelled") return NextResponse.json({ error: "This signup has been cancelled" }, { status: 409 });
 
   let body: CompletionBody;

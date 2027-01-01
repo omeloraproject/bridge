@@ -14,7 +14,7 @@ async function readJson(response: Response) {
 }
 
 /** Volunteers' Home. Directors have their own. */
-export function Dashboard() {
+export function Dashboard({ children }: { children?: React.ReactNode }) {
   const router = useRouter();
   const { data: session, status: sessionStatus } = useSession();
   const personId = session?.user?.personId || "";
@@ -53,6 +53,6 @@ export function Dashboard() {
       summary={data?.hoursSummary ?? null}
       activities={data?.claimed ?? []}
       onRefresh={() => void handleRefresh()}
-    />
+    >{children}</DashboardView>
   );
 }

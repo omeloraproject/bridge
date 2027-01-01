@@ -2,6 +2,7 @@ import { asStringArray, cachedRecords, hasStringValue } from "./client";
 import { fetchAllActivities, type Activity } from "./activities";
 import { fetchHoursForPerson, type HoursRequest } from "./hours";
 import { completionStateFromHours, hoursBelongsToClaim } from "../workReview";
+import { opportunityFor } from "../opportunities/catalog";
 
 // ——— Claims ———
 
@@ -121,6 +122,8 @@ export async function fetchPersonWork(personId: string): Promise<PersonWork> {
   );
   const claimedActivityIds = new Set<string>();
   const completionStateFor = (claim: Pick<ClaimedActivity, "id" | "activityId" | "isLegacySignUp" | "status">): ClaimedActivity["completionState"] => {
+    // There's always another assignment in an ongoing role, so it never counts as finished.
+    if (opportunityFor(claim.activityId)) return "In progress";
     return completionStateFromHours(claim.status, hours.filter((row) => hoursBelongsToClaim(row, claim)));
   };
 

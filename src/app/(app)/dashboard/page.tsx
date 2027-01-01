@@ -9,6 +9,7 @@ import { Dashboard } from "@/components/dashboard/Dashboard";
 import { DirectorHome } from "@/components/dashboard/DirectorHome";
 import { RecordGaps } from "@/components/dashboard/RecordGaps";
 import { LeaderSummary } from "@/components/dashboard/SummaryCards";
+import { MyWork } from "@/components/work/MyWork";
 import { fetchPeopleDirectory } from "@/lib/airtable/people";
 import { upNext, upNextTitle } from "@/lib/clubs/plan";
 import { dollars } from "@/lib/clubs/domain";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
 /** Directors' Home is drawn here, on the server, so it arrives filled in instead of asking for each part afterward. */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ today?: string }> }) {
   const [session, { today }] = await Promise.all([auth(), searchParams]), user = session?.user;
-  if (!isLeaderRole(user?.role)) return <Dashboard />;
+  if (!isLeaderRole(user?.role)) return <Dashboard><Suspense fallback={null}><MyWork /></Suspense></Dashboard>;
   const clubs = process.env.CLUBS_ENABLED === "1";
   after(() => getOthersReady(clubs));
   const pending = drawPending(clubs && !!user?.staff, today ?? null), projects = clubs ? drawProjects(!!user?.staff, today ?? null) : null;

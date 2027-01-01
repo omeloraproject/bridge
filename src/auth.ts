@@ -4,9 +4,9 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import { authConfig, ROLE_CHECK_EVERY } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { getPersonByEmailDirect } from "@/lib/airtable";
-import { isVolunteer } from "@/lib/airtable/people";
 import { volunteerAccountOf } from "@/lib/linked-accounts";
 import { sendMail } from "@/lib/mail";
+import { finishRegistration, volunteers } from "@/lib/opportunities/register";
 import { recentPerson } from "@/lib/recentPerson";
 import { isLeaderRole } from "@/lib/roles";
 import { canSendCode, newCode, withCodes } from "@/lib/sign-in-code";
@@ -31,7 +31,7 @@ async function claimsFor(email: string) {
   const asLeader = person || !on ? "" : (await memberships()).find((m) => m.email === key)?.name
     // Someone who just registered isn't in those records yet.
     ?? (await prisma.clubRegistration.findFirst({ where: { email: key }, orderBy: { createdAt: "desc" }, select: { name: true } }))?.name ?? "";
-  const volunteer = !!person && isVolunteer(person), roles = [...(own?.values() ?? [])];
+  const volunteer = !!person && (await volunteers(person, key)), roles = [...(own?.values() ?? [])];
   return {
     email, firstName: person?.fields["First Name"]?.trim() || asLeader.split(" ")[0] || "", lastName: person?.fields["Last Name"]?.trim() || asLeader.split(" ").slice(1).join(" "),
     personId: volunteer ? person.id : "", role: volunteer ? person.role : null,
@@ -80,7 +80,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       const address = user.email?.trim();
       if (!address) return false;
 
-      const person = await getPersonByEmailDirect(address);
+      // Someone who just registered from an opportunity is added now that the email is proven.
+      const person = (await finishRegistration(address)) ?? (await getPersonByEmailDirect(address));
       if (person || (clubsOn() && (await hasClubBusiness(address.toLowerCase())))) return true;
       return "/auth/no-profile";
     },
@@ -101,7 +102,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // Sign-ins last for months, so look again each day for a new role. Pages that matter also check for themselves.
       if (own && Date.now() - Number(token.checkedAt ?? 0) > ROLE_CHECK_EVERY) {
         try {
-          const person = await recentPerson(own), volunteer = !!person && isVolunteer(person);
+          const person = await recentPerson(own), volunteer = !!person && (await volunteers(person, own));
           Object.assign(token, { personId: volunteer ? person.id : "", role: volunteer ? person.role : null, checkedAt: Date.now() });
         } catch (error) {
           // Airtable being down shouldn't sign anyone out. Try again next time.

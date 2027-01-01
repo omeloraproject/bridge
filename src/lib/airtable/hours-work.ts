@@ -72,7 +72,7 @@ export function hasFinalizedHoursWork(fields: HoursFields): boolean {
 export async function createWorkHours(input: {
   personId: string;
   claim: ClaimReference;
-  activity: Activity;
+  activity: Pick<Activity, "id" | "name" | "hoursValue">;
   reference: string;
   submissionIds?: string[];
   quantity?: number;

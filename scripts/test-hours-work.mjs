@@ -283,7 +283,7 @@ test("viewer finalization and retries return Hours, never Contributions", async 
 });
 
 test("Hours rejection updates one record and a second conflicting decision is rejected", async () => {
-  let writes = 0;
+  let writes = 0; const told = [];
   let failSideEffects = false;
   let director = { personId: "reviewer" };
   const row = { id: "hours", status: "Submitted", assigneeIds: [], firstName: "Volunteer", personName: "Volunteer", personIds: ["person"], workReference: "Legacy:old", description: "Work", linkedActivity: null };
@@ -302,6 +302,7 @@ test("Hours rejection updates one record and a second conflicting decision is re
     "@/lib/directorAuth": { currentDirector: async ({ fresh }) => { assert.equal(fresh, true); return director; } },
     "@/lib/reviewAssignee": { canReviewHoursAssignment: () => true },
     "@/lib/workReview": rules,
+    "@/lib/opportunities/work": { hoursDecided: async (id, status) => { told.push([id, status]); } },
   });
   // Their session still says director, but Airtable doesn't.
   director = null;
@@ -315,6 +316,10 @@ test("Hours rejection updates one record and a second conflicting decision is re
   row.status = "Submitted"; failSideEffects = true;
   const durable = await route.POST(requestBody({ hoursId: "hours", action: "reject" }));
   assert.equal(durable.status, 200); assert.equal(row.status, "Rejected"); assert.equal(writes, 2);
+  // Only hours from an ongoing role change its work.
+  assert.deepEqual(told, []);
+  row.status = "Submitted"; row.workReference = "BridgeWork:abc:v1";
+  assert.equal((await route.POST(requestBody({ hoursId: "hours", action: "reject" }))).status, 200); assert.deepEqual(told, [["hours", "Rejected"]]);
 });
 
 test("signed external endpoint validates HMAC and writes direct verified Hours", async () => {

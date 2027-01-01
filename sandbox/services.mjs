@@ -60,6 +60,14 @@ async function airtable(req, res, url) {
     const row = { id: id("rec"), createdTime: new Date().toISOString(), fields: clean(body.fields) };
     rows.set(row.id, row); return json(res, 200, row);
   }
+  if (req.method === "PATCH" && !rid && body.performUpsert && Array.isArray(body.records)) {
+    const keys = body.performUpsert.fieldsToMergeOn;
+    return json(res, 200, { records: body.records.map((r) => {
+      let row = [...rows.values()].find((x) => keys.every((k) => x.fields[k] === r.fields[k]));
+      if (!row) rows.set((row = { id: id("rec"), createdTime: new Date().toISOString(), fields: {} }).id, row);
+      row.fields = clean({ ...row.fields, ...r.fields }); return row;
+    }) });
+  }
   if (req.method === "PATCH" && !rid && Array.isArray(body.records) && body.records.length <= 10) {
     if (body.records.some((r) => !rows.has(r.id))) return json(res, 422, {});
     return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...r.fields }); return row; }) });
@@ -77,7 +85,7 @@ async function upload(req, res, url) {
   if (uploadFailures > 0) { uploadFailures--; return json(res, 503, { error: "Sandbox outage" }); }
   const [, , , rid, field] = url.pathname.split("/").map(decodeURIComponent), body = JSON.parse(await read(req)), row = [...tables.values()].map((t) => t.get(rid)).find(Boolean);
   if (!row) return json(res, 404, {}); if (Buffer.byteLength(body.file, "base64") > 5 * 1024 * 1024) return json(res, 413, {});
-  (row.fields[field] ??= []).push({ id: id("att"), filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
+  (row.fields[field] ??= []).push({ id: id("att"), url: `http://localhost:${PORTS.web}/photos/uganda.jpg`, filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
 }
 
 async function givebutter(req, res, url) {

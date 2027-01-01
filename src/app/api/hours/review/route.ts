@@ -19,6 +19,7 @@ import {
 import { currentDirector } from "@/lib/directorAuth";
 import { canReviewHoursAssignment } from "@/lib/reviewAssignee";
 import { submissionValidationError } from "@/lib/workReview";
+import { hoursDecided } from "@/lib/opportunities/work";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +83,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid review notes" }, { status: 400 });
   }
 
-  return withProjectLock(`hours-review:${hoursId}`, async () => {
+  // Told after the lock is released. Both need a database connection, and a small server may only have one.
+  let tell: (() => Promise<void>) | null = null;
+  const response = await withProjectLock(`hours-review:${hoursId}`, async () => {
     try {
       const [reviewer, row] = await Promise.all([currentDirector({ fresh: true }), fetchHoursRequestById(hoursId)]);
       if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -140,6 +143,7 @@ export async function POST(request: NextRequest) {
           reviewerId: reviewer.personId ?? undefined,
           hours: parseHoursOverride(body.hours),
         });
+        tell = () => tellWork(row, "Approved", body.note, reviewer.personId);
         return NextResponse.json({ ok: true });
       }
 
@@ -151,6 +155,7 @@ export async function POST(request: NextRequest) {
           reviewNote: body.note?.trim() || undefined,
           reviewerId: reviewer.personId ?? undefined,
         });
+        tell = () => tellWork(row, "Rejected", [rejectionReason, body.note?.trim()].filter(Boolean).join(": "), reviewer.personId);
         return NextResponse.json({ ok: true });
       }
 
@@ -165,6 +170,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unable to review this hours request" }, { status: 500 });
     }
   });
+  await (tell as (() => Promise<void>) | null)?.();
+  return response;
+}
+
+/** Work sent in from an ongoing role shows the decision too. If this fails, the volunteer's next visit picks it up. */
+async function tellWork(row: HoursRequest, status: string, note: string | undefined, reviewerId: string | null | undefined) {
+  if (!row.workReference?.startsWith("BridgeWork:")) return;
+  await hoursDecided(row.id, status, note?.trim() || null, { id: reviewerId ?? null, name: "A director" }).catch((error) => console.error("[hours/review] work status:", error));
 }
 
 async function resolveVolunteerEmail(row: HoursRequest): Promise<{

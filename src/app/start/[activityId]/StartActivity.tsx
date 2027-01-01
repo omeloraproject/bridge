@@ -11,13 +11,15 @@ import { clearResourceCache } from "@/lib/useCachedResource";
 
 type Props = {
   activityId: string;
+  /** Set for an ongoing role, which someone joins once. */
+  role: { title: string; organization: string; summary: string; time: string; training: boolean; website: string } | null;
   activity: { name: string; description: string | null; hours: number; variableHours: boolean; status: string | null; pastDue: boolean; partnerRun: boolean; partner: string | null } | null;
 };
 
 /** Descriptions can hold [text](url) links. Here only the words matter, since the full page is one click away. */
 const plain = (text: string) => text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1");
 
-export function StartActivity({ activityId, activity }: Props) {
+export function StartActivity({ activityId, activity, role }: Props) {
   const router = useRouter();
   const { data: session } = useSession();
   const [saving, setSaving] = useState(false);
@@ -43,7 +45,19 @@ export function StartActivity({ activityId, activity }: Props) {
 
   if (!activity) return <AuthCard title="Activity not found" description="This activity may have closed or been removed." footer={back}>{null}</AuthCard>;
 
-  const closed = activity.pastDue || !["open", "active"].includes(activity.status?.trim().toLowerCase() ?? "");
+  const status = activity.status?.trim().toLowerCase() ?? "", closed = activity.pastDue || !["open", "active", ...(role ? ["full"] : [])].includes(status);
+  if (role) return (
+    <AuthCard title={role.title} description={<Facts items={[role.time, "Online", "Ongoing"]} />} footer={back}>
+      <div className="flex flex-col gap-5">
+        <p className="text-base leading-relaxed">{role.summary}</p>
+        {closed ? <Notice>This opportunity isn&apos;t open for new volunteers right now.</Notice> : <>
+          <p className="text-base leading-relaxed text-muted-foreground">{role.training ? `You'll also need a free ${role.organization} account. They run their own ID check and training, and decide who can tutor.` : `${role.organization} accepts work from the public and isn't a formal partner of ${BRAND.name}.`} You only need to join once, and you can come back for as many assignments as you like.</p>
+          <Button size="lg" className="w-full" onClick={signUp} disabled={saving}>{saving ? "Joining…" : "Join activity"}</Button>
+        </>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </div>
+    </AuthCard>
+  );
   const who = activity.partner ?? "A partner organization";
   const facts = [
     activity.partnerRun ? `Run by ${activity.partner ?? "a partner organization"}` : `Run by ${BRAND.name}`,

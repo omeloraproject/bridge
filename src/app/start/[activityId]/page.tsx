@@ -4,6 +4,7 @@ import { fetchAllActivities, fetchClaimedActivitiesForPerson } from "@/lib/airta
 import { getRecord } from "@/lib/airtable/client";
 import { isPastDue } from "@/lib/activityDates";
 import { isPartnership } from "@/lib/partnerProgress";
+import { opportunityBySlug, opportunityFor } from "@/lib/opportunities/catalog";
 import { StartActivity } from "./StartActivity";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,15 @@ export const dynamic = "force-dynamic";
  * Not yet: confirm with one click, then go to the same workspace.
  */
 export default async function StartPage({ params }: { params: Promise<{ activityId: string }> }) {
-  const { activityId } = await params;
+  const { activityId: asked } = await params;
+  // Ongoing roles have a short address too, such as /start/live-chat-tutor.
+  const role = opportunityBySlug(asked) ?? opportunityFor(asked), activityId = role?.activityId ?? asked;
   const session = await auth();
   const personId = session?.user?.personId;
-  if (!personId) redirect(`/signin?callbackUrl=${encodeURIComponent(`/start/${activityId}`)}`);
+  const here = `/start/${role?.slug ?? activityId}`;
+  // Club leaders are signed in, but only have a volunteer account once they ask for one.
+  if (!personId && session?.user) redirect(`/register?next=${encodeURIComponent(here)}`);
+  if (!personId) redirect(`/signin?callbackUrl=${encodeURIComponent(here)}`);
 
   const [claimed, activities] = await Promise.all([
     fetchClaimedActivitiesForPerson(personId),
@@ -33,6 +39,7 @@ export default async function StartPage({ params }: { params: Promise<{ activity
   return (
     <StartActivity
       activityId={activityId}
+      role={role ? { title: role.title, organization: role.organization, summary: role.summary, time: role.announcement.time, training: role.workflow === "service", website: role.links[0].href } : null}
       activity={activity ? { name: activity.name, description: activity.description, hours: activity.hoursValue, variableHours: activity.completionWorkflow === "Service evidence", status: activity.status, pastDue: isPastDue(activity.endDate), partnerRun: isPartnership(activity.fields), partner: partner ?? null } : null}
     />
   );

@@ -4,6 +4,7 @@ import { isPastDue } from "./activityDates";
 import { isPartnership } from "./partnerProgress";
 import { withProjectLock } from "./activityLock";
 import { hoursBelongsToClaim } from "./workReview";
+import { isOngoing } from "./opportunities/catalog";
 
 export class ClaimError extends Error {
   constructor(message: string, readonly status = 409) {
@@ -59,7 +60,8 @@ export async function claimActivity(personId: string, activityId: string): Promi
     const filled = occupying.size;
     const max = activity.fields["Slots Max"];
     const capacity = typeof max === "number" && max > 0 ? max : null;
-    if (status === "full" || (capacity !== null && filled >= capacity)) throw new ClaimError("This activity is full.");
+    // An ongoing role never fills up, because each assignment has its own limit.
+    if (!isOngoing(activityId, activity.fields["End Date"]) && (status === "full" || (capacity !== null && filled >= capacity))) throw new ClaimError("This activity is full.");
 
     const cancelled = mine.find((record) => !isOccupying(record.fields.Status));
     if (cancelled) {

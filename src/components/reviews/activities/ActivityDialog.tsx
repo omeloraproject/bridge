@@ -39,7 +39,7 @@ export function ActivityDialog({ activity, linked, onClose, onDiscord, onStatusC
       onClose={onClose}
       footer={
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-6 py-4">
-          <Button type="button" variant="outline" size="sm" onClick={onDiscord}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copy Discord Post</Button>
+          <Button type="button" variant="outline" size="sm" onClick={onDiscord}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copy announcement</Button>
           {statusActions}
         </div>
       }

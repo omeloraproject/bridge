@@ -15,12 +15,13 @@ export function LeaderSummary({ loading, pending, fundraising = null }: { loadin
   const items = [
     { href: "/review-applications", title: "Review Applications", n: pending?.applications ?? 0, text: `${count(pending?.applications ?? 0, "application", "applications")} awaiting review` },
     { href: "/review-hours", title: "Review Hours", n: pending?.hours ?? 0, text: `hours ${count(pending?.hours ?? 0, "request", "requests")} awaiting approval` },
+    { href: "/review-resources", title: "Review Resources", n: pending?.resources ?? 0, text: `${count(pending?.resources ?? 0, "resource", "resources")} awaiting review` },
     { href: "/review-activities?status=Submitted", title: "Review Activities", n: pending?.activities ?? 0, text: `${count(pending?.activities ?? 0, "activity", "activities")} awaiting approval` },
     ...(fundraising === null ? [] : [{ href: "/admin/clubs", title: "Fundraising to do", n: fundraising, text: `fundraising ${count(fundraising, "task", "tasks")} to do` }]),
   ];
   return (
     <div className="flex flex-col gap-6">
-      <ul aria-label="Pending your review" aria-busy={loading} className={`grid gap-px overflow-hidden rounded-2xl border border-border bg-border ${items.length > 3 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-3"}`}>
+      <ul aria-label="Pending your review" aria-busy={loading} className={`grid gap-px overflow-hidden rounded-2xl border border-border bg-border ${items.length > 4 ? "sm:grid-cols-2 xl:grid-cols-5" : "sm:grid-cols-2 xl:grid-cols-4"}`}>
         {items.map((x) => <li key={x.href} className="bg-background"><Link href={x.href} className="flex h-full items-baseline gap-2 px-5 py-4 text-base hover:bg-muted">
           {loading || !pending ? <span className="h-6 w-48 animate-pulse rounded-sm bg-muted"><span className="sr-only">{x.title}</span></span> : <><strong className="text-xl font-semibold tabular-nums">{x.n}</strong><span className="text-muted-foreground">{x.text}</span></>}
         </Link></li>)}

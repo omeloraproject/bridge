@@ -17,4 +17,6 @@ export interface PendingReviewCounts {
   hours: number;
   /** New volunteer activities that need approval before anyone can sign up. */
   activities: number;
+  /** Work from the ongoing roles that nobody has decided on. */
+  resources: number;
 }
