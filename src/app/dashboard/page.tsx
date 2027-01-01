@@ -8,6 +8,7 @@ import { Plan } from "@/components/clubs/Plan";
 import { ProjectSummary } from "@/components/clubs/ProjectHealth";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { DirectorHome } from "@/components/dashboard/DirectorHome";
+import { RecordGaps } from "@/components/dashboard/RecordGaps";
 import { LeaderSummary } from "@/components/dashboard/SummaryCards";
 import { fetchPeopleDirectory } from "@/lib/airtable/people";
 import { upNext } from "@/lib/clubs/plan";
@@ -33,7 +34,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <KnownSession session={session}>
       <DirectorHome
         name={user?.firstName || "there"} hasVolunteerView={!!user?.hasVolunteerView}
-        pending={ready ? ready[0] : <Suspense fallback={<LeaderSummary loading pending={null} />}>{pending}</Suspense>}
+        pending={<>{ready ? ready[0] : <Suspense fallback={<LeaderSummary loading pending={null} />}>{pending}</Suspense>}<Suspense fallback={null}><RecordGaps /></Suspense></>}
         projects={ready || !projects ? ready?.[1] : <Suspense fallback={<div role="status" aria-label="Loading your projects" className="grid animate-pulse gap-6 lg:grid-cols-3">{[1, 2, 3].map((n) => <div key={n} className="h-96 rounded-2xl bg-muted" />)}</div>}>{projects}</Suspense>}
       />
     </KnownSession>

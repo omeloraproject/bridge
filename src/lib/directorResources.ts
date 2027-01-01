@@ -2,6 +2,7 @@ import type { Activity, Application, HoursRequest } from "@/lib/airtable";
 import { toReviewActivity } from "@/components/reviews/activities/activity";
 import type { ReviewActivity } from "@/components/reviews/activities/types";
 import { prefetchResource } from "@/lib/useCachedResource";
+import type { VolunteerRecord } from "@/lib/volunteerRecord";
 
 /** What each director page loads, in one place so it can also be loaded before the page is opened. */
 async function getJson<T>(url: string, problem: string): Promise<T> {
@@ -29,6 +30,7 @@ export const loadActivities = async () =>
 export type VolunteerHour = { id: string; activity: string; hours: number | null; status: string; date: string };
 export type VolunteerMember = { id: string; name: string; role: string; status: string; country: string; active: boolean; approvedHours: number; pending: number; hours: VolunteerHour[] };
 export type VolunteerData = { cutoff: string; generatedAt: string; metrics: { totalVolunteers: number; activeVolunteers: number; approvedHours: number }; members: VolunteerMember[] };
+export const loadVolunteerRecord = (id: string) => getJson<VolunteerRecord>(`/api/admin/volunteers/${id}`, "We couldn't load this volunteer's roles.");
 export const loadVolunteers = () => getJson<VolunteerData>("/api/admin/volunteers", "Unable to load volunteer data.");
 
 type Partner = { id: string; name: string };

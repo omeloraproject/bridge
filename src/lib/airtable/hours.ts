@@ -24,7 +24,6 @@ export interface HoursFields {
   "Verified Hours"?: number;
   "External Reference"?: string;
   "Work Reference"?: string;
-  "Legacy Contribution ID"?: string;
   Platform?: string;
   "Work Type"?: string;
   "Work Language"?: string;
@@ -38,7 +37,6 @@ export interface HoursFields {
   Hours?: number;
   "Activity Start Date"?: string;
   "Activity End Date"?: string;
-  "Request Date"?: string;
   "Proof Link"?: string;
   Status?: string;
   Track?: string | string[];
@@ -48,7 +46,6 @@ export interface HoursFields {
   "Last Name"?: string[];
   Assignee?: string[];
   Reviewer?: string[];
-  "Review Date"?: string;
   "Review Notes"?: string;
   "Review Note"?: string;
   "Review Rating"?: string;
@@ -124,7 +121,6 @@ export interface HoursRequest {
   submittedAt: string;
   workReference: string | null;
   externalReference: string | null;
-  legacyContributionId: string | null;
   quantity: number | null;
   certificateHours: number | null;
   verifiedHours: number | null;
@@ -203,6 +199,7 @@ export function mapHoursRecord(
   // "Activity Submission" is retired — name the row by its linked activity,
   // falling back to the free-text Activity Details when nothing is linked.
   const activityName = linkedActivity?.name || details || "Activity";
+  const submittedDay = record.fields["Submitted Date"]?.slice(0, 10) || null;
 
   return {
     id: record.id,
@@ -220,16 +217,15 @@ export function mapHoursRecord(
     calculatedHours: record.fields["Calculated Hours"] ?? null,
     claimId: asStringArray(record.fields["Linked Claim"])[0] ?? null,
     submissionIds: asStringArray(record.fields["Linked Submissions"]),
-    submittedAt: record.fields["Submitted Date"] || record.fields["Request Date"] || record.createdTime,
+    submittedAt: record.fields["Submitted Date"] || record.createdTime,
     workReference: record.fields["Work Reference"]?.trim() || null,
     externalReference: record.fields["External Reference"]?.trim() || null,
-    legacyContributionId: record.fields["Legacy Contribution ID"]?.trim() || null,
     quantity: record.fields.Quantity ?? null,
     certificateHours: record.fields["Certificate Hours"] ?? null,
     verifiedHours: record.fields["Verified Hours"] ?? null,
     proofFiles: proofAttachments ?? [],
     reviewNotes: record.fields["Review Notes"]?.trim() || null,
-    reviewedAt: record.fields["Reviewed Date"] || record.fields["Review Date"] || null,
+    reviewedAt: record.fields["Reviewed Date"] || null,
     platform: record.fields.Platform || linkedActivity?.platform || null,
     workType: record.fields["Work Type"]?.trim() || (record.fields["Work Reference"]?.startsWith("BridgeBatch:")
       ? (asStringArray(record.fields["Linked Submissions"]).length > 0
@@ -238,13 +234,11 @@ export function mapHoursRecord(
       : null),
     startDate,
     endDate,
-    date: startDate || record.fields["Request Date"]?.trim() || null,
+    date: startDate || submittedDay,
     dateLabel: formatHoursDateLabel(
       startDate,
       endDate
-    ) || (record.fields["Request Date"]
-      ? formatHoursDateLabel(record.fields["Request Date"].trim(), null)
-      : null),
+    ) || (submittedDay ? formatHoursDateLabel(submittedDay, null) : null),
     proofUrl: record.fields["Proof Link"]?.trim() || proofFromAttachment,
     // Airtable defaults new Hours rows to Submitted. A Bridge batch is only
     // reviewable after its evidence and submitted timestamp are finalized.
@@ -415,10 +409,8 @@ export async function updateHoursStatus(
   status: "Approved" | "Rejected",
   meta?: ReviewUpdateMeta | string
 ): Promise<HoursRequest> {
-  const today = new Date().toISOString().slice(0, 10);
   const fields: Record<string, unknown> = {
     Status: status,
-    "Review Date": today,
     "Reviewed Date": new Date().toISOString(),
   };
 

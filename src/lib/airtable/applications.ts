@@ -28,7 +28,6 @@ export interface ApplicationFields {
   "Review Rating"?: string;
   "Rejection Reason"?: string;
   "Onboarding Details"?: string;
-  "Linked Person"?: string[];
   /** The People History stint made when it was accepted. */
   "Linked History"?: string[];
   Assignee?: string[];

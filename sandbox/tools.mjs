@@ -145,7 +145,7 @@ export function tools({ db, tables, mail, id }) {
           if (!/^[^\s@,<>"]+@[^\s@,<>"]+\.[^\s@,<>"]+$/.test(email) || /\.test$/.test(email) && !process.env.SANDBOX_RESEND_URL) { codes(res, '<p class="bad" role="alert">Enter a real email address.</p>'); return true; }
           real = { to: email, sent: 0, log: [] };
           // Bridge only lets in people it knows, so this address becomes a pretend volunteer.
-          if (!rows("People").some((p) => p.fields.Email === email)) { const rid = id("rec"); tables.get("People").set(rid, { id: rid, createdTime: new Date().toISOString(), fields: { "First Name": "Email", "Last Name": "Tester", Email: email, "Latest Role": ["Volunteer"], Status: "Active" } }); }
+          if (!rows("People").some((p) => p.fields.Email === email)) { const rid = id("rec"); tables.get("People").set(rid, { id: rid, createdTime: new Date().toISOString(), fields: { "First Name": "Email", "Last Name": "Tester", Email: email, "Latest Role": ["Volunteer"], "Current Roles": ["Volunteer"], Status: "Active" } }); }
           redirect(res, "/codes#real");
         }
         return true;
