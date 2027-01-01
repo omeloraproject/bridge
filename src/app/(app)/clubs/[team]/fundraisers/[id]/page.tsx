@@ -27,13 +27,13 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
   const { me, f, base } = await loadFundraiser(params);
   const { money, sold, unfulfilled } = summary(f);
   const [missing, profile, sent] = await Promise.all([isEditable(f.status) ? problemsWith(f) : [], getProfile(f.teamId), whoSent([f.id])]);
-  const sharePhotos = me.canEdit && canSendPhotos(f, today()), photosLabel = sent.has(f.id) ? "Add more photos" : "Share your photos";
+  const sharePhotos = me.canEdit && canSendPhotos(f, today()), photosLabel = sent.photos.has(f.id) ? "Add more photos" : "Share your photos";
   const live = f.status === "published", over = f.status === "ended" || f.status === "cancelled";
   const run = (action: (team: string, id: string) => Promise<FormState>) => action.bind(null, f.teamId, f.id) as (state: FormState, form: FormData) => Promise<FormState>;
   const block = !over && !live ? schoolBlock(profile, f) : null;
   const waiting = f.status === "in_review" || f.status === "approved";
   const passed = live && !!f.sharedEventId && !!f.eventDate && f.eventDate < today();
-  const shared = !!f.sharedEventId, state = { ...fundraiserState(f), photosSent: sent.has(f.id) };
+  const shared = !!f.sharedEventId, state = { ...fundraiserState(f), photosSent: sent.photos.has(f.id), feedbackSent: sent.feedback.has(f.id) };
   const highSchool = profile?.schoolType === "high-school", named = highSchool ? !!profile?.advisorEmail : !!f.chaperonePhone, unnamed = shared && !named && !over, due = f.advisorBy ? longDate(f.advisorBy) : "";
   const asksAdvisor = me.as === "advisor" && advisorChecks(profile) && waiting;
 
@@ -81,10 +81,10 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
         {live ? <>
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{f.pausedAt ? "Paused" : passed ? "Thank you for coming" : "Your page is live"}</h2>
           {f.pausedAt ? <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">The club&apos;s advisor has withdrawn approval, so payments are paused. The page will reopen once the advisor approves it.</p> : null}
-          {shared ? <><p className="mt-4 text-4xl font-semibold tracking-tight">{progress(state)}</p><p className="mt-2 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{passed ? sent.has(f.id) ? "We've received your photos and feedback. We'll close your page and finalize your total." : "We'd love to see your photos and hear one thing you would change. We'll close your page and finalize your total." : state.event!.sold >= state.event!.goal ? "You've reached your goal, and you can keep selling." : "Start by texting ten people today. A personal message is more effective than a post."}</p></> : null}
+          {shared ? <><p className="mt-4 text-4xl font-semibold tracking-tight">{progress(state)}</p><p className="mt-2 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{passed ? sent.photos.has(f.id) ? "We've received your photos. We'll close your page and finalize your total." : sent.feedback.has(f.id) ? "Thank you for your feedback. We'd love to see your photos as well. We'll close your page and finalize your total." : "We'd love to see your photos and hear one thing you would change. We'll close your page and finalize your total." : state.event!.sold >= state.event!.goal ? "You've reached your goal, and you can keep selling." : "Start by texting ten people today. A personal message is more effective than a post."}</p></> : null}
           <p className="mt-3 break-all text-lg"><a className={textLink} href={publicPage(f.slug!)} target="_blank" rel="noopener noreferrer">{publicPage(f.slug!).replace(/^https?:\/\//, "")}</a></p>
           <div className="mt-6 flex flex-wrap items-start gap-3">
-            {passed && sharePhotos ? <Link className={buttonClasses({ size: "lg", variant: sent.has(f.id) ? "outline" : undefined })} href={`${base}/photos`}>{photosLabel}</Link> : null}
+            {passed && sharePhotos ? <Link className={buttonClasses({ size: "lg", variant: sent.photos.has(f.id) ? "outline" : undefined })} href={`${base}/photos`}>{photosLabel}</Link> : null}
             {passed ? null : <Link className={buttonClasses({ size: "lg" })} href={`${base}/share`}>Posters and captions</Link>}
             {f.kind !== "donation" ? <Link className={buttonClasses({ size: "lg", variant: "outline" })} href={`${base}/orders`}>{f.kind === "ticketed" ? "Guest list" : unfulfilled ? `Orders (${unfulfilled} to fulfill)` : "Orders"}</Link> : null}
             {sharePhotos && !passed ? <Link className={buttonClasses({ size: "lg", variant: "outline" })} href={`${base}/photos`}>{photosLabel}</Link> : null}
@@ -94,7 +94,7 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
           <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{f.status === "ended" ? `${dollars(money.collected)} raised` : "This fundraiser was cancelled"}</h2>
           <p className="mt-3 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">{f.status === "ended" ? `Thank you for all of your work. Every dollar after costs ${causePhrase(f.projectName)}. We'll update this page as funds reach the bank.` : money.collected ? "The page is closed, and everyone who paid will be refunded in full." : "The page is closed, and no payments were collected."}</p>
           <div className="mt-6 flex flex-wrap items-start gap-3 empty:hidden">
-            {sharePhotos ? <Link className={buttonClasses({ size: "lg", variant: sent.has(f.id) ? "outline" : undefined })} href={`${base}/photos`}>{photosLabel}</Link> : null}
+            {sharePhotos ? <Link className={buttonClasses({ size: "lg", variant: sent.photos.has(f.id) ? "outline" : undefined })} href={`${base}/photos`}>{photosLabel}</Link> : null}
             {f.payments.length && f.kind !== "donation" ? <Link className={buttonClasses({ size: "lg", variant: "outline" })} href={`${base}/orders`}>{f.kind === "ticketed" ? "Guest list" : "Orders"}</Link> : null}
           </div>
         </> : null}
@@ -102,7 +102,7 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
 
       {me.canEdit && unnamed ? <section className="flex flex-col gap-4"><div><SectionTitle>{highSchool ? "Your advisor" : "Your group lead"}</SectionTitle><p className="mt-1 max-w-[60ch] text-base text-muted-foreground">{highSchool ? `Your advisor approves your page and attends with your group. If another adult will attend instead, you can change this later. Due ${due}.` : `Choose one person who will be present for the entire event. Due ${due}.`}</p></div>{person}</section> : null}
 
-      {shared && f.status !== "cancelled" && !asksAdvisor ? <section className="flex flex-col gap-3"><SectionTitle>Your checklist</SectionTitle><Rows>{eventSteps(state, { highSchool, named, block }, today()).map((s, i, all) => <Row key={s.title} title={s.title} text={s.text} side={s.done ? "Done" : i === all.findIndex((x) => !x.done) ? <strong className="font-medium text-foreground">Next</strong> : ""} />)}</Rows></section> : null}
+      {shared && f.status !== "cancelled" && !asksAdvisor ? <section className="flex flex-col gap-3"><SectionTitle>Your checklist</SectionTitle><Rows>{eventSteps(state, { highSchool, named, block }, today()).map((s, i, all) => <Row key={s.title} title={s.title} text={s.text} side={s.done ? s.side ?? "Done" : i === all.findIndex((x) => !x.done) ? <strong className="font-medium text-foreground">Next</strong> : ""} />)}</Rows></section> : null}
 
       {me.canEdit && block === "school" && f.status !== "approved" ? <Notice tone="warning">Your school needs to approve online payments before this can be published. <Link className={textLink} href={`/clubs/${f.teamId}/setup`}>Update your club details</Link> once it has.</Notice> : null}
       {me.as !== "advisor" && block === "stopped" ? <Notice tone="warning">{BLOCKED.stopped}</Notice> : null}

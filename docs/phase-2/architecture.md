@@ -36,6 +36,26 @@ the bank. A name someone typed stays, and so does a head count that's higher tha
 `Bridge Last Saved` is a note Bridge keeps for itself on the row. It records what Bridge wrote last time, so a later run
 can tell its own values from a person's and finish an edit that was made while Airtable was down. Please don't edit it.
 
+Ticketed and multi-club events start in Bridge, which makes their Fundraisers row. Never add a second row for one by hand.
+If a row with no `Bridge Event` has the same start date and shares a club or project, the event's page shows a warning
+with a link to it. Bridge never merges or deletes rows.
+
+These totals are formulas and rollups in Airtable, and Bridge doesn't write them:
+
+| Table | Totals | Views |
+| --- | --- | --- |
+| Fundraisers | Total Raised (Money Raised plus Other Money), Project Count, Clubs Add Up To, Still Needed (also flags a total that doesn't match its Team Fundraisers) | |
+| Team Fundraisers | Club Total, Projects in Fundraiser | Money by project |
+| Projects | Raised by Our Fundraisers, Raised by Clubs, Total Raised by Fundraisers | Money raised, Okay to post |
+| Partnerships | | Okay to post |
+
+Other Money on an event with several projects isn't split between them. A refund can take a day to appear in Airtable.
+
+**After an event.** Once the day has passed, only the venue's cost per ticket can still change, from the event's page. Each
+club's total and both Airtable tables follow. Photos and feedback are logged apart (`photos_sent`, `feedback_sent`), so a
+club that only left a comment is still asked for photos. The event's page reads the photos fresh from Airtable, because
+Airtable's links to them expire.
+
 ## The journey
 
 1. **Register once.** `/join/<project>` or `/join`. Name, club, school, and whether the school allows online payments.

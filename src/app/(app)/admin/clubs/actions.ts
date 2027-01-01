@@ -10,10 +10,11 @@ import { log, withLock } from "@/lib/clubs/db";
 import { dollars, isDate } from "@/lib/clubs/domain";
 import type { FormState } from "@/lib/clubs/form";
 import { clubMessage, inviteUrl } from "@/lib/clubs/invites";
+import { removeClub } from "@/lib/clubs/events";
 import { approve, finishOne, getFundraiser, refreshSettlements, requestChanges } from "@/lib/clubs/fundraisers";
 import { personalMessage, photosPlease, position } from "@/lib/clubs/follow-up";
 import { canSendPhotos } from "@/lib/clubs/photo-rules";
-import { whoSent } from "@/lib/clubs/photos";
+import { sentSoFar } from "@/lib/clubs/photos";
 import { getClub, isRecordId, links, openProjects, participationsOf, readFresh, str, today } from "@/lib/clubs/records";
 import { nudgeAdvisor, season, seasonOf } from "@/lib/clubs/reminders";
 import { approveRegistration, ClubError, declineRegistration } from "@/lib/clubs/registration";
@@ -82,12 +83,13 @@ export async function askForPhotos(teamId: string, fundraiserId: string): Promis
     await requireStaff();
     const day = today(), f = await prisma.clubFundraiser.findFirst({ where: { id: fundraiserId, teamId, sharedEventId: { not: null } } });
     if (!f || !canSendPhotos(f, day)) throw new ClubError("This club can share photos once its event has taken place.");
-    if ((await whoSent([f.id])).size) throw new ClubError("This club has already shared its photos or feedback.");
+    const sent = await sentSoFar(f);
+    if (sent.photos) throw new ClubError("This club has already shared its photos.");
     const leaders = await leadersOf(teamId);
     if (!leaders.length) throw new ClubError("This club doesn't currently have a leader.");
     const kind = `reminder:by-hand:${day}`;
     if (await prisma.clubEvent.findFirst({ where: { kind, teamId } })) throw new ClubError("This club has already received a reminder today.");
-    const mail = photosPlease(f.title, `/clubs/${teamId}/fundraisers/${f.id}`);
+    const mail = photosPlease(f.title, `/clubs/${teamId}/fundraisers/${f.id}`, !!sent.feedback);
     await Promise.all(leaders.map((l) => sendMail({ to: l.email, subject: mail.subject, heading: mail.heading, body: mail.body, action: { label: mail.label, url: BRIDGE_URL + mail.path } })));
     // It counts as the second ask too, so the same email doesn't follow a day or two later.
     await prisma.clubEvent.createMany({ data: [kind, `reminder:${f.id}:photos`].map((kind) => ({ kind, actor: "staff", teamId })) });
@@ -185,7 +187,7 @@ export async function review(id: string, _: FormState, form: FormData): Promise<
   });
 }
 export async function cancelLive(id: string): Promise<FormState> {
-  return attempt(async () => { await requireStaff(); await finishOne(await find(id), "cancelled", "staff"); return { done: "Fundraiser cancelled." }; });
+  return attempt(async () => { await requireStaff(); const f = await find(id); await (f.sharedEventId ? removeClub(f.id) : finishOne(f, "cancelled", "staff")); return { done: "Fundraiser cancelled." }; });
 }
 
 const COST_MOVES: Record<string, string[]> = { requested: ["approved", "declined"], approved: ["paid", "declined"], declined: ["approved"], paid: [] };

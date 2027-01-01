@@ -50,7 +50,7 @@ export const seasonOf = cache(async (projectId: string): Promise<Season | null> 
   const [[rows, clubs], people, profiles, fundraisers, registrations, events] = await Promise.all([
     inIt(), memberships(), prisma.clubProfile.findMany(), listEveryFundraiser(project.id),
     prisma.clubRegistration.findMany({ where: { status: { in: ["pending", "approved"] } }, select: { status: true, teamId: true, projectId: true, inGroupChat: true, ideaKey: true, plannedDate: true }, orderBy: { createdAt: "desc" } }),
-    prisma.clubEvent.findMany({ where: { OR: [{ kind: { startsWith: PREFIX } }, { kind: { in: ["reminders_off", "reminders_on", "fundraiser_changes", "photos_sent", "contacted", "contact_undone"] } }] }, orderBy: { at: "asc" } }),
+    prisma.clubEvent.findMany({ where: { OR: [{ kind: { startsWith: PREFIX } }, { kind: { in: ["reminders_off", "reminders_on", "fundraiser_changes", "photos_sent", "feedback_sent", "contacted", "contact_undone"] } }] }, orderBy: { at: "asc" } }),
   ]);
   const byTeam = new Map<string, ClubEvent[]>();
   for (const e of events) if (e.teamId) byTeam.set(e.teamId, [...(byTeam.get(e.teamId) ?? []), e]);
@@ -71,7 +71,7 @@ export const seasonOf = cache(async (projectId: string): Promise<Season | null> 
         teamId: club.id, name: club.name, projectEnd: project.end, highSchool: p?.schoolType === "high-school", advisorEmail: p?.advisorEmail ?? null, advisorDecision: p?.advisorDecision ?? null,
         advisorDecidedOn: dayOf(p?.advisorDecidedAt), older: Number(row.fields["Reported Cents"]) > 0 && !mine.length, advisorChecks: !!advisorChecks(p), schoolOk: p?.schoolPermission === "yes", joinedOn: str(row.fields["Registered Date"]) || project.start, activatedOn: dayOf(p?.activatedAt),
         remindersOff: own.filter((e) => e.kind === "reminders_off" || e.kind === "reminders_on").pop()?.kind === "reminders_off",
-        fundraisers: mine.map((f) => ({ ...fundraiserState(f, dayOf(own.filter((e) => e.kind === "fundraiser_changes" && e.fundraiserId === f.id).pop()?.at)), photosSent: own.some((e) => e.kind === "photos_sent" && e.fundraiserId === f.id) })),
+        fundraisers: mine.map((f) => ({ ...fundraiserState(f, dayOf(own.filter((e) => e.kind === "fundraiser_changes" && e.fundraiserId === f.id).pop()?.at)), photosSent: own.some((e) => e.kind === "photos_sent" && e.fundraiserId === f.id), feedbackSent: own.some((e) => e.kind === "feedback_sent" && e.fundraiserId === f.id) })),
       },
     };
     return [{ ...t, commitment: commitment(t.state, leaders.length, days, plan) }];

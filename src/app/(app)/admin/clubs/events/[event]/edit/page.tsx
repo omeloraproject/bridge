@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { DashboardHeader, DashboardPage, Notice } from "@omelora/sunrise";
 import { staffPage } from "@/lib/clubs/access";
 import { findEvent } from "@/lib/clubs/events";
-import { allProjects } from "@/lib/clubs/records";
+import { costOpen } from "@/lib/clubs/event-rules";
+import { allProjects, today } from "@/lib/clubs/records";
 import { prisma } from "@/lib/prisma";
 import { save } from "../../actions";
 import { EventForm } from "../../EventForm";
@@ -15,7 +16,7 @@ export const metadata = { title: "Change the event" };
 export default async function EditEventPage({ params }: { params: Promise<{ event: string }> }) {
   const [, e, all] = await Promise.all([staffPage(), params.then((p) => findEvent(p.event)), allProjects()]);
   if (!e) notFound();
-  if (!["draft", "open"].includes(e.status)) redirect(`/admin/clubs/events/${e.slug}`);
+  if (!["draft", "open"].includes(e.status) || costOpen(e, today())) redirect(`/admin/clubs/events/${e.slug}`);
   const locked = !!(await prisma.clubFundraiser.count({ where: { sharedEventId: e.id, status: { in: ["approved", "published"] } } }));
   return (
     <DashboardPage>

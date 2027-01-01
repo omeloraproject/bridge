@@ -1,11 +1,11 @@
 import { heads, roster, sheet } from "../src/lib/clubs/guest-rules.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clubSpots, collectedBy, clubTrouble, eventProblems, eventSteps, extraForFee, goalLine, goNoGo, joinState, perTicket, startingDates, type EventFacts } from "../src/lib/clubs/event-rules.ts";
+import { clubSpots, collectedBy, clubTrouble, costOpen, eventProblems, eventSteps, extraForFee, goalLine, goNoGo, joinState, perTicket, startingDates, type EventFacts } from "../src/lib/clubs/event-rules.ts";
 import { costsOf, moneyFor, nextStep, ticketsSold } from "../src/lib/clubs/domain.ts";
 import { due, personalMessage, position, type ClubState, type FundraiserState } from "../src/lib/clubs/follow-up.ts";
 import { canSendPhotos, isJpeg } from "../src/lib/clubs/photo-rules.ts";
-import { eventRecords, SAVED, whatChanged, type Fields } from "../src/lib/clubs/event-record-rules.ts";
+import { eventRecords, SAVED, twinOf, whatChanged, type Fields } from "../src/lib/clubs/event-record-rules.ts";
 import { groupPosts } from "../src/lib/clubs/group-posts.ts";
 import { commitment } from "../src/lib/clubs/commit.ts";
 
@@ -114,6 +114,29 @@ test("a club sees what's done and what's next", () => {
   const held = page({ status: "approved", publishedOn: null }), sold = page({ event: { sold: 30, goal: 30, where: "" } });
   assert.equal(next(held, { named: false, block: "advisor" }), "Add your advisor"); assert.equal(next(held, { block: "advisor" }), "Get advisor approval"); assert.equal(next(held, { highSchool: false, block: "school" }), "Open your page");
   assert.equal(next(page(), { highSchool: false, named: false }), "Add your group lead"); assert.equal(next(page()), "Sell 30 tickets"); assert.equal(next(sold), "Bring your group"); assert.equal(next(sold, {}, "2027-01-27"), "Share your photos"); assert.equal(next({ ...sold, photosSent: true }, {}, "2027-01-27"), undefined); assert.equal(next(page(), {}, "2027-01-27"), "Share your photos", "nobody is asked to sell once it's over");
+});
+test("feedback isn't photos, so the club is thanked for it and still asked", () => {
+  const steps = (more: Partial<FundraiserState>) => eventSteps(page(more), { highSchool: true, named: true, block: null }, "2027-01-27"), share = (more: Partial<FundraiserState>) => steps(more).find((s) => s.title === "Share your photos")!;
+  assert.equal(share({ feedbackSent: true }).done, false); assert.match(share({ feedbackSent: true }).text, /Thank you for your feedback/); assert.equal(share({ feedbackSent: true, photosSent: true }).done, true);
+  const on = (day: string, sent: string[]) => due(club(page({ feedbackSent: true })), day, new Set(sent), sent.length ? "2027-01-27" : "2027-01-26");
+  const [thanked] = on("2027-01-27", []); assert.equal(thanked.label, "Share your photos"); assert.match(thanked.body.join(" "), /Thank you for your feedback\. We'd love to see your photos/); assert.doesNotMatch(thanked.body.join(" "), /one thing you would change/);
+  const [again] = on("2027-01-30", ["f:thanks"]); assert.match(again.subject, /photo from/); assert.doesNotMatch(again.body.join(" "), /You can also tell us/);
+});
+test("selling that stopped short has ended, and isn't called done", () => {
+  const sell = (more: Partial<FundraiserState>, day: string) => eventSteps(page(more), { highSchool: true, named: true, block: null }, day).find((s) => /^Sell/.test(s.title))!;
+  assert.equal(sell({}, "2027-01-27").side, "Ended"); assert.equal(sell({ event: { sold: 30, goal: 30, where: "" } }, "2027-01-27").side, undefined); assert.equal(sell({}, "2027-01-15").done, false);
+});
+test("the venue's cost can change once the day has passed, and not before", () => {
+  const can = (status: string, today: string) => costOpen({ status, eventDate: "2027-01-26" }, today);
+  assert.ok(!can("open", "2027-01-26")); assert.ok(can("open", "2027-01-27")); assert.ok(can("ended", "2027-01-26")); for (const s of ["draft", "cancelled"]) assert.ok(!can(s, "2027-02-01"), s);
+});
+test("an open event can still change after registration closes, as long as the deadline isn't moved", () => {
+  const later = "2027-01-25"; assert.ok(skate.joinBy < later); assert.match(eventProblems(skate, later).join(" "), /registration deadline/); assert.deepEqual(eventProblems(skate, later, skate), []);
+  assert.match(eventProblems({ ...skate, joinBy: "2027-01-02" }, later, skate).join(" "), /registration deadline/);
+});
+test("a record made by hand for the same event is noticed", () => {
+  const e = { eventDate: "2027-01-26", projectIds: ["p1"] }, row = (more = {}) => ({ fields: { "Start Date": "2027-01-26", Projects: ["p1"], ...more } }), found = (more = {}) => !!twinOf([row(more)], e, ["t1"]);
+  assert.ok(found()); assert.ok(found({ Projects: [], Clubs: ["t1"] })); assert.ok(!found({ "Bridge Event": "skate" })); assert.ok(!found({ "Start Date": "2027-01-27" })); assert.ok(!found({ Status: "Canceled" })); assert.ok(!found({ Projects: ["p2"], Clubs: ["t2"] }), "another group's event that day");
 });
 test("a club that signed up without an advisor is followed up, and its advisor isn't blamed", () => {
   const f = page({ status: "approved", publishedOn: null, advisorOkOn: null, submittedOn: "2027-01-05", createdOn: "2027-01-05", approvedOn: "2027-01-05" }), c = { ...club(f), advisorEmail: null, advisorDecision: null, advisorDecidedOn: null };

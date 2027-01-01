@@ -4,7 +4,7 @@ import { createRecord, updateRecord } from "@/lib/airtable/client";
 import { prisma } from "@/lib/prisma";
 import { withLock } from "./db";
 import { moneyFor } from "./domain";
-import { eventRecords, whatChanged, type Fields } from "./event-record-rules";
+import { eventRecords, twinOf, whatChanged, type Fields } from "./event-record-rules";
 import { addDays } from "./follow-up";
 import { read, readFresh, str, type Row } from "./records";
 
@@ -58,9 +58,10 @@ export async function saveEveryRecord(day: string) {
   return { events: events.length, failed };
 }
 
-/** Where to see an event or a club's part of it in Airtable. Null until it has a record. */
-export async function eventRecordUrl(slug: string) {
-  const row = await read(TABLE).then((rows) => rowFor(rows, slug)).catch(() => null);
-  return row ? `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/tblGgAVot8EiPcAm5/${row.id}` : null;
+/** Where to see an event in Airtable, and a record made by hand that may be the same event. Null for whichever there isn't. */
+export async function eventRecordLinks(e: { slug: string; eventDate: string; projectIds: string[] }, teamIds: string[]) {
+  const rows = await read(TABLE).catch(() => []), own = rowFor(rows, e.slug), twin = twinOf(rows, e, teamIds), url = (id: string) => `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/tblGgAVot8EiPcAm5/${id}`;
+  return { own: own ? url(own.id) : null, twin: twin ? { name: str(twin.fields["Fundraiser Name"]) || "Untitled", url: url(twin.id) } : null };
 }
+/** Where to see a club's part of it. */
 export const pageRecordUrl = (airtableId: string) => `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/tblIXMl1ohhY7tnp6/${airtableId}`;

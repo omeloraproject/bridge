@@ -76,11 +76,13 @@ async function airtable(req, res, url) {
 
 /** Files for a record, kept in memory. Set /fail/uploads/<count> to test recovery. */
 let uploadFailures = 0;
+const files = new Map();
 async function upload(req, res, url) {
   if (uploadFailures > 0) { uploadFailures--; return json(res, 503, { error: "Sandbox outage" }); }
   const [, , , rid, field] = url.pathname.split("/").map(decodeURIComponent), body = JSON.parse(await read(req)), row = [...tables.values()].map((t) => t.get(rid)).find(Boolean);
   if (!row) return json(res, 404, {}); if (Buffer.byteLength(body.file, "base64") > 5 * 1024 * 1024) return json(res, 413, {});
-  (row.fields[field] ??= []).push({ id: id("att"), filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
+  const key = id("att"), link = `http://localhost:4010/attachments/${key}`; files.set(key, { type: body.contentType, bytes: Buffer.from(body.file, "base64") });
+  (row.fields[field] ??= []).push({ id: key, url: link, thumbnails: { large: { url: link } }, filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
 }
 
 async function givebutter(req, res, url) {
@@ -140,6 +142,7 @@ createServer(async (req, res) => {
     if (top.startsWith("stripe")) return await till(req, res, url);
     if (top === "v0") return await airtable(req, res, url);
     if (top === "upload") return await upload(req, res, url);
+    if (top === "attachments") { const f = files.get(a); if (!f) return json(res, 404, {}); res.writeHead(200, { "content-type": f.type }); return res.end(f.bytes); }
     if (top === "gb") return await givebutter(req, res, url);
     if (top === "pay") return await checkout(req, res, url);
     if (top === "photos") { const file = join(here, "../../omelora-v2/public/imgs", a.replace(/[^\w.-]/g, "")); if (!existsSync(file)) return json(res, 404, {}); res.writeHead(200, { "content-type": extname(file) === ".png" ? "image/png" : "image/jpeg" }); return res.end(readFileSync(file)); }

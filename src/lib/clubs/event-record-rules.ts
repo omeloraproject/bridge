@@ -51,6 +51,9 @@ export function eventRecords(e: Event, clubs: Club[], now: Fields = {}, pagesNow
   return { event, pages };
 }
 
+/** A record someone made by hand for what looks like the same event. With both, its money would be counted twice. */
+export const twinOf = <R extends { fields: Fields }>(rows: R[], e: { eventDate: string; projectIds: string[] }, teamIds: string[]) => rows.find(({ fields: f }) => !f["Bridge Event"] && f["Start Date"] === e.eventDate && f.Status !== "Canceled" && (list(f.Projects).some((p) => e.projectIds.includes(p)) || list(f.Clubs).some((c) => teamIds.includes(c)))) ?? null;
+
 const same = (a: unknown, b: unknown) => (Array.isArray(b) ? [...list(a)].sort().join() === [...list(b)].sort().join() : (a ?? null) === b);
 /** Only the fields that are different, so Airtable's history isn't filled with edits that changed nothing. */
 export const whatChanged = (now: Fields, next: Fields): Fields => Object.fromEntries(Object.entries(next).filter(([k, v]) => !same(now[k], v)));

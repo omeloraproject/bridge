@@ -8,9 +8,9 @@ import { leadersOf } from "./access";
 import { clock, costsOf, isEmail, longDate, moneyFor, slugify, ticketsSold } from "./domain";
 import { log, withLock } from "./db";
 import { keepEventRecord } from "./event-record";
-import { clubSpots, clubTrouble, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
+import { clubSpots, clubTrouble, costOpen, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
 import { directMessage, position } from "./follow-up";
-import { finish, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
+import { finish, finishOne, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
 import { findProject, participationsOf, today } from "./records";
 import { POLICY } from "./policy";
 import { checkAgreement, ClubError, joinProject, planOf } from "./registration";
@@ -60,7 +60,7 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
     const before = await tx.sharedEvent.findUnique({ where: { id }, include: { fundraisers: { where: { status: { in: ["approved", "published"] } } } } });
     if (!before || !["draft", "open"].includes(before.status)) throw new ClubError("This event has ended and can't be edited.");
     const clubs = before.fundraisers;
-    if (before.status === "open") { const [first] = eventProblems(facts, today()); if (first) throw new ClubError(first); }
+    if (before.status === "open") { const [first] = eventProblems(facts, today(), before); if (first) throw new ClubError(first); }
     if (clubs.length) {
       // Schools said yes to these, and Givebutter is already selling at this price.
       const fixed = (["title", "description", "buttonText", "eventDate", "ticketName", "priceCents", "ticketsPerClub", "ticketGoal", "cancellation", "waiverUrl"] as const).filter((k) => facts[k] !== before[k]);
@@ -81,6 +81,26 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
     if (advisor) await trySendMail({ to: advisor, subject: mail.subject, heading: mail.heading, body: [`${f.teamName} is part of ${saved.title}. ${now}`, "If this doesn't work for your school, you can withdraw your approval from the club's page."], action: { label: mail.label, url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` } });
   }
   return saved;
+}
+
+/** Put in what the venue really charged for each ticket, after the event. Every total that depends on it follows. */
+export async function correctCost(id: string, costCents: number) {
+  await withLock(`event:${id}`, async (tx) => {
+    const e = await tx.sharedEvent.findUnique({ where: { id } });
+    if (!e || !costOpen(e, today())) throw new ClubError("The venue cost can be updated here once the event has taken place.");
+    await tx.sharedEvent.update({ where: { id }, data: { costCents } });
+    await tx.clubFundraiser.updateMany({ where: { sharedEventId: id }, data: { unitCostCents: costCents } });
+  });
+  await keepEventRecord(id);
+}
+
+/** Take one club out of an event that's going ahead. Its page closes, its leaders hear about it, and its buyers join the list to refund. */
+export async function removeClub(fundraiserId: string) {
+  const f = await getFundraiser(fundraiserId), e = f?.sharedEventId ? await prisma.sharedEvent.findUnique({ where: { id: f.sharedEventId } }) : null;
+  if (!f || !e || e.status !== "open" || !["approved", "published"].includes(f.status)) throw new ClubError("This fundraiser has been updated since you opened it. Please refresh the page.");
+  await finishOne(f, "cancelled", "staff");
+  const paid = f.payments.some((p) => p.refundedCents < p.grossCents);
+  await tellLeaders(f, { subject: `${f.teamName} has been removed from ${e.title}`, heading: `Your club is no longer part of ${e.title}`, body: ["Your club's page for this event is closed and is no longer accepting payments.", paid ? "Everyone who purchased a ticket from your club will be refunded in full. Please let your guests know." : "No tickets had been purchased, so there are no refunds to process.", "If you have any questions, or if you believe this is a mistake, please reply to this email."], label: "Open your club's page" });
 }
 
 export async function openEvent(id: string) {

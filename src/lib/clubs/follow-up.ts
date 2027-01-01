@@ -9,7 +9,7 @@ export type FundraiserState = {
   createdOn: string; changesOn: string | null; submittedOn: string | null; approvedOn: string | null; publishedOn: string | null; endedOn: string | null;
   eventDate: string | null; orderDeadline: string | null; advisorOkOn: string | null;
   collectedCents: number; goalCents: number; payments: number; unfulfilled: number;
-  /** It has sent us photos or feedback from its event. */ photosSent?: boolean;
+  /** It has sent us photos from its event. */ photosSent?: boolean; /** It has told us one thing it would change. */ feedbackSent?: boolean;
   /** One club's part of a shared event, counted in tickets. */ event?: { sold: number; goal: number; /** "Main Rink at 6 PM" */ where: string; /** The day we need to know who's coming with them. */ advisorBy?: string; /** We have that person's phone. */ named?: boolean };
 };
 export type ClubState = {
@@ -97,14 +97,14 @@ export const THANKS_FOR = 7;
 function thanks(c: ClubState, f: FundraiserState, at: string): Omit<Reminder, "key" | "to"> {
   const e = f.event!, total = `${c.name} sold ${e.sold} ${e.sold === 1 ? "ticket" : "tickets"} and collected ${dollars(f.collectedCents)}.`, closing = "We'll take care of closing your page and finalizing your total.";
   return { subject: `Thank you for coming to ${f.title}`, heading: "Thank you", urgent: true, ...(f.photosSent
-    ? { body: [total, `Thank you for sharing your photos and feedback with us. ${closing}`], label: "View your results", path: at }
-    : { body: [total, `We'd love to see your photos from the event. You can share up to six, along with one thing you would change, and it takes about a minute. ${closing}`], label: "Share your photos", path: `${at}/photos` }) };
+    ? { body: [total, `Thank you for sharing your photos with us. ${closing}`], label: "View your results", path: at }
+    : { body: [total, `${f.feedbackSent ? "Thank you for your feedback. We'd love to see your photos from the event as well. You can share up to six" : "We'd love to see your photos from the event. You can share up to six, along with one thing you would change"}, and it takes about a minute. ${closing}`], label: "Share your photos", path: `${at}/photos` }) };
 }
 
 /** One more ask for photos, a few days later, from a club that hasn't sent any. */
 const ASK_AGAIN = 4;
 const askAgain = (f: FundraiserState, today: string) => { const days = daysBetween(f.eventDate!, today); return !f.photosSent && days >= ASK_AGAIN && days <= THANKS_FOR; };
-export const photosPlease = (title: string, at: string): Omit<Reminder, "key" | "to"> => ({ subject: `Do you have a photo from ${title}?`, heading: "We'd love to see your photos", body: [`If anyone in your club took a photo at ${title}, please share it with us. Even one helps us show supporters what their tickets made possible.`, "You can also tell us one thing you would change, which helps us plan the next event."], label: "Share your photos", path: `${at}/photos` });
+export const photosPlease = (title: string, at: string, feedbackSent = false): Omit<Reminder, "key" | "to"> => ({ subject: `Do you have a photo from ${title}?`, heading: "We'd love to see your photos", body: [`If anyone in your club took a photo at ${title}, please share it with us. Even one helps us show supporters what their tickets made possible.`, feedbackSent ? "Thank you for the feedback you've already shared. It helps us plan the next event." : "You can also tell us one thing you would change, which helps us plan the next event."], label: "Share your photos", path: `${at}/photos` });
 
 function leaderReminders(c: ClubState, today: string): Reminder[] {
   const out: Reminder[] = [], home = `/clubs/${c.teamId}`;
@@ -123,7 +123,7 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
       // We close a shared event for every club, and people who didn't show up aren't orders to hand out. One thank-you is enough.
       if (end && end < today && f.event) {
         add(`${id}:thanks`, thanks(c, f, at));
-        if (askAgain(f, today)) add(`${id}:photos`, photosPlease(f.title, at));
+        if (askAgain(f, today)) add(`${id}:photos`, photosPlease(f.title, at, f.feedbackSent));
         continue;
       }
       if (end && end < today) {
@@ -159,7 +159,7 @@ function leaderReminders(c: ClubState, today: string): Reminder[] {
     // Staff can finish the event before this goes out, and the club still hears from us.
     if (f.status === "ended" && f.event && f.eventDate && f.eventDate < today && daysBetween(f.eventDate, today) <= THANKS_FOR) {
       add(`${id}:thanks`, thanks(c, f, at));
-      if (askAgain(f, today)) add(`${id}:photos`, photosPlease(f.title, at));
+      if (askAgain(f, today)) add(`${id}:photos`, photosPlease(f.title, at, f.feedbackSent));
     }
     if (f.status === "approved" && !needsAdvisor(c, f) && !needsSchool(c, f)) {
       const n = step(daysBetween(latest(f.approvedOn, f.advisorOkOn, c.advisorDecidedOn) ?? today, today), [1, 3, 6]);
