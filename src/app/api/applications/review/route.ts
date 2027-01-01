@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { recordAcceptance } from "@/lib/acceptance";
 import {
-  createPeopleHistoryForApplication,
   fetchApplicationById,
   updateApplicationOnboardingDetails,
   updateApplicationStatus,
   type Application,
   type ReviewUpdateMeta,
 } from "@/lib/airtable";
-import { findOrCreatePersonByEmail } from "@/lib/peopleCache";
 import { currentDirector } from "@/lib/directorAuth";
 import { isAssignedToReviewer } from "@/lib/reviewAssignee";
 import {
@@ -228,21 +227,7 @@ async function runApproveFollowup(app: Application, replyText?: string) {
   await sendReplyIfProvided(app, replyText);
 
   try {
-    const person = await findOrCreatePersonByEmail(app);
-    await createPeopleHistoryForApplication({
-      personId: person?.id,
-      applicationId: app.id,
-      role: app.role || "Volunteer",
-      tracks: app.tracks,
-      school: app.school,
-      state: app.state,
-      country: app.country,
-      startDate: app.fields["Review Date"],
-    });
-    console.log(
-      "[applications/review] People History created — person:",
-      person?.id ?? "none (no email on application)"
-    );
+    await recordAcceptance(app);
   } catch (err) {
     console.error(
       "[applications/review] Person/History after approve failed (email already attempted):",
