@@ -1,9 +1,11 @@
-import { FORMATS } from "./formats.ts";
+import { FORMATS, HEADLINE_ENDS } from "./formats.ts";
 import { layoutById } from "./layouts.ts";
-import { color, luminance, palette as findPalette } from "./palettes.ts";
+import { backgroundById } from "./backgrounds.ts";
+import { color, palette as findPalette, withCards } from "./palettes.ts";
+import { restyled } from "./parts.ts";
 import { fillIn, templateById } from "./templates.ts";
 import { Typesetter, link, words, CAP, type Face, type Fitted } from "./text.ts";
-import type { BoxNode, Context, Design, Format, LayoutNode, Op, Palette, PhotoNode, Scene, TextNode, Token } from "./types.ts";
+import type { BoxNode, Context, Design, Format, Layer, LayoutNode, Op, Palette, PhotoInfo, PhotoNode, PhotoUse, Scene, TextNode, Token } from "./types.ts";
 
 type Size = { w: number; h: number };
 type Alignment = "start" | "center" | "end";
@@ -27,11 +29,14 @@ class Builder {
   constructor(o: { setter: Typesetter; design: Design; ctx: Context; format: Format; palette: Palette; required: string[]; links: string[]; big: number; small: number }) {
     this.setter = o.setter; this.design = o.design; this.ctx = o.ctx; this.format = o.format; this.p = o.palette; this.required = new Set(o.required); this.links = new Set(o.links); this.big = o.big; this.small = o.small;
   }
-  private words(node: TextNode) { if (node.field && this.links.has(node.field)) return link(this.design.text[node.field] ?? ""); return words(node.value ?? (node.field === "_brand" ? (this.design.signOff ? this.ctx.brand?.name ?? "" : "") : this.design.text[node.field ?? ""] ?? "")); }
-  private face(node: TextNode): Face { return { font: node.font, weight: node.weight ?? (node.font === "serif" ? 400 : 600), tracking: node.tracking ?? (node.font === "display" ? -0.045 : node.font === "serif" ? -0.02 : -0.015) }; }
-  private leading(node: TextNode) { return node.leading ?? (node.font === "display" ? 1.08 : node.font === "serif" ? 1.1 : 1.36); }
-  private fit(node: TextNode, width: number, height?: number): (Fitted & { px: number; py: number }) | null {
-    const list = this.words(node); if (!list.length) return null;
+  /** Headlines and names can switch between the two headline fonts. */
+  private font(node: TextNode) { return this.design.heading && node.font !== "text" && ["title", "name"].includes(node.field ?? "") ? this.design.heading : node.font; }
+  private words(node: TextNode) { const list = this.read(node); return this.font(node) === "caps" ? list.map((w) => ({ ...w, t: w.t.toUpperCase() })) : list; }
+  private read(node: TextNode) { if (node.field && this.links.has(node.field)) return link(this.design.text[node.field] ?? ""); return words(node.value ?? (node.field === "_brand" ? (this.design.signOff ? this.ctx.brand?.name ?? "" : "") : this.design.text[node.field ?? ""] ?? "")); }
+  private face(node: TextNode): Face { const font = this.font(node), weight = font === "caps" ? 900 : font === "display" ? Math.max(node.font === "display" ? 600 : 700, node.weight ?? 600) : node.weight ?? 600, light = this.p.bold && node.font === "text" && ["ink", "soft"].includes(node.color ?? "ink"); return { font, weight: light ? Math.max(600, weight) : weight, tracking: node.tracking ?? (font === "display" ? -0.045 : font === "caps" ? -0.04 : -0.015) }; }
+  private leading(node: TextNode) { const font = this.font(node); return node.leading ?? (font === "display" ? 1.08 : font === "caps" ? 1 : 1.36); }
+  private fit(node: TextNode, whole: number, height?: number): (Fitted & { px: number; py: number }) | null {
+    const list = this.words(node); if (!list.length) return null; const width = whole * (node.wide ?? 1);
     const headline = node.size[0] >= HEADLINE, k = headline ? this.big * Math.min(1.2, Math.max(0.7, this.design.textSize ?? 1)) : this.small;
     const min = node.size[1] * (headline ? 1 : Math.min(1, this.small + 0.12)), max = Math.max(min, node.size[0] * k), box = node.box;
     // Box padding is in ems, so the size and the room depend on each other. Allow for the biggest padding.
@@ -95,7 +100,6 @@ class Builder {
   private box(node: BoxNode, x: number, y: number, w: number, h: number, out: Op[]) {
     this.tilted(node.tilt, x, y, w, h, out, (ops) => {
       if (node.fill || node.line) ops.push({ op: "rect", x, y, w, h, r: node.radius ?? 0, fill: node.fill && this.c(node.fill), line: node.line && this.c(node.line) });
-      if (node.ruled) ops.push({ op: "ruled", x, y, w, h, color: "#9fd4f5" });
       const [t, r, b, l] = this.pads(node), ix = x + l, iy = y + t, iw = w - l - r, ih = h - t - b, gap = node.gap ?? 0;
       if (node.k === "row") {
         let at = ix;
@@ -112,112 +116,122 @@ class Builder {
         const align = node.align ?? "start";
         for (const kid of kids) {
           const kh = kid.h + (share && spare > 0 ? (spare * (kid.node.grow ?? 0)) / share : 0);
-          const hugs = (kid.node.k === "text" && !!kid.node.box) || kid.node.k === "qr" || (kid.node.k === "photo" && kid.node.shape === "logo") || (kid.node.k === "col" && !!kid.node.fill && !kid.node.grow);
+          const hugs = (kid.node.k === "text" && !!kid.node.box) || kid.node.k === "qr" || (kid.node.k === "photo" && kid.node.shape === "logo") || (kid.node.k === "col" && !!(kid.node.fill || kid.node.line) && !kid.node.grow);
           const kw = hugs ? kid.w : iw, off = align === "center" ? (iw - kw) / 2 : align === "end" ? iw - kw : 0;
           this.place(kid.node, ix + off, at, kw, kh, ops, align); at += kh + gap;
         }
       }
-      if (node.tape) ops.push({ op: "tape", x: x + w / 2, y, w: 210, color: this.c("accent"), turn: -0.04 });
     });
   }
   private text(node: TextNode, x: number, y: number, w: number, h: number, out: Op[], inherited: Alignment) {
     const f = this.fit(node, w, node.fill ? h - (node.box ? node.size[0] : 0) : undefined); if (!f) return;
-    if (!f.ok) { this.overflow = true; if (node.field) this.crowded.push(node.field); }
+    // A headline that runs past the top part of the graphic is too big.
+    if (!f.ok || (node.top && y + f.h > this.format.h * HEADLINE_ENDS[this.format.id])) { this.overflow = true; if (node.field) this.crowded.push(node.field); }
     const face = this.face(node), leading = this.leading(node), align = node.align ?? (inherited === "center" ? "center" : inherited === "end" ? "right" : "left");
     this.tilted(node.tilt, x, y, w, h, out, (ops) => {
       if (node.box) ops.push({ op: "rect", x, y, w, h: f.h + f.py * 2, r: (node.box.radius ?? 0.35) * f.size, fill: node.box.fill && this.c(node.box.fill), line: node.box.line && this.c(node.box.line) });
       const room = w - f.px * 2, spare = h - f.h - f.py * 2, top = y + f.py + (node.valign === "center" ? Math.max(0, spare / 2) : node.valign === "bottom" ? Math.max(0, spare) : 0);
-      // On a photo, underline with whichever brand color is brightest.
-      const stroke = node.color === "white" ? [this.p.accent, this.p.pop, this.p.onAccent].sort((a, b) => luminance(b) - luminance(a))[0] : this.c("accent");
-      const ink = this.c(node.color ?? "ink"), under: Op[] = [], over: Op[] = [];
+      const ink = this.c(node.color ?? "ink");
       f.lines.forEach((line, i) => {
-        const base = top + f.size * (CAP[node.font] + i * leading), left = x + f.px + (align === "center" ? (room - line.w) / 2 : align === "right" ? room - line.w : 0);
-        let at = left; const runs: { hl: boolean; text: string; x: number; w: number }[] = [], spots: { hl: boolean; text: string; x: number; w: number }[] = [];
-        const part = (hl: boolean) => { const own = spots.filter((r) => r.hl === hl), end = own[own.length - 1]; return { segs: own.map(({ text, x }) => ({ text, x })), w: end ? end.x + end.w - own[0].x : 0 }; };
-        for (const [n, word] of line.words.entries()) {
-          if (n) at += this.setter.gap(line.words[n - 1], word, face) * f.size;
-          const ww = this.setter.unit(word.t, face) * f.size, last = runs[runs.length - 1];
-          if (last && last.hl === word.hl) { last.text += word.t; last.w = at + ww - last.x; } else runs.push({ hl: word.hl, text: word.t, x: at, w: ww });
-          spots.push({ hl: word.hl, text: word.t, x: at, w: ww }); at += ww;
-        }
-        const shared = { op: "text" as const, y: base, size: f.size, ...face }, mark = node.mark ?? "marker";
-        for (const r of runs) if (r.hl) {
-          // Reach under letters that hang down, so they don't fall off the marker.
-          const foot = /[gjpqy]/.test(r.text) ? 0.27 : 0.12;
-          if (mark === "marker") under.push({ op: "marker", x: r.x - f.size * 0.08, y: base - f.size * (CAP[node.font] + 0.1), w: r.w + f.size * 0.16, h: f.size * (CAP[node.font] + 0.1 + foot), color: this.c("accent") });
-          if (mark === "underline") under.push({ op: "underline", x: r.x, y: base + f.size * 0.1, w: r.w, color: stroke, size: f.size * 0.09 });
-        }
-        const usual = part(false), special = part(true);
-        if (usual.w) over.push({ ...shared, color: ink, ...usual });
-        if (special.w) over.push({ ...shared, color: mark === "marker" ? this.c("onAccent") : mark === "color" ? this.c("accent") : ink, ...special });
+        const base = top + f.size * (CAP[face.font] + i * leading), left = x + f.px + (align === "center" ? (room - line.w) / 2 : align === "right" ? room - line.w : 0);
+        let at = left; const segs: { text: string; x: number }[] = [];
+        for (const [n, word] of line.words.entries()) { if (n) at += this.setter.gap(word, face) * f.size; segs.push({ text: word.t, x: at }); at += this.setter.unit(word.t, face) * f.size; }
+        const mark = node.mark && this.c(node.mark), run = (color: string, on: (i: number) => boolean) => { const some = segs.filter((_, i) => on(i)); if (some.length) { const last = some[some.length - 1]; ops.push({ op: "text", y: base, size: f.size, ...face, color, segs: some, w: last.x + this.setter.unit(last.text, face) * f.size - some[0].x }); } };
+        if (mark && line.words.some((word) => word.mark)) { run(ink, (i) => !line.words[i].mark); run(mark, (i) => !!line.words[i].mark); }
+        else if (segs.length) ops.push({ op: "text", y: base, size: f.size, ...face, color: ink, segs, w: at - segs[0].x });
       });
-      ops.push(...under, ...over);
     });
   }
   private photo(node: PhotoNode, x: number, y: number, w: number, h: number, out: Op[]) {
-    const use = this.design.photos[node.slot] ?? null, info = this.ctx.photos?.[node.slot], empty = use ? undefined : "Add a photo";
-    if (h < 60) this.overflow = true;
-    if (node.shape === "logo") { out.push({ op: "photo", slot: node.slot, shape: "logo", x, y, w, h, use, empty }); return; }
-    const stand = !!node.stand && !!info?.cutout;
-    let [px, py, pw, ph] = [x, y, w, h];
-    // Round shapes keep their proportions in the room they get.
-    if (node.shape === "circle" || node.shape === "sun") { const s = Math.min(w, h); px = x + (w - s) / 2; py = y + (h - s) / 2; pw = ph = s; }
-    if (node.shape === "arch" && node.stand) { pw = Math.min(w, h * 0.86); px = x + (w - pw) / 2; }
-    this.tilted(node.tilt, px, py, pw, ph, out, (ops) => {
-      if (node.print) {
-        const edge = 18, foot = 18; ops.push({ op: "rect", x: px, y: py, w: pw, h: ph, r: 6, fill: "#ffffff" });
-        ops.push({ op: "photo", slot: node.slot, shape: "rect", x: px + edge, y: py + edge, w: pw - edge * 2, h: ph - edge - foot, use, empty });
-        ops.push({ op: "tape", x: px + pw / 2, y: py + 4, w: Math.min(170, pw * 0.4), color: this.c("accent"), turn: 0.05 });
-      } else if (stand) {
-        // The shape stops short of the top, so the head and shoulders come out over it.
-        const drop = ph * 0.2; ops.push({ op: "shape", shape: node.shape === "circle" ? "arch" : node.shape, x: px, y: py + drop, w: pw, h: ph - drop, fill: this.c("pop") });
-        ops.push({ op: "photo", slot: node.slot, shape: "rect", x: x, y: py, w: w, h: ph, use, stand: true });
-      } else ops.push({ op: "photo", slot: node.slot, shape: node.shape, x: px, y: py, w: pw, h: ph, use, empty });
-    });
+    const use = this.design.photos[node.slot] ?? null, tone = node.shape === "logo" ? undefined : this.design.tone; if (h < 60) this.overflow = true;
+    // A cut-out has no frame. It stands on the bottom edge, as wide as the graphic.
+    if (node.stand && this.ctx.photos?.[node.slot]?.cutout) { out.push({ op: "photo", slot: node.slot, shape: "rect", x: this.format.w * -0.04, y, w: this.format.w * 1.08, h: this.format.h * 1.035 - y, use, tone, stand: true, rim: backgroundById(this.design.background).set !== "simple" }); return; }
+    // A torn strip or a plain band runs past both sides.
+    if (node.across) { const past = node.shape === "torn" ? 40 : 0; this.tilted(node.tilt, 0, y, this.format.w, h, out, (ops) => ops.push({ op: "photo", slot: node.slot, shape: node.shape, x: -past, y, w: this.format.w + past * 2, h, use, tone, empty: use ? undefined : "Add a photo" })); return; }
+    // Torn paper covers the rest of the graphic, a little crooked.
+    if (node.bleed !== undefined && node.shape === "torn") { const top = Math.max(y, this.format.h * node.bleed), lift = this.format.w * 0.5 * Math.sin(Math.abs(node.tilt ?? 0) * TILT); this.tilted(node.tilt, 0, top, this.format.w, this.format.h - top, out, (ops) => ops.push({ op: "photo", slot: node.slot, shape: "torn", x: -60, y: top + lift, w: this.format.w + 120, h: this.format.h - top + 60, use, tone, empty: use ? undefined : "Add a photo" })); return; }
+    // Any other photo runs edge to edge down to the bottom, and its top fades into the background.
+    if (node.bleed !== undefined) { const top = Math.max(y, this.format.h * node.bleed); out.push({ op: "photo", slot: node.slot, shape: node.shape === "curve" ? "curve" : "rect", x: 0, y: top, w: this.format.w, h: this.format.h - top, use, tone, fade: node.shape === "curve" ? undefined : this.format.h * 0.13, empty: use ? undefined : "Add a photo" });
+      const pic = this.ctx.photos?.[node.slot], cut = node.pop ? this.ctx.photos?.[node.pop] : undefined; if (use && pic && cut?.cutout && this.design.photos[node.pop!] && Math.abs(cut.w / cut.h / (pic.w / pic.h) - 1) < 0.01) out.push({ op: "photo", slot: node.pop!, shape: "rect", x: 0, y: top, w: this.format.w, h: this.format.h - top, use, tone, over: { slot: node.slot, top: y } }); return; }
+    const info = node.whole ? this.ctx.photos?.[node.slot] : undefined;
+    if (info) { const k = Math.min(w / info.w, h / info.h), [pw, ph] = [info.w * k, info.h * k]; [x, y, w, h] = [x + (w - pw) / 2, y + (h - ph) / 2, pw, ph]; }
+    this.tilted(node.tilt, x, y, w, h, out, (ops) => ops.push({ op: "photo", slot: node.slot, shape: node.shape, x, y, w, h, use, tone, empty: use ? undefined : "Add a photo" }));
   }
 }
 
-type Spot = { x: number; y: number; w: number; h: number };
-/** Where words, photos and boxes ended up. */
-const taken = (ops: Op[]): Spot[] => ops.flatMap((op) =>
-  op.op === "group" ? taken(op.ops) : op.op === "text" ? [{ x: Math.min(...op.segs.map((s) => s.x)), y: op.y - op.size * 0.8, w: op.w, h: op.size }] : op.op === "rect" || op.op === "photo" ? [{ x: op.x, y: op.y, w: op.w, h: op.h }] : []);
-const hits = (cx: number, cy: number, r: number, b: Spot) => Math.hypot(cx - Math.min(b.x + b.w, Math.max(b.x, cx)), cy - Math.min(b.y + b.h, Math.max(b.y, cy))) < r;
+/** The same photo twice in one graphic looks like a mistake, so only the first one counts. */
+export function distinct(photos: Record<string, PhotoUse>) { const seen = new Set<string>(); return Object.fromEntries(Object.entries(photos).filter(([, u]) => !seen.has(u.asset) && !!seen.add(u.asset))); }
+
+/** How far a symbol reaches above its middle, with a little air. */
+export const SYMBOL_ROOM = 195;
+
+/** Photos under the words get at least the part of the graphic below this. */
+const REST = 0.6;
+/** The lowest point of the words and cards. */
+const ends = (ops: Op[]): number => Math.max(0, ...ops.map((o) => (o.op === "text" ? o.y + o.size * 0.24 : o.op === "rect" ? o.y + o.h : o.op === "group" ? ends(o.ops) : 0)));
+/** Where the shade behind words on a full photo stops and starts again. Words split at the widest gap between lines. */
+function shadeFor(ops: Op[], h: number) {
+  const lines = ops.flatMap((o) => (o.op === "text" ? [[o.y - o.size, o.y + o.size * 0.24]] : [])).sort((a, b) => a[0] - b[0]); let at = lines.length, widest = h * 0.12;
+  for (let i = 1; i < lines.length; i++) { const gap = lines[i][0] - lines[i - 1][1]; if (gap > widest) { widest = gap; at = i; } }
+  const top = Math.max(0, ...lines.slice(0, at).map((l) => l[1])); return { top, gone: Math.min(h, top + h * 0.26), bottom: at < lines.length ? lines[at][0] : h };
+}
+
+/**
+ * Keeps what matters in a full photo out from under the words. If its focus point would land there, the photo starts lower
+ * and its top fades into the color above it.
+ */
+function uncover(o: Extract<Op, { op: "photo" }>, pic: PhotoInfo | undefined, h: number) {
+  if (!pic || !o.shade) return; const { top, bottom } = o.shade, middle = o.use?.y ?? 0.42, focus = o.use?.y ?? 0.34, zoom = Math.min(3, Math.max(1, o.use?.zoom ?? 1)), wanted = top + (Math.min(bottom, h) - top) * 0.32;
+  const lands = (from: number) => { const tall = h - from, part = Math.min(1, tall / (Math.max(o.w / pic.w, tall / pic.h) * zoom * pic.h)), start = Math.min(1 - part, Math.max(0, middle - part / 2)); return from + ((focus - start) / part) * tall; };
+  let from = 0; while (from < top && lands(from) < wanted) from += 6; if (from < 6) return;
+  o.y = from; o.h = h - from; o.fade = Math.min(h * 0.24, Math.max(h * 0.06, (lands(from) - from) * 0.62)); o.shade.gone = Math.max(top + h * 0.1, Math.min(o.shade.gone, from + o.fade));
+}
 
 /** Turn a saved design into positions and colors. The same input always gives the same result. */
 export function compose(saved: Design, ctx: Context): Scene {
-  const template = templateById(saved.template), design: Design = { ...saved, text: fillIn(template, saved.text) };
-  const format = FORMATS[design.format], layout = layoutById(design.layout), p = findPalette(design.palette);
+  const template = templateById(saved.template), photos = distinct(saved.photos), layout = layoutById(saved.layout), design: Design = { ...saved, photos, tone: saved.tone ?? layout.tones?.[0], text: fillIn(template, saved.text) };
+  const format = FORMATS[design.format], p = withCards(findPalette(design.palette), design.cards);
   const names = new Map(template.fields.map((f) => [f.id, f.label]));
-  const layers = layout.layersBy?.[design.format] ?? layout.layers, setter = new Typesetter(ctx.measure);
+  // Some posts, and our snow painting, look best with the words in the middle. Headlines on the painting are always white.
+  const painted = !!backgroundById(design.background).centered, centered = painted || (template.centered ? design.align !== "left" : design.align === "center" && layout.middle), middle = (l: Layer): Layer => (centered && l.k === "content" && !l.at && l.node.k === "col" ? { ...l, node: { ...l.node, align: "center", children: l.node.children.map((c) => (c.k === "text" && c.field === "title" && painted ? { ...c, color: "white" } : c.k === "text" && c.field === "label" && template.centered ? { ...c, box: { line: "ink", x: 0.6, y: 0.5, radius: 0.5 } } : c.k === "col" ? { ...c, align: "center" as const } : c)) } } : l);
+  const layers = restyled(layout.layersBy?.[design.format] ?? layout.layers, design.styles).map(middle), setter = new Typesetter(ctx.measure);
   const links = template.fields.filter((f) => f.kind === "url").map((f) => f.id);
+  // Keep words off anything along the edges of the background. A card covers the background, so it doesn't matter there.
+  const room = layout.backgrounds.length ? backgroundById(design.background).room : undefined, clear = { ...format.safe, top: Math.max(format.safe.top, format.h * (room?.top ?? 0)), bottom: Math.max(format.safe.bottom, format.h * (room?.bottom ?? 0)) };
+  const needed = new Set(layout.photos ?? []);
+  /** A photo at an exact place, or at a place in the room left under the words. A cut-out stands on the bottom of its area, and any other photo fills it. */
+  const place = (l: Extract<Layer, { k: "photo" }>, ops: Op[], under: number) => {
+    const use = photos[l.slot] ?? null, cutout = !!ctx.photos?.[l.slot]?.cutout; if ((!use && !needed.has(l.slot)) || (l.when && (l.when === "cutout") !== cutout) || (l.without && photos[l.without])) return;
+    const from = l.rest ? under : 0, tall = l.rest ? format.h - under : format.h, [x, w] = [l.at[0] * format.w, l.at[2] * format.w], [y, h] = [from + l.at[1] * tall, l.at[3] * tall];
+    // A see-through picture can't cover the graphic, so it stands in the lower part instead.
+    const op: Op = l.full && cutout ? { op: "photo", slot: l.slot, shape: "rect", x: format.w * -0.04, y: format.h * 0.45, w: format.w * 1.08, h: format.h * 0.57, use, tone: design.tone, stand: true }
+      : { op: "photo", slot: l.slot, shape: l.shape ?? "rect", x, y, w, h, use, tone: design.tone, ...(l.full && l.caption !== "none" ? { shade: { top: 0, gone: 0, bottom: format.h, ...(l.local ? { side: 1 } : {}), ...(l.caption === "dark" ? { dark: true } : {}) } } : {}), ...(cutout && !["circle", "torn", "print"].includes(l.shape ?? "") ? { lean: l.lean, stand: true, rim: l.rest && backgroundById(design.background).set !== "simple" } : { empty: use ? undefined : "Add a photo" }) };
+    ops.push(l.tilt ? { op: "group", turn: l.tilt * TILT, cx: x + w / 2, cy: y + h / 2, ops: [op] } : op);
+  };
   let best: { ops: Op[]; crowded: string[]; ok: boolean } | null = null;
   // Headlines give way first, then everything else.
   search: for (const small of [1, 0.9, 0.8]) for (let big = 1; big >= (small === 1 ? 0.5 : 0.34); big -= 0.04) {
-    const b = new Builder({ setter, design, ctx, format, palette: p, required: layout.photos ?? [], links, big, small }), ops: Op[] = [];
-    for (const layer of layers) {
-      if (layer.k === "backdrop") {
-        const use = design.photos[layer.slot] ?? null;
-        ops.push({ op: "photo", slot: layer.slot, shape: "rect", x: 0, y: 0, w: format.w, h: format.h, use, empty: use ? undefined : "Add a photo" });
-        if (layer.shade !== "none") for (const from of layer.shade === "both" ? (["top", "bottom"] as const) : [layer.shade]) ops.push({ op: "shade", from, strength: layer.strength ?? 0.86 });
-      } else {
-        const s = layer.area === "full" ? { top: 0, right: 0, bottom: 0, left: 0 } : format.safe;
-        b.place(layer.node, s.left, s.top, format.w - s.left - s.right, format.h - s.top - s.bottom, ops);
-      }
+    const b = new Builder({ setter, design, ctx, format, palette: p, required: layout.photos ?? [], links, big, small }), words: Op[] = [], behind: Op[] = []; let under = 0;
+    for (const layer of layers) if (layer.k === "content") {
+      const [ax, ay, aw, ah] = layer.at ?? [0, 0, 1, 1], s = layer.area === "full" ? { top: 0, right: 0, bottom: ay + ah > 0.99 ? format.h * (room?.bottom ?? 0) : 0, left: 0 } : clear, ops: Op[] = [];
+      b.place(layer.node, ax * format.w + s.left, ay * format.h + s.top, aw * format.w - s.left - s.right, ah * format.h - s.top - s.bottom, ops); words.push(...ops); if (!layer.foot) under = Math.max(under, ends(ops));
     }
-    best = { ops, crowded: b.crowded, ok: !b.overflow };
+    under += format.h * 0.028;
+    for (const layer of layers) if (layer.k === "photo") { if (layer.rest && under > format.h * REST) b.overflow = true; place(layer, behind, under); }
+    best = { ops: [...behind, ...words], crowded: b.crowded, ok: !b.overflow };
     if (best.ok) break search;
   }
-  // The shade starts just above the lower block of words, however tall it is.
-  const low = Math.min(...taken(best!.ops.filter((o) => o.op === "text" || o.op === "rect")).map((b) => b.y).filter((y) => y > format.h * 0.24));
-  for (const op of best!.ops) if (op.op === "shade" && op.from === "bottom") op.reach = Math.min(1, Math.max(0.4, ((format.h - low) / format.h) * 1.32));
-  const covered = layers.some((l) => l.k === "backdrop" && design.photos[l.slot]), under: Op[] = [];
-  const echo = (template.echo ? design.text[template.echo] : "") || design.text.title || design.text.name || template.name;
-  under.push({ op: "background", id: layout.backgrounds.length ? design.background : "plain", echo: words(echo).map((w) => w.t).join(" ") });
-  if (!covered && design.decor !== "none" && layout.decor.includes(design.decor)) for (const [i, s] of (layout.spots ?? []).entries())
-    // A decoration that would touch the words or a photo is left out. A card sits on top, so it may cover one.
-    if (layout.id === "card" || !taken(best!.ops).some((b) => hits(s.x * format.w, s.y * format.h, s.size * format.w * 0.5 + 8, b))) under.push({ op: "decor", id: design.decor, x: s.x * format.w, y: s.y * format.h, size: s.size * format.w, turn: (s.turn ?? 0) * TILT, color: i % 2 ? color(p, "accent") : color(p, "pop") });
+  // A symbol rises from behind a framed photo. It peeks over people standing at the bottom. Without a photo, it goes in the open lower half. It stays below any words that reach its side.
+  const framed = best!.ops.flatMap((o) => (o.op === "photo" && !o.stand ? [o.y] : [])), wordy = best!.ops.flatMap((o) => (o.op === "text" && o.y < format.h * 0.5 && o.segs[0].x + o.w > format.w * 0.66 ? [o.y + SYMBOL_ROOM] : []));
+  const standing = best!.ops.some((o) => o.op === "photo" && o.stand);
+  const symbol = framed.length || standing ? Math.max(Math.min(format.h * (standing ? 0.51 : 0.62), ...framed.map((y) => y - 26)), ...wordy) : format.h * 0.62;
+  for (const o of best!.ops) if (o.op === "photo" && o.shade?.dark) o.shade = { top: 0, gone: 0, bottom: Math.min(format.h, ...best!.ops.flatMap((t) => (t.op === "text" ? [t.y - t.size] : []))), dark: true };
+    else if (o.op === "photo" && o.shade) { o.shade = { ...shadeFor(best!.ops, format.h), ...(o.shade.side ? { side: Math.max(...best!.ops.flatMap((t) => (t.op === "text" ? [t.segs[0].x + t.w] : []))) } : {}) }; uncover(o, ctx.photos?.[o.slot], format.h); }
+  const last = Math.max(0, ...best!.ops.flatMap((o) => (o.op === "text" && o.y < format.h * 0.72 ? [o.y + o.size * 0.24] : o.op === "rect" && o.y < format.h * 0.6 ? [o.y + o.h] : [])));
+  const low = shadeFor(best!.ops.filter((o) => o.op !== "text" || o.color === p.ink), format.h).bottom;
+  const under: Op[] = [{ op: "background", id: layout.backgrounds.length ? design.background : "plain", echo: words(design.text.echo || template.word).map((w) => w.t).join(" "), symbol, below: last, ...(low > format.h * 0.55 && low < format.h ? { foot: low } : {}) }];
   const crowded = [...new Set(best!.crowded)].map((id) => names.get(id) ?? "text");
   const problems = best!.ok ? [] : [crowded.length ? `Shorten the ${crowded.join(" and ").toLowerCase()}, or try another layout.` : "There's more here than this layout can hold. Shorten the text or try another layout."];
-  for (const slot of layout.photos ?? []) if (!design.photos[slot]) problems.push("This layout needs a photo.");
+  for (const slot of layout.photos ?? []) if (!photos[slot]) problems.push(saved.photos[slot] ? "That photo is already in this graphic. Pick a different one." : "This layout needs a photo.");
   return { format, palette: p, ops: [...under, ...best!.ops], problems };
 }

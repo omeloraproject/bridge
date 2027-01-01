@@ -1,18 +1,15 @@
-import { Young_Serif } from "next/font/google";
-import { backgroundById, compose, FORMATS, measureWith, paint, uploaded, type Design, type Fonts, type Picture, type Scene } from "@/graphics";
+import { backgroundById, compose, FORMATS, measureWith, paint, palette, uploaded, type Design, type Fonts, type Picture, type Scene } from "@/graphics";
 import { BRAND } from "@omelora/sunrise/brand";
 
 /* Connects the graphics engine to a browser: fonts, pictures and files. */
-
-const serif = Young_Serif({ weight: "400", subsets: ["latin"], display: "swap", preload: false });
 
 let ready: Promise<Fonts> | null = null;
 /** The page's own fonts, loaded before anything is measured. */
 export function fonts() {
   return (ready ??= (async () => {
     const css = getComputedStyle(document.documentElement), family = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
-    const f: Fonts = { display: family("--font-sora", "Sora, sans-serif"), text: family("--font-inter", "Inter, sans-serif"), serif: serif.style.fontFamily };
-    await Promise.all([...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${f.display}`)), ...[400, 500, 600, 700].map((w) => document.fonts.load(`${w} 40px ${f.text}`)), document.fonts.load(`400 40px ${f.serif}`)]);
+    const f: Fonts = { display: family("--font-sora", "Sora, sans-serif"), text: family("--font-inter", "Inter, sans-serif") };
+    await Promise.all([...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px ${f.display}`)), ...[400, 500, 600, 700, 900].map((w) => document.fonts.load(`${w} 40px ${f.text}`))]);
     return f;
   })());
 }
@@ -28,6 +25,14 @@ export function picture(url: string, cutout = false): Promise<Picture> {
   return known;
 }
 
+const blank = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+/** Just the background in its colors, for choosing one. */
+export async function backgroundOnly(canvas: HTMLCanvasElement, id: string, colors: string, scale: number, old: () => boolean) {
+  const f = await fonts(), b = backgroundById(id), background = b.file ? await picture(b.file) : undefined; if (old()) return;
+  const format = FORMATS.portrait; canvas.width = Math.round(format.w * scale); canvas.height = Math.round(format.h * scale);
+  paint(canvas.getContext("2d")!, { format, palette: palette(colors), ops: [{ op: "background", id, echo: "Hello", symbol: format.h * 0.5, below: format.h * 0.4 }], problems: [] }, f, { photos: {}, blank, background }, scale);
+}
+
 /** Draw a design at `scale` times 1080 wide. `sources` says where each asset ID's file is. */
 export async function render(design: Design, sources: Sources, scale: number): Promise<{ canvas: HTMLCanvasElement; scene: Scene }> {
   const f = await fonts(), get = (id: string) => (sources[id] ? picture(sources[id].url, sources[id].cutout) : Promise.resolve(undefined));
@@ -38,15 +43,15 @@ export async function render(design: Design, sources: Sources, scale: number): P
   // Measure before the canvas gets its size, which resets it.
   const scene = compose(design, { measure: measureWith(c, f), photos: known, brand: { name: BRAND.name } });
   canvas.width = Math.round(format.w * scale); canvas.height = Math.round(format.h * scale);
-  paint(c, scene, f, { photos, background }, scale);
+  paint(c, scene, f, { photos, background, blank }, scale);
   return { canvas, scene };
 }
 
 const blobOf = (canvas: HTMLCanvasElement, type: string, quality?: number) => new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no image"))), type, quality));
-/** PNG at double size for keeping, JPG at the size Instagram uses, PDF for printing. */
+/** A large PNG for keeping, JPG at the size Instagram uses, PDF for printing. */
 export type FileKind = "png" | "jpg" | "pdf";
 export async function file(design: Design, sources: Sources, kind: FileKind): Promise<Blob> {
-  const { canvas } = await render(design, sources, kind === "jpg" ? 1 : FORMATS[design.format].scale);
+  const { canvas } = await render(design, sources, kind === "jpg" ? FORMATS[design.format].post ?? 1 : FORMATS[design.format].scale);
   return kind === "png" ? blobOf(canvas, "image/png") : kind === "jpg" ? blobOf(canvas, "image/jpeg", 0.93) : toPdf(canvas);
 }
 /** The largest version that fits in one upload to Bridge: a PNG if it can be, else a JPG of the same size. */

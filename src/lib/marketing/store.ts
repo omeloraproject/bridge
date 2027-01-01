@@ -1,8 +1,8 @@
 import "server-only";
 import { Prisma, type MarketingAsset, type MarketingPost } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { readDesign, type FormatId } from "@/graphics";
-import { assetsOf, beforeApproval, canMove, INSTAGRAM_CAPTION, isKind, isPermission, readDay, readPostUrl, readTime, type Asset, type Kind, type Permission, type Post, type Status } from "./domain";
+import { assetsNamed, openDesign, readDesign, type FormatId } from "@/graphics";
+import { assetsOf, beforeApproval, canMove, INSTAGRAM_CAPTION, isKind, isPermission, mayShow, permissionProblem, readDay, readPostUrl, readTime, type Asset, type Kind, type Permission, type Post, type Status } from "./domain";
 
 /** A problem the person can fix. Its words are shown to them. */
 export class MarketingError extends Error { constructor(message: string, readonly status = 400) { super(message); } }
@@ -10,7 +10,7 @@ export class MarketingError extends Error { constructor(message: string, readonl
 type Row = MarketingPost & { preview: { postId: string } | null };
 const withPreview = { preview: { select: { postId: true } } } as const;
 const toPost = (r: Row): Post => ({
-  id: r.id, kind: r.kind as Kind, title: r.title, template: r.template, design: readDesign(r.design), format: r.format as FormatId, caption: r.caption, altText: r.altText, coverAssetId: r.coverAssetId, status: r.status as Status,
+  id: r.id, kind: r.kind as Kind, title: r.title, template: r.template, ...openDesign(r.design), format: r.format as FormatId, caption: r.caption, altText: r.altText, coverAssetId: r.coverAssetId, status: r.status as Status,
   plannedOn: r.plannedOn, plannedTime: r.plannedTime, url: r.url, sourceKind: r.sourceKind, sourceId: r.sourceId, driveUrl: r.driveUrl, version: r.version, updatedBy: r.updatedBy, approvedBy: r.approvedBy, hasPreview: !!r.preview,
 });
 const toAsset = (r: MarketingAsset): Asset => ({ id: r.id, kind: r.kind as Asset["kind"], name: r.name, width: r.width, height: r.height, cutout: r.cutout, tone: r.tone as Asset["tone"], source: r.source, showsMinors: r.showsMinors, permission: r.permission as Permission, permissionNote: r.permissionNote });
@@ -58,11 +58,11 @@ export async function savePost(id: string | null, input: Record<string, unknown>
   return prisma.$transaction(async (tx) => {
     const old = await tx.marketingPost.findUnique({ where: { id }, include: withPreview });
     if (!old) throw new MarketingError("We can't find that post. It may have been deleted.", 404);
-    const before = toPost(old), same = before.caption === caption && before.altText === altText && before.coverAssetId === coverAssetId && JSON.stringify(before.design) === JSON.stringify(design);
+    const before = toPost(old), same = !before.redrawn && before.caption === caption && before.altText === altText && before.coverAssetId === coverAssetId && JSON.stringify(before.design) === JSON.stringify(design);
     if (before.kind !== kind) throw new MarketingError("That post is a different kind.");
     if (before.status === "published" && JSON.stringify(before.design) !== JSON.stringify(design)) throw new MarketingError("This one is already on Instagram. Make a copy to change the graphic.");
     const back = before.status === "approved" && !same;
-    const { count } = await tx.marketingPost.updateMany({ where: { id, version: Number(input.version) || 0 }, data: { ...content, version: { increment: 1 }, updatedBy: by, ...(back ? { status: "draft", approvedBy: null, approvedAt: null } : {}) } });
+    const { count } = await tx.marketingPost.updateMany({ where: { id, version: Number(input.version) || 0 }, data: { ...content, /* The graphic is already posted, so keep the design it was made with. */ ...(before.status === "published" ? { design: undefined } : {}), version: { increment: 1 }, updatedBy: by, ...(back ? { status: "draft", approvedBy: null, approvedAt: null } : {}) } });
     if (!count) throw new MarketingError("Someone else changed this while you had it open. Copy anything you need, then refresh the page.", 409);
     if (preview) await tx.marketingPreview.upsert({ where: { postId: id }, create: { postId: id, ...preview }, update: preview });
     return toPost((await tx.marketingPost.findUnique({ where: { id }, include: withPreview }))!);
@@ -129,7 +129,7 @@ export async function editAsset(id: string, form: Record<string, unknown>, by: s
     const { count } = await tx.marketingAsset.updateMany({ where: { id }, data: details(form, by) }); if (!count) throw new MarketingError("We can't find that photo.", 404);
     const asset = toAsset((await tx.marketingAsset.findUnique({ where: { id } }))!), pulled: string[] = [];
     for (const row of await tx.marketingPost.findMany({ where: { status: "approved" }, include: withPreview })) {
-      const post = toPost(row); if (!assetsOf(post).includes(id) || !beforeApproval(post, [asset]).some((p) => p.includes(`"${asset.name}"`))) continue;
+      const post = toPost(row); if (!mayShow(post, row.design, id) || !permissionProblem(asset)) continue;
       await tx.marketingPost.update({ where: { id: post.id }, data: { status: "draft", approvedBy: null, approvedAt: null, version: { increment: 1 }, updatedBy: by } }); pulled.push(post.title);
     }
     return { asset, pulled };
@@ -137,7 +137,7 @@ export async function editAsset(id: string, form: Record<string, unknown>, by: s
 }
 /** Deletes the picture itself, not just its place in the list. */
 export async function deleteAsset(id: string) {
-  const using = (await prisma.marketingPost.findMany({ where: { status: { not: "published" } }, include: withPreview })).map(toPost).filter((p) => assetsOf(p).includes(id) || (p.design && Object.values(p.design.photos).some((u) => u.asset === id)));
+  const using = (await prisma.marketingPost.findMany({ where: { status: { not: "published" } }, select: { title: true, design: true, coverAssetId: true } })).filter((p) => p.coverAssetId === id || assetsNamed(p.design).includes(id));
   if (using.length) throw new MarketingError(`It's in ${using.map((p) => `"${p.title}"`).slice(0, 3).join(", ")}. Take it out of there first.`, 409);
   const { count } = await prisma.marketingAsset.deleteMany({ where: { id } }); if (!count) throw new MarketingError("We can't find that photo.", 404);
 }

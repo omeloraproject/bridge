@@ -31,6 +31,7 @@ ask for them. Nothing full size is stored.
 
 Templates are code, not rows. A template is a set of rules that has to be tested in every shape, so a change to one should
 go through review. Designs keep the template's ID and choices, so old posts can be opened again.
+If a choice was replaced since, the post opens with the closest one, and has to be saved again before it can be approved.
 
 Pictures are private. They only load for someone signed in with access to Marketing.
 

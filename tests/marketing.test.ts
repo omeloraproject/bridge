@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { beforeApproval, byDate, canMove, dayLabel, permissionProblem, readDay, readPostUrl, readTime, reorder, stateOf, type Asset, type Post } from "../src/lib/marketing/domain.ts";
-import type { Design } from "../src/graphics/index.ts";
+import { beforeApproval, byDate, canMove, dayLabel, mayShow, permissionProblem, readDay, readPostUrl, readTime, reorder, stateOf, type Asset, type Post } from "../src/lib/marketing/domain.ts";
+import { openDesign, palette, type Design } from "../src/graphics/index.ts";
+import { posterColors } from "../src/lib/marketing/club-posters.ts";
 
 const photo = (more: Partial<Asset> = {}): Asset => ({ id: "a1", kind: "photo", name: "Table", width: 1600, height: 1200, cutout: false, tone: null, source: "Riley", showsMinors: false, permission: "yes", permissionNote: "", ...more });
-const design = (more: Partial<Design> = {}): Design => ({ v: 1, template: "real-photo", format: "portrait", layout: "clean", palette: "sky", background: "plain", decor: "none", text: { where: "Nsukka, Nigeria" }, photos: { photo: { asset: "a1" } }, ...more });
+const design = (more: Partial<Design> = {}): Design => ({ v: 1, template: "real-photo", format: "portrait", layout: "clean", palette: "sky", background: "plain", text: { where: "Nsukka, Nigeria" }, photos: { photo: { asset: "a1" } }, ...more });
 const post = (more: Partial<Post> = {}) => ({ kind: "design" as const, design: design(), coverAssetId: null, caption: "Hello", hasPreview: true, ...more });
 
 test("scheduled is an approved post with a date", () => {
@@ -21,6 +22,18 @@ test("approval names everything that's missing", () => {
   assert.deepEqual(beforeApproval(post(), [photo()]), []);
   assert.equal(beforeApproval(post(), []).length, 1); assert.equal(beforeApproval(post({ caption: " " }), [photo()]).length, 1); assert.equal(beforeApproval(post({ hasPreview: false }), [photo()]).length, 1);
   assert.ok(beforeApproval(post({ design: design({ photos: {} }) }), []).length); assert.ok(beforeApproval(post({ kind: "reel", design: null, coverAssetId: "a1" }), [photo({ permission: "asking" })]).length);
+});
+test("taking back permission finds every post that may show the photo", () => {
+  const uses = (saved: unknown, id = "a1") => mayShow({ ...openDesign(saved), coverAssetId: null }, saved, id), two = { photo: { asset: "a1" }, photo2: { asset: "a2" } };
+  assert.ok(uses(design())); assert.ok(!uses(design(), "a2"));
+  assert.ok(!uses(design({ template: "awareness", layout: "statement", text: { title: "Hi" } })), "a photo that doesn't show isn't used");
+  for (const id of ["a1", "a2"]) assert.ok(uses(design({ template: "club-photos", layout: "snapshots", palette: "paper", text: { title: "Hi" }, photos: two }), id), "an older look");
+  for (const layout of ["gone", "clean"]) assert.ok(uses(design({ layout, palette: "gone" })), "a design that can't be read");
+  assert.ok(uses(design({ layout: "gone", background: "asset:b2:light" }), "b2")); assert.ok(mayShow({ design: null, coverAssetId: "a1", redrawn: false }, null, "a1")); for (const odd of [null, "x", {}, { photos: { photo: null } }]) assert.ok(!uses(odd));
+});
+test("a post with an older look is saved again before it's approved", () => { assert.match(beforeApproval({ ...post(), redrawn: true }, [photo()]).join(" "), /save it first/); });
+test("a club's own color is one it can pick", () => {
+  for (const accent of ["blue", "green", "plum", "clay", "ink", "other"]) { const { start, palettes } = posterColors(accent), ids = palettes.map((p) => p.id); assert.equal(palette(start).id, start); assert.equal(ids[0], start); assert.equal(new Set(ids).size, ids.length); }
 });
 test("only real days, times and Instagram links are saved", () => {
   assert.equal(readDay("2027-02-28"), "2027-02-28"); for (const bad of ["2027-02-30", "tomorrow", "", null, 5]) assert.equal(readDay(bad), null);

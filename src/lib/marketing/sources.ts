@@ -16,7 +16,7 @@ const SOURCES: Source[] = [
   {
     kind: "activity", list: async () => (await getAllActivities()).filter((a) => a.status === "Active").slice(0, 12).map((a) => ({
       kind: "activity", id: a.id, title: a.name, note: "Open to volunteers", template: "opportunity",
-      text: text({ title: a.name, label: "Volunteer", body: short(a.description), org: a.platform === "Bridge" ? "" : a.platform, date: a.endDate?.slice(0, 10), cta: "Sign up at the link in our bio" }),
+      text: text({ title: a.name, label: "Volunteer opportunity", body: short(a.description), org: a.platform === "Bridge" ? "" : a.platform, date: a.endDate?.slice(0, 10), cta: "Sign up at the link in our bio" }),
     })),
   },
   {

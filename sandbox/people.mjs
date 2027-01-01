@@ -7,7 +7,7 @@ export const shots = process.argv[2]; if (shots) mkdirSync(shots, { recursive: t
 export const browser = await chromium.launch();
 let passed = 0; const failures = [];
 export const ok = (what, value, more = "") => { if (value) { passed++; console.log("  ok  ", what); } else { failures.push(what); console.log("  FAIL", what, more); } };
-export const guard = (name, work) => work.catch((e) => { failures.push(`${name}: ${String(e).split("\n").slice(0, 3).join(" ")}`); console.log("  FAIL", name, String(e).slice(0, 600)); });
+export const guard = (name, work) => work.catch(async (e) => { failures.push(`${name}: ${String(e).split("\n").slice(0, 3).join(" ")}`); console.log("  FAIL", name, String(e).slice(0, 600)); if (shots) for (const [i, p] of browser.contexts().flatMap((c) => c.pages()).entries()) await p.screenshot({ path: `${shots}/fail-${name}-${i}.png` }).catch(() => {}); });
 export const json = async (path) => (await fetch(BOX + path)).json();
 export async function person(options = {}) {
   const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true, ...options }); context.setDefaultTimeout(12_000);

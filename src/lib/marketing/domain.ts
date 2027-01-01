@@ -1,4 +1,4 @@
-import { assetsIn, templateById, type Design, type FormatId } from "../../graphics/index.ts";
+import { assetsIn, assetsNamed, templateById, type Design, type FormatId } from "../../graphics/index.ts";
 
 /* The rules for posts. No database here, so the Studio, the Planner and the tests share them. */
 
@@ -19,6 +19,7 @@ export const isKind = (v: unknown): v is Kind => typeof v === "string" && v in K
 /** What the Studio and Planner get. Pictures are fetched on their own. */
 export type Post = {
   id: string; kind: Kind; title: string; template: string | null; design: Design | null; format: FormatId; caption: string; altText: string; coverAssetId: string | null; status: Status;
+  /** Made with a layout, color or background we no longer have, so it opens with the closest ones. Its saved picture still shows the old look. */ redrawn: boolean;
   plannedOn: string | null; plannedTime: string | null; url: string | null; sourceKind: string | null; sourceId: string | null; driveUrl: string | null; version: number;
   updatedBy: string; approvedBy: string | null; hasPreview: boolean;
 };
@@ -45,8 +46,13 @@ export function permissionProblem(a: Pick<Asset, "name" | "permission" | "source
 }
 export const assetsOf = (p: Pick<Post, "design" | "coverAssetId">) => [...new Set([...(p.design ? assetsIn(p.design) : []), ...(p.coverAssetId ? [p.coverAssetId] : [])])];
 
+/**
+ * Whether taking back permission for a photo affects a post. When we can't be sure what the saved picture shows, because the design is older or can't be read, every photo it names counts.
+ */
+export const mayShow = (p: Pick<Post, "design" | "coverAssetId" | "redrawn">, saved: unknown, asset: string) => assetsOf(p).includes(asset) || ((p.redrawn || !p.design) && assetsNamed(saved).includes(asset));
+
 /** Everything to fix before a post can be approved. Checked on the server too. */
-export function beforeApproval(p: Pick<Post, "kind" | "design" | "coverAssetId" | "caption" | "hasPreview">, assets: Asset[]): string[] {
+export function beforeApproval(p: Pick<Post, "kind" | "design" | "coverAssetId" | "caption" | "hasPreview"> & { redrawn?: boolean }, assets: Asset[]): string[] {
   const out: string[] = [];
   if (p.kind === "design") {
     if (!p.design) return ["Make the graphic first."];
@@ -54,6 +60,7 @@ export function beforeApproval(p: Pick<Post, "kind" | "design" | "coverAssetId" 
     for (const f of template.fields) if (f.required && !p.design.text[f.id]?.trim()) out.push(`Fill in "${f.label}".`);
     for (const s of template.photos) if (s.required && !p.design.photos[s.id]) out.push(`Add the ${s.label.toLowerCase()}.`);
   }
+  if (p.redrawn) out.push("Its look has changed since it was made. Open it in the Studio, check it and save it first.");
   if (!p.hasPreview) out.push(p.kind === "design" ? "Save it once so there's a picture to check." : "Add a cover picture.");
   for (const id of assetsOf(p)) { const a = assets.find((x) => x.id === id), problem = a ? permissionProblem(a) : "One of the photos was deleted. Pick another one."; if (problem) out.push(problem); }
   if (!p.caption.trim()) out.push("Write a caption.");
