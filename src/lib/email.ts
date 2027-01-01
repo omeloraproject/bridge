@@ -1,6 +1,7 @@
+import { BRAND } from "@omelora/sunrise/brand";
 import { Resend } from "resend";
 
-const FROM = "Omelora <team@omelora.org>";
+const FROM = `${BRAND.name} <team@omelora.org>`;
 
 /** Template aliases — must match Resend dashboard aliases exactly (case-sensitive). */
 export const EMAIL_TEMPLATE_ALIASES = {
@@ -126,7 +127,7 @@ export async function sendVolunteerAcceptanceEmail(
   return sendTemplateEmail({
     label: "volunteer-acceptance",
     to,
-    subject: `Welcome to Omelora, ${firstName}!`,
+    subject: `Welcome to ${BRAND.name}, ${firstName}!`,
     templateId: EMAIL_TEMPLATE_ALIASES.volunteerAcceptance,
     variables: {
       firstName,
@@ -146,7 +147,7 @@ export async function sendVolunteerRejectionEmail(
   return sendTemplateEmail({
     label: "volunteer-rejection",
     to,
-    subject: "Omelora Volunteer Application Update",
+    subject: `${BRAND.name} Volunteer Application Update`,
     templateId: EMAIL_TEMPLATE_ALIASES.volunteerRejection,
     variables: {
       firstName,
@@ -218,7 +219,7 @@ export async function sendCommentReplyEmail(
   return sendTemplateEmail({
     label: "comment-reply",
     to,
-    subject: "Re: Your Omelora Application",
+    subject: `Re: Your ${BRAND.name} Application`,
     templateId: EMAIL_TEMPLATE_ALIASES.commentReply,
     variables: {
       firstName,
@@ -247,8 +248,8 @@ export async function sendVolunteerRoundupEmail(
   // when we actually have one — "…, there" reads as a broken mail merge.
   const name = firstName.trim();
   const subject = name
-    ? `Your new Omelora Discord invite, ${name}`
-    : "Your new Omelora Discord invite";
+    ? `Your new ${BRAND.name} Discord invite, ${name}`
+    : `Your new ${BRAND.name} Discord invite`;
 
   return sendTemplateEmail({
     label: "volunteer-roundup",

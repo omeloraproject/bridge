@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { authConfig } from "@/auth.config";
+import { authConfig, ROLE_CHECK_EVERY } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 import { getPersonByEmailDirect } from "@/lib/airtable";
 import { isVolunteer } from "@/lib/airtable/people";
@@ -21,7 +21,6 @@ async function hasClubBusiness(email: string) {
   ]);
   return !!registration || !!invite || (await clubsOf(email, { fresh: true })).size > 0;
 }
-const DAY = 24 * 60 * 60 * 1000;
 const clubsOn = () => process.env.CLUBS_ENABLED === "1";
 
 /** What the session remembers about someone. */
@@ -57,9 +56,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const code = `${token.slice(0, 3)}-${token.slice(3)}`;
         await sendMail({
           // Gmail and phones look for wording like this when they offer to copy or fill in a code.
-          to: identifier, subject: `${code} is your ${BRAND.name} login code`, heading: "Your login code",
-          body: [`Here's the code to sign in to ${BRAND.name}:`], code,
-          footer: "It works for one hour. If you didn't ask for it, you can ignore this email. Never share this code.",
+          to: identifier, subject: `${code} is your ${BRAND.name} sign-in code`, heading: "Your login code",
+          body: [`Use this code to sign in to ${BRAND.name}:`], code,
+          footer: "This code is valid for one hour. If you didn't request it, you can safely ignore this email. Please don't share your code with anyone.",
         });
       },
     }),
@@ -100,7 +99,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (view === "director" && token.viewingFrom && volunteerAccountOf(token.viewingFrom) === own.toLowerCase()) return Object.assign(token, await claimsFor(token.viewingFrom), { viewingFrom: null });
       }
       // Sign-ins last for months, so look again each day for a new role. Pages that matter also check for themselves.
-      if (own && Date.now() - Number(token.checkedAt ?? 0) > DAY) {
+      if (own && Date.now() - Number(token.checkedAt ?? 0) > ROLE_CHECK_EVERY) {
         try {
           const person = await recentPerson(own), volunteer = !!person && isVolunteer(person);
           Object.assign(token, { personId: volunteer ? person.id : "", role: volunteer ? person.role : null, checkedAt: Date.now() });

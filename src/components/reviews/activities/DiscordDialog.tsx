@@ -28,7 +28,7 @@ export function DiscordDialog({ activity, onClose }: { activity: ReviewActivity;
         </div>
       }
     >
-      <label htmlFor="discord-post" className="mb-2 block text-sm text-muted-foreground">Edit the text before copying.</label>
+      <label htmlFor="discord-post" className="mb-2 block text-sm text-muted-foreground">You can edit the text before copying it.</label>
       <textarea id="discord-post" className="h-64 w-full resize-none rounded-lg border border-input bg-background p-3 font-mono text-sm text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring" value={text} onChange={(event) => setText(event.target.value)} />
     </ReviewDialog>
   );

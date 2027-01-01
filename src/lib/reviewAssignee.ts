@@ -29,12 +29,22 @@ export function isAssignedToReviewer(
   );
 }
 
+/** Directors review the applications assigned to them. The Executive Director can review any, including ones nobody is assigned to. */
+export function canReviewApplication(assignees: readonly string[], reviewer: ReviewerIdentity): boolean {
+  return !!reviewer.seesAll || isAssignedToReviewer(assignees, reviewer);
+}
+
 /** Assigned work stays scoped; unassigned viewer requests enter the shared leader queue. */
 export function canReviewHoursAssignment(assignees: readonly string[], reviewer: ReviewerIdentity): boolean {
   return assignees.length === 0 || isAssignedToReviewer(assignees, reviewer);
 }
 
+/** Stands for "nobody is assigned" in links and filters. */
+export const NO_ONE = "none";
+
 export type ReviewerIdentity = {
   email?: string | null;
   personId?: string | null;
+  /** The Executive Director, whose applications aren't limited to their own. */
+  seesAll?: boolean;
 };

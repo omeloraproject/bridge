@@ -10,14 +10,14 @@ import { sendCode } from "./actions";
 
 /** Both use the same account and code. The choice only decides which home opens afterwards. */
 const ROLES = [
-  { id: "volunteer", title: "Volunteer", text: "Find activities and keep track of your hours", home: "/dashboard" },
-  { id: "club", title: "Club leader or advisor", text: "Plan fundraisers and see what your club raised", home: "/clubs" },
+  { id: "volunteer", title: "Volunteer", text: "Find activities and track your service hours", home: "/dashboard" },
+  { id: "club", title: "Club leader or advisor", text: "Plan fundraisers and track your club's progress", home: "/clubs" },
 ] as const;
 type Role = (typeof ROLES)[number]["id"];
 const roleFor = (path: string): Role => /^\/(dashboard|start|activities|summary)\b/.test(path) ? "volunteer" : "club";
 
 const ERRORS: Record<string, string> = {
-  Verification: "That code expired or was already used. Enter your email for a new one.",
+  Verification: "That code has expired or has already been used. Enter your email address to receive a new one.",
   AccessDenied: "We couldn't find an account for that email.",
 };
 
@@ -37,7 +37,7 @@ export function SignIn() {
   const failed = query.get("error");
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState(failed ? ERRORS[failed] ?? "Sign-in didn't work. Enter your email for a new code." : "");
+  const [error, setError] = useState(failed ? ERRORS[failed] ?? "We couldn't sign you in. Enter your email address to receive a new code." : "");
   const [busy, start] = useTransition();
 
   if (sent) return (
@@ -46,11 +46,11 @@ export function SignIn() {
     </AuthCard>
   );
   return (
-    <AuthCard title="Sign in to Bridge" description="We'll email you a code, so there's no password."
+    <AuthCard title="Sign in to Bridge" description="We'll email you a sign-in code, so there's no password to remember."
       footer={<div className="text-center">
         {role === "volunteer"
-          ? <p>New volunteer? <a className={textLink} href={JOIN_URL}>Join here first</a>.</p>
-          : <p>New club? <Link className={textLink} href="/join">Register it here</Link>.</p>}
+          ? <p>New volunteer? <a className={textLink} href={JOIN_URL}>Apply here</a>.</p>
+          : <p>New club? <Link className={textLink} href="/join">Register here</Link>.</p>}
         <p className="mt-1"><a className={textLink} href={`${BRAND.siteUrl}/bridge`}>What is Bridge?</a></p>
       </div>}>
       <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(""); const r = await sendCode(email, next); if (r.error) setError(r.error); else setSent(true); }); }}>

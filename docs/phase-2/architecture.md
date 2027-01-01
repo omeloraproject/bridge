@@ -26,6 +26,10 @@ Summaries flow one way, from Postgres to Airtable:
 | The registration is approved | Teams (if new), Captains, Captains History, Teams History |
 | A fundraiser is published | a Team Fundraisers row with its slug and Givebutter campaign ID |
 | A payment succeeds | a Donations row, exactly as in Phase 1, so public totals keep working |
+| A shared event opens, changes, gains a club or closes, and once a day | one Fundraisers row, found by `Bridge Event` (the event's slug): dates, place, status, clubs, goal, money and attendance. Each club's Team Fundraisers row gets `Collected Online` and `People Who Came` |
+
+Bridge never writes a Fundraisers row's Summary, Photos, Photo Permission, Notes or Other Costs. Those belong to people
+(`src/lib/clubs/event-record.ts`).
 
 ## The journey
 

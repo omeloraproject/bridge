@@ -1,9 +1,9 @@
 import test from "node:test";
 import { closing, type ClosingClub } from "../src/lib/clubs/close-out.ts";
-import { planSteps, upNext } from "../src/lib/clubs/plan.ts";
+import { planSteps, sharedSteps, upNext, type Shared } from "../src/lib/clubs/plan.ts";
 import { volunteerAccountOf } from "../src/lib/linked-accounts.ts";
 import assert from "node:assert/strict";
-import { addDays, counts, daysBetween, directMessage, due, isStuck, needsAdvisor, position, type ClubState, type FundraiserState, type Reminder } from "../src/lib/clubs/follow-up.ts";
+import { addDays, counts, reached, shortBy, daysBetween, directMessage, due, isStuck, needsAdvisor, position, type ClubState, type FundraiserState, type Reminder } from "../src/lib/clubs/follow-up.ts";
 import { nextStep } from "../src/lib/clubs/domain.ts";
 import { healthOf, moneyByDay, roundHealth } from "../src/lib/clubs/health.ts";
 import { commitment, daysFor, daysText, openDays, ordersClose, roundsFor, stillNeeds, tightTiming, askingRound } from "../src/lib/clubs/commit.ts";
@@ -25,7 +25,7 @@ test("online first: no school yes, no going live, and never any cash", () => {
   assert.equal(position(c, "2027-01-26").stage, "with-school");
   for (let d = 0; d < 15; d++) for (const r of now(c, addDays("2027-01-22", d))) assert.match(r.subject, /online payments/);
   assert.equal(position({ ...c, schoolOk: true }, "2027-01-26").stage, "ready");
-  assert.match(now(club({ fundraisers: [fund({ status: "published", publishedOn: "2027-01-22" })] }), "2027-02-05")[0].body.join(" "), /link or QR code\. No cash/);
+  assert.match(now(club({ fundraisers: [fund({ status: "published", publishedOn: "2027-01-22" })] }), "2027-02-05")[0].body.join(" "), /link or QR code, but please don't accept cash/);
 });
 test("the final days are counted down with the right number", () => {
   const c = club({ fundraisers: [fund({ status: "published", publishedOn: "2027-01-22" })] });
@@ -35,7 +35,7 @@ test("the final days are counted down with the right number", () => {
 test("preorders hear what to buy, when to hand out, and who's left", () => {
   const f = (more = {}) => club({ fundraisers: [fund({ title: "Flower grams", kind: "product", status: "published", publishedOn: "2027-02-01", orderDeadline: "2027-02-09", eventDate: "2027-02-12", ...more })] });
   assert.match(now(f(), "2027-02-09")[0].subject, /close today/); assert.match(now(f(), "2027-02-10")[0].heading, /Orders are in/);
-  assert.match(now(f(), "2027-02-12")[0].subject, /hand out/); assert.match(now(f({ unfulfilled: 2 }), "2027-02-13")[0].subject, /2 left to hand out/);
+  assert.match(now(f(), "2027-02-12")[0].subject, /distribute orders/); assert.match(now(f({ unfulfilled: 2 }), "2027-02-13")[0].subject, /2 items left to fulfill/);
 });
 test("nobody is emailed when they said stop, or turned reminders off", () => {
   assert.equal(now(club({ remindersOff: true }), "2027-01-25").length, 0); assert.equal(now(club({ advisorDecision: "no" }), "2027-01-25").length, 0);
@@ -43,6 +43,19 @@ test("nobody is emailed when they said stop, or turned reminders off", () => {
 });
 test("five people have to pay, and the page has to be closed, to count", () => {
   assert.equal(counts(fund({ status: "ended", payments: 5 })), true); assert.equal(counts(fund({ status: "ended", payments: 4 })), false); assert.equal(counts(fund({ status: "published", payments: 50 })), false);
+});
+test("a Team Fundraiser counts at its ticket goal, however many people bought them", () => {
+  const team = (sold: number, status = "ended", payments = 1) => fund({ status, payments, event: { sold, goal: 20, where: "" } });
+  assert.equal(counts(team(20)), true); assert.equal(counts(team(19, "ended", 19)), false); assert.equal(counts(team(40, "published")), false, "it's final once we close the fundraiser"); assert.equal(reached(team(20, "published")), true);
+  assert.match(shortBy(team(12)), /12 of the 20 tickets/); assert.match(shortBy(fund({ payments: 2 })), /2 paid/);
+});
+test("the plan follows each Fundraiser's own dates", () => {
+  const e: Shared = { slug: "skate", title: "Ice Skating Fundraiser", status: "open", createdOn: "2026-12-30", eventDate: "2027-01-26", joinBy: "2027-01-23", advisorBy: "2027-01-19", depositDue: "2027-01-23", clubs: 3, named: 1, sold: 40, reached: 1 };
+  const at = (day: string, more: Partial<Shared> = {}) => sharedSteps([{ ...e, ...more }], day), state = (day: string, more?: Partial<Shared>) => at(day, more).map((s) => s.state);
+  assert.deepEqual(state("2026-12-30"), ["now", "next", "next", "next"]); assert.deepEqual(state("2027-01-20"), ["now", "late", "now", "next"], "a club without an adult stays on the list");
+  assert.deepEqual(state("2027-01-20", { named: 3 }), ["now", "done", "now", "next"]); assert.equal(state("2027-01-27")[3], "late", "until it's finished"); assert.equal(at("2027-01-26")[3].count, "1 of 3 clubs reached the ticket goal");
+  assert.deepEqual(at("2026-12-31", { status: "draft" }).map((s) => s.title), ["Open registration for Ice Skating Fundraiser"]); assert.equal(at("2027-01-01", { status: "ended" }).length, 0);
+  assert.equal(at("2027-01-22", { createdOn: "2027-01-22" }).every((s) => s.from <= s.to), true, "one made late still has dates that make sense");
 });
 test("something waiting on us shows first, and gets old after a day", () => {
   const p = position(club({ fundraisers: [fund({ status: "published", publishedOn: "2027-01-20" }), fund({ id: "g", status: "in_review", submittedOn: "2027-01-25" })] }), "2027-01-26");
@@ -65,12 +78,12 @@ test("being interested doesn't count: every part has to be there", () => {
 });
 test("a high school isn't committed until its advisor says yes", () => {
   const sent = fund({ status: "in_review", submittedOn: "2027-01-21" }), hs = (more: Partial<ClubState>, f = sent) => commitment(club({ highSchool: true, advisorEmail: "a@example.test", advisorChecks: true, fundraisers: [f], ...more }), 1, days);
-  assert.equal(hs({}).count, 0); assert.equal(stillNeeds(hs({}).steps), "the advisor's yes"); assert.equal(hs({ advisorDecision: "yes" }).count, 0, "this advisor checks each one");
+  assert.equal(hs({}).count, 0); assert.equal(stillNeeds(hs({}).steps), "advisor approval"); assert.equal(hs({ advisorDecision: "yes" }).count, 0, "this advisor checks each one");
   assert.equal(hs({ advisorDecision: "yes" }, { ...sent, advisorOkOn: "2027-01-22" }).count, 1); assert.equal(hs({ advisorDecision: "yes", advisorChecks: false }).count, 1);
 });
 test("a day picked at sign-up shows as picked, never as committed", () => {
-  const c = commitment(club(), 1, days, { idea: "game-night", date: "2027-02-05" }); assert.equal(c.count, 0); assert.equal(c.date, "2027-02-05"); assert.equal(stillNeeds(c.steps), "the page sent");
-  assert.equal(stillNeeds(commitment(club(), 1, days).steps), "an idea, a date, and the page sent");
+  const c = commitment(club(), 1, days, { idea: "game-night", date: "2027-02-05" }); assert.equal(c.count, 0); assert.equal(c.date, "2027-02-05"); assert.equal(stillNeeds(c.steps), "a submitted page");
+  assert.equal(stillNeeds(commitment(club(), 1, days).steps), "an idea, a date, and a submitted page");
 });
 test("the days to pick from never include the past, and later projects use their own", () => {
   const [feb, mar] = [{ name: "February", from: "2027-02-01", to: "2027-02-26" }, { name: "March", from: "2027-03-01", to: "2027-03-26" }];
@@ -80,7 +93,7 @@ test("the days to pick from never include the past, and later projects use their
   assert.deepEqual(daysFor({ start: "2027-09-01", end: "2027-10-15" }), [{ name: "", from: "2027-09-01", to: "2027-10-15" }]); assert.deepEqual(roundsFor({ start: "2027-09-01", end: "2027-10-15" }), []);
 });
 test("a rushed day is flagged early, and orders close in time to buy", () => {
-  assert.match(tightTiming({ name: "Flower grams", weeks: 3 }, "2027-02-12", "2027-02-01")!, /about 3 weeks, and that's 11 days away/); assert.equal(tightTiming({ name: "Flower grams", weeks: 3 }, "2027-02-12", "2027-01-10"), null);
+  assert.match(tightTiming({ name: "Flower grams", weeks: 3 }, "2027-02-12", "2027-02-01")!, /about 3 weeks to plan, and your date is 11 days away/); assert.equal(tightTiming({ name: "Flower grams", weeks: 3 }, "2027-02-12", "2027-01-10"), null);
   assert.equal(ordersClose("2027-02-12", "2027-01-10"), "2027-02-09"); assert.equal(ordersClose("2027-02-12", "2027-02-11"), "");
 });
 
@@ -102,7 +115,7 @@ test("a finished club is thanked and left alone", () => {
   const c = club({ fundraisers: [fund({ status: "ended", publishedOn: "2027-02-01", endedOn: "2027-02-06", collectedCents: 26000 })] });
   for (let d = 0; d < 40; d++) assert.deepEqual(now(c, addDays("2027-02-06", d)), []);
   assert.match(directMessage(c, position(c, "2027-02-08"), { first: "Sam", date: null, months: "February or March", welcomed: true }).text, /^Hey Sam! You raised \$260 for the project! Thank you for organizing Game night/);
-  assert.match(directMessage(club({ activatedOn: null }), position(club({ activatedOn: null }), "2027-01-21"), { first: "Sam", date: null, months: "February or March", welcomed: false }).text, /What date are you thinking for your February or March fundraiser\?$/);
+  assert.match(directMessage(club({ activatedOn: null }), position(club({ activatedOn: null }), "2027-01-21"), { first: "Sam", date: null, months: "February or March", welcomed: false }).text, /What date are you considering for your February or March fundraiser\?$/);
 });
 
 /** Six hundred made-up clubs, some quick, some silent, over the whole season. The rules have to hold for every one. */
@@ -141,7 +154,8 @@ test("a holiday club is asked for the one thing it still owes, from January 4", 
   assert.equal(at({}).stage, "date"); assert.match(at({}).message, /"Ice skating\."/); assert.doesNotMatch(at({ idea: "Fundraiser (type TBD)" }).message, /TBD/);
   assert.equal(at({}, "2026-12-27").on, "2027-01-04", "nobody is asked before outreach starts");
   assert.equal(at({ date: "2026-12-16" }).stage, "result"); assert.equal(at({ date: "2026-12-16" }).late, true); assert.equal(at({ date: "2026-12-16" }, "2026-12-27").late, false);
-  assert.match(at({ reportedCents: 7000 }).next, /Confirm the \$70/); assert.match(at({ reportedCents: 7000, sent: true }).next, /Check that the \$70 arrived/);
+  assert.match(at({ reportedCents: 7000 }).next, /Confirm that the \$70 was sent/); assert.match(at({ reportedCents: 7000, sent: true }).next, /Confirm that the \$70 was received/);
+  const some = at({ reportedCents: 34000, gotCents: 12000 }); assert.equal(some.line, "Received $120 of $340"); assert.match(some.message, /received \$120 so far.*remaining \$220/); assert.equal(some.settled, false); assert.match(at({ reportedCents: 7000, sent: true }).message, /sending it in/); assert.doesNotMatch(at({ reportedCents: 7000, sent: true }).message, /Have you had a chance/);
   for (const done of [{ reportedCents: 7000, gotCents: 7000 }, { reportedCents: 7000, arrived: true }]) { assert.equal(at(done).settled, true); assert.equal(at(done).late, false); assert.equal(at(done).next, ""); }
   assert.equal(at({ reportedCents: 7000, gotCents: 100 }).settled, false, "part of the money isn't all of it");
   assert.equal(at({ note: { text: "Call the rink", on: "2027-01-04" } }).next, "Call the rink"); assert.doesNotMatch(at({ note: { text: "Wait for the rink", on: "2026-12-05" } }).next, /rink/, "December's old notes are dropped");
@@ -152,11 +166,17 @@ test("closing projects are orange, then red once a club is two weeks late, then 
   assert.equal(h({ total: 5, settled: 1, late: 0 }), "closing"); assert.equal(h({ total: 5, settled: 1, late: 1 }), "behind"); assert.equal(h({ total: 5, settled: 5, late: 0 }), "done"); assert.equal(h({ total: 0, settled: 0, late: 0 }), "none");
 });
 test("the plan: close out and February outreach on January 4, March outreach on February 1", () => {
-  const plan = (day: string, committed = 0) => planSteps(roundsFor(lab).map((r) => ({ ...r, committed, finished: 0 })), [{ id: "x", name: "Holiday", total: 4, settled: 0 }], day), keys = (day: string) => upNext(plan(day)).map((s) => s.key);
+  const plan = (day: string, committed = 0) => planSteps(roundsFor(lab).map((r) => ({ ...r, committed, finished: 0 })), [{ id: "x", name: "Holiday", total: 4, settled: 0 }], day), keys = (day: string) => upNext(plan(day), day).map((s) => s.key);
   assert.deepEqual(keys("2026-12-27"), ["close-x", "ask-February"]); assert.deepEqual(keys("2027-01-04"), ["close-x", "ask-February"]);
   assert.deepEqual(plan("2027-01-04").map((s) => [s.key, s.from, s.to]), [["close-x", "2027-01-04", "2027-01-08"], ["ask-February", "2027-01-04", "2027-01-08"], ["prep-February", "2027-01-11", "2027-01-31"], ["run-February", "2027-02-01", "2027-02-28"], ["ask-March", "2027-02-01", "2027-02-05"], ["prep-March", "2027-02-08", "2027-02-28"], ["run-March", "2027-03-01", "2027-03-31"]]);
-  assert.equal(plan("2027-01-12")[0].state, "late", "holiday clubs that aren't settled stay on the list"); assert.deepEqual(keys("2027-02-03"), ["close-x", "run-February", "ask-March"]);
+  assert.equal(plan("2027-01-12")[0].state, "late", "holiday clubs that aren't settled stay on the list"); assert.deepEqual(keys("2027-02-03"), ["close-x", "run-February", "ask-March", "prep-March"], "with what starts in the next week");
   assert.equal(askingRound(roundsFor(lab), "2026-12-27")!.name, "February"); assert.equal(askingRound(roundsFor(lab), "2027-01-31")!.name, "February"); assert.equal(askingRound(roundsFor(lab), "2027-02-01")!.name, "March");
+});
+test("a Fundraiser with a date in the month settles that month's planning step, and dated work stays on Home", () => {
+  const e: Shared = { slug: "skate", title: "Ice Skating Fundraiser", status: "open", createdOn: "2026-12-30", eventDate: "2027-02-16", joinBy: "2027-02-13", advisorBy: "2027-02-09", depositDue: null, clubs: 0, named: 0, sold: 0, reached: 0 };
+  const plan = (day: string, eventDate: string) => planSteps(roundsFor(lab).map((r) => ({ ...r, committed: 0, finished: 0 })), [{ id: "x", name: "Holiday", total: 4, settled: 0 }], day, [{ ...e, eventDate }]), ask = (d: string) => plan("2027-01-04", d).find((s) => s.key === "ask-February")!;
+  assert.equal(ask("2027-02-16").state, "done"); assert.match(ask("2027-02-16").text, /Ice Skating Fundraiser is set for Tuesday, February 16/); assert.equal(ask("2027-01-26").state, "now", "one in January doesn't settle February");
+  assert.deepEqual(upNext(plan("2026-12-30", "2027-02-16"), "2026-12-30").map((s) => s.key), ["invite-skate", "close-x"], "the January 4 close-out stays beside today's step");
 });
 test("only the pair in the setting can switch, and only from the director's side", () => {
   const was = process.env.VIEW_AS_VOLUNTEER; process.env.VIEW_AS_VOLUNTEER = "Boss@example.test = vol@example.test, bad, c@example.test=c@example.test";

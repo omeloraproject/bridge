@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, MessageSquarePlus, XCircle } from "lucide-react";
+import { Button } from "@omelora/sunrise";
 
 export const APPROVE_RATINGS = [
   "Great",
@@ -36,6 +36,10 @@ export type ReviewDecision = "approve" | "reject";
 
 type ReviewConfirmPanelProps = {
   decision: ReviewDecision;
+  /** Who gets the email, such as "applicant". */
+  recipient: string;
+  /** Who can read the note. */
+  noteHint: string;
   onCancel: () => void;
   onConfirm: (choice: string, note: string) => void;
   /** Defaults to the application reasons; hours pass their own set. */
@@ -43,8 +47,11 @@ type ReviewConfirmPanelProps = {
   approveOptions?: readonly string[];
 };
 
+/** The last step of a review. Picking an option doesn't send anything until it's confirmed, because an email goes out. */
 export function ReviewConfirmPanel({
   decision,
+  recipient,
+  noteHint,
   onCancel,
   onConfirm,
   rejectOptions = REJECT_REASONS,
@@ -56,92 +63,50 @@ export function ReviewConfirmPanel({
   const isApprove = decision === "approve";
 
   return (
-    <div className="border-t border-border px-6 py-4">
-      <div className="mb-4 flex items-center gap-2.5">
-        {isApprove ? (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-500 text-white">
-            <CheckCircle2 className="h-4 w-4" strokeWidth={2.5} />
-          </span>
-        ) : (
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500 text-white">
-            <XCircle className="h-4 w-4" strokeWidth={2.5} />
-          </span>
-        )}
-        <p className="text-sm font-semibold text-foreground">
-          {isApprove
-            ? "Approving — select a rating to confirm:"
-            : "Rejecting — select a reason to confirm:"}
-        </p>
-      </div>
-
-      {isApprove ? (
-        <div className="grid grid-cols-2 gap-2.5">
-          {approveOptions.map((rating) => (
-            <button
-              key={rating}
-              type="button"
-              onClick={() => onConfirm(rating, note.trim())}
-              className="rounded-md border border-border bg-background px-4 py-3.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:border-input hover:bg-muted"
-            >
-              {rating}
-            </button>
+    <form
+      className="flex flex-col gap-4 border-t border-border px-6 py-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onConfirm(String(new FormData(event.currentTarget).get("choice")), note.trim());
+      }}
+    >
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold text-foreground">{isApprove ? "Rating" : "Reason"}</legend>
+        <div className="flex flex-wrap gap-2">
+          {(isApprove ? approveOptions : rejectOptions).map((option) => (
+            <label key={option} className="relative flex min-h-10 cursor-pointer items-center rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
+              <input type="radio" name="choice" value={option} required className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+              {option}
+            </label>
           ))}
+        </div>
+      </fieldset>
+
+      {noteOpen ? (
+        <div>
+          <label htmlFor="review-note" className="block text-sm font-semibold text-foreground">Note (optional)</label>
+          <p id="review-note-hint" className="mb-2 text-sm text-muted-foreground">{noteHint}</p>
+          <textarea
+            id="review-note"
+            aria-describedby="review-note-hint"
+            autoFocus
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          />
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {rejectOptions.map((reason) => (
-            <button
-              key={reason}
-              type="button"
-              onClick={() => onConfirm(reason, note.trim())}
-              className="rounded-full border border-border bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-red-400 hover:bg-red-50"
-            >
-              {reason}
-            </button>
-          ))}
-        </div>
+        <button type="button" className="w-fit text-sm font-medium text-link hover:underline" onClick={() => setNoteOpen(true)}>Add a note</button>
       )}
 
-      <div className="mt-4">
-        {noteOpen ? (
-          <div className="space-y-2">
-            <label
-              htmlFor="review-note"
-              className="flex items-center gap-1.5 text-sm text-muted-foreground"
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-              Add a note (optional)
-            </label>
-            <textarea
-              id="review-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-              placeholder="Optional note for this review…"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNoteOpen(true)}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <MessageSquarePlus className="h-4 w-4" />
-            Add a note (optional)
-          </button>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">We&apos;ll email the {recipient} your decision.</p>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>Cancel</Button>
+          <Button type="submit" size="sm">{isApprove ? "Confirm approval" : "Confirm rejection"}</Button>
+        </div>
       </div>
-
-      <div className="mt-4 border-t border-border pt-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
+    </form>
   );
 }

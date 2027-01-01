@@ -3,21 +3,23 @@ import { Badge, Button } from "@omelora/sunrise";
 import type { ReviewActivityStatus } from "@/lib/leader-types";
 import { DetailField } from "../shared/DetailField";
 import { ReviewDialog } from "../shared/ReviewDialog";
-import { formatActivityDate } from "./activity";
+import { activityDates } from "./activity";
 import { ActivityStatus } from "./ActivityStatus";
 import type { ReviewActivity } from "./types";
 
 type ActivityDialogProps = {
   activity: ReviewActivity;
+  /** The projects and partners it's linked to, by name. */
+  linked: string;
   onClose: () => void;
   onDiscord: () => void;
   onStatusChange: (status: ReviewActivityStatus) => void;
 };
 
-export function ActivityDialog({ activity, onClose, onDiscord, onStatusChange }: ActivityDialogProps) {
+export function ActivityDialog({ activity, linked, onClose, onDiscord, onStatusChange }: ActivityDialogProps) {
   const statusActions = activity.status === "Submitted" ? (
     <div className="flex gap-2">
-      <Button type="button" variant="destructive" size="sm" className="gap-1.5" onClick={() => onStatusChange("Closed")}>
+      <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => onStatusChange("Closed")}>
         <XCircle className="h-4 w-4" /> Reject
       </Button>
       <Button type="button" variant="primary" size="sm" className="gap-1.5" onClick={() => onStatusChange("Active")}>
@@ -43,15 +45,22 @@ export function ActivityDialog({ activity, onClose, onDiscord, onStatusChange }:
       }
     >
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <DetailField label="Hours" value={activity.hoursValue} />
+        <DetailField label="Hours" value={activity.hoursValue || null} />
         <DetailField label="Spots" value={activity.spotsAvailable} />
-        <DetailField label="Dates" value={`${formatActivityDate(activity.startDate)} – ${formatActivityDate(activity.endDate)}`} />
+        <DetailField label="Dates" value={activityDates(activity)} />
+        {linked ? <DetailField label="Linked to" value={linked} /> : null}
         {activity.languages.length > 0 ? <DetailField label="Languages" value={activity.languages.join(", ")} /> : null}
       </div>
       {activity.description ? (
         <section className="mt-6 border-t border-border pt-4">
           <p className="mb-1.5 text-sm text-muted-foreground">Description</p>
           <p className="whitespace-pre-wrap text-sm text-foreground">{activity.description}</p>
+        </section>
+      ) : null}
+      {activity.instructions ? (
+        <section className="mt-6 border-t border-border pt-4">
+          <p className="mb-1.5 text-sm text-muted-foreground">Volunteer instructions</p>
+          <p className="whitespace-pre-wrap break-words text-sm text-foreground">{activity.instructions}</p>
         </section>
       ) : null}
     </ReviewDialog>

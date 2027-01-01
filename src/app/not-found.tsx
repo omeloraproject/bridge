@@ -4,8 +4,8 @@ export const metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <AuthCard title="We can't find that page" description="The link may be wrong, or it may belong to a club or role you're not part of.">
-      <a href="/" className={buttonClasses({ size: "lg" })}>Go home</a>
+    <AuthCard title="We couldn't find that page" description="The link may be incorrect, or you may not have access to this page.">
+      <a href="/" className={buttonClasses({ size: "lg" })}>Return home</a>
     </AuthCard>
   );
 }

@@ -13,4 +13,7 @@ export type ReviewActivity = {
   languages: string[];
   status: ReviewActivityStatus;
   filloutLink?: string;
+  instructions?: string;
+  /** The projects and partners it's linked to. */
+  linkedIds?: string[];
 };

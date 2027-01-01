@@ -6,12 +6,12 @@ export const POLICY = {
   version: "2026-12-24",
   headline: "Every payment is online",
   /** One line, for places without room for more. */
-  short: "Supporters pay online, and the money goes to Omelora for your project. Your club never handles cash.",
-  why: "Supporters get a receipt, your club never has to hold or send money, and we can show exactly what you raised.",
+  short: "Supporters pay online, and the proceeds go directly toward your project, so your club never handles cash.",
+  why: "Every supporter receives a receipt, your club never has to hold or transfer funds, and we can report exactly what you raised.",
   rules: [
-    "Supporters pay on your fundraiser page, by link or QR code. That includes sales at the door.",
-    "Your club doesn't collect cash or checks.",
-    "Nobody takes payments in a personal Venmo, Cash App, Zelle or PayPal account.",
-    "Your school allows the club to fundraise this way.",
+    "Supporters pay on your fundraising page by link or QR code, including at the door.",
+    "Your club does not collect cash or checks.",
+    "Payments are never collected through a personal Venmo, Cash App, Zelle or PayPal account.",
+    "Your school permits the club to fundraise this way.",
   ],
 } as const;

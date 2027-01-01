@@ -60,11 +60,24 @@ async function airtable(req, res, url) {
     const row = { id: id("rec"), createdTime: new Date().toISOString(), fields: clean(body.fields) };
     rows.set(row.id, row); return json(res, 200, row);
   }
+  if (req.method === "PATCH" && !rid && Array.isArray(body.records) && body.records.length <= 10) {
+    if (body.records.some((r) => !rows.has(r.id))) return json(res, 422, {});
+    return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...r.fields }); return row; }) });
+  }
   if (req.method === "PATCH" && rid) {
     const row = rows.get(rid); if (!row) return json(res, 404, {});
     row.fields = clean({ ...row.fields, ...body.fields }); return json(res, 200, row);
   }
   return json(res, 400, { error: "Not in the sandbox" });
+}
+
+/** Files for a record, kept in memory. Set /fail/uploads/<count> to test recovery. */
+let uploadFailures = 0;
+async function upload(req, res, url) {
+  if (uploadFailures > 0) { uploadFailures--; return json(res, 503, { error: "Sandbox outage" }); }
+  const [, , , rid, field] = url.pathname.split("/").map(decodeURIComponent), body = JSON.parse(await read(req)), row = [...tables.values()].map((t) => t.get(rid)).find(Boolean);
+  if (!row) return json(res, 404, {}); if (Buffer.byteLength(body.file, "base64") > 5 * 1024 * 1024) return json(res, 413, {});
+  (row.fields[field] ??= []).push({ id: id("att"), filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
 }
 
 async function givebutter(req, res, url) {
@@ -107,7 +120,7 @@ async function checkout(req, res, url) {
   const gift = Number(f.get("gift") || 0); if (gift > 0) lines.push({ type: "donation", description: "Donation", quantity: 1, price: gift, total: gift });
   const amount = lines.reduce((s, l) => s + l.total, 0); if (!amount) return page(res, "<h1>Pick something first</h1>");
   const [first_name, ...rest] = f.get("name").split(" ");
-  const t = { id: id("txn_", 10), campaign_id: c.id, campaign_code: c.code, status: "succeeded", method: "card", amount, fee: Math.round(amount * 2.9 + 30) / 100, fee_covered: 0, first_name, last_name: rest.join(" "), email: f.get("email"), created_at: new Date().toISOString(), line_items: lines, payout_id: null, refunded: false };
+  const t = { id: id("txn_", 10), campaign_id: c.id, campaign_code: c.code, status: "succeeded", method: "card", amount, fee: Math.round(amount * 2.9 + 30) / 100, fee_covered: 0, first_name, last_name: rest.join(" "), email: f.get("email"), created_at: new Date().toISOString(), line_items: lines, payout_id: null, refunded: false, utm_parameters: Object.fromEntries([...url.searchParams].filter(([k]) => k.startsWith("utm_"))) };
   transactions.set(t.id, t);
   const hook = await webhook("transaction.succeeded", t);
   const again = await webhook("transaction.succeeded", t);
@@ -123,6 +136,7 @@ createServer(async (req, res) => {
     const [, top, a, b] = url.pathname.split("/");
     if (top.startsWith("stripe")) return await till(req, res, url);
     if (top === "v0") return await airtable(req, res, url);
+    if (top === "upload") return await upload(req, res, url);
     if (top === "gb") return await givebutter(req, res, url);
     if (top === "pay") return await checkout(req, res, url);
     if (top === "photos") { const file = join(here, "../../omelora-v2/public/imgs", a.replace(/[^\w.-]/g, "")); if (!existsSync(file)) return json(res, 404, {}); res.writeHead(200, { "content-type": extname(file) === ".png" ? "image/png" : "image/jpeg" }); return res.end(readFileSync(file)); }
@@ -131,6 +145,7 @@ createServer(async (req, res) => {
     if (top === "tables.json") return json(res, 200, Object.fromEntries([...tables].map(([t, rows]) => [t, [...rows.values()]])));
     if (top === "campaigns.json") return json(res, 200, [...campaigns.values()]);
     if (top === "transactions.json") return json(res, 200, [...transactions.values()]);
+    if (top === "fail" && a === "uploads") { uploadFailures = Number(b); return json(res, 200, { uploadFailures }); }
     if (top === "fail" && a === "givebutter") { givebutterFailures = Number(b); return json(res, 200, { givebutterFailures }); }
     if (top === "refund") { const t = transactions.get(a); const amount = b ? Number(b) : t.amount; if (!b) t.refunded = true; return page(res, esc(await webhook("refund.created", { id: id("ref_", 6), transaction_id: a, amount, type: b ? "partial" : "full" }))); }
     if (top === "payout") { const p = { id: id("pay_", 6), status: "paid", paid_at: new Date().toISOString() }; payouts.set(p.id, p); for (const t of transactions.values()) t.payout_id ??= p.id; return json(res, 200, p); }

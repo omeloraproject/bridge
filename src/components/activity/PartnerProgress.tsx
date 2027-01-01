@@ -33,10 +33,10 @@ export function PartnerProgressPanel({
         body: JSON.stringify({ progress: selected }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Unable to save progress.");
+      if (!response.ok) throw new Error(result.error || "We couldn't save your progress. Please try again.");
       onUpdated(result.fields);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to save progress.");
+      setError(error instanceof Error ? error.message : "We couldn't save your progress. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -53,8 +53,7 @@ export function PartnerProgressPanel({
         Acceptance reported: {claim.fields["Acceptance Date"]}
       </p>}
       <p className={`${typography.bodySmall} ${textColor.secondary}`}>
-        Apply directly with the partner and keep your progress updated here.
-        Your service hours are reviewed separately.
+        Apply directly with our partner and update your progress here. Service hours are reviewed separately.
       </p>
       {url && <a href={url} target="_blank" rel="noopener noreferrer"
         className={`inline-flex h-10 items-center rounded-md px-4 ${typography.button} ${typography.buttonPrimary}`}>

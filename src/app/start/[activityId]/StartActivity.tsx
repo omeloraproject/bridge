@@ -1,5 +1,7 @@
 "use client";
 
+import { BRAND } from "@omelora/sunrise/brand";
+import { Facts } from "@/components/clubs/Facts";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,23 +41,23 @@ export function StartActivity({ activityId, activity }: Props) {
     }
   };
 
-  if (!activity) return <AuthCard title="Activity not found" description="It may have closed or been removed." footer={back}>{null}</AuthCard>;
+  if (!activity) return <AuthCard title="Activity not found" description="This activity may have closed or been removed." footer={back}>{null}</AuthCard>;
 
   const closed = activity.pastDue || !["open", "active"].includes(activity.status?.trim().toLowerCase() ?? "");
   const who = activity.partner ?? "A partner organization";
   const facts = [
-    activity.partnerRun ? `Run by ${activity.partner ?? "a partner organization"}` : "Run by Omelora",
+    activity.partnerRun ? `Run by ${activity.partner ?? "a partner organization"}` : `Run by ${BRAND.name}`,
     activity.variableHours ? "Hours vary" : activity.hours > 0 ? `${activity.hours} ${activity.hours === 1 ? "hour" : "hours"}` : null,
-  ].filter(Boolean).join(" · ");
+  ];
   return (
-    <AuthCard title={activity.name} description={facts} footer={back}>
+    <AuthCard title={activity.name} description={<Facts items={facts} />} footer={back}>
       <div className="flex flex-col gap-5">
         {activity.description && <p className="whitespace-pre-line text-base leading-relaxed">{plain(activity.description)}</p>}
-        {closed ? <Notice>This activity isn&apos;t taking sign-ups right now.</Notice> : <>
+        {closed ? <Notice>This activity isn&apos;t open for registration right now.</Notice> : <>
           <p className="text-sm text-muted-foreground">
             {activity.partnerRun
-              ? `${who} chooses and trains its own volunteers. After you sign up here, you'll get its application. Signing up doesn't guarantee a spot.`
-              : "Next, you'll see the instructions and where to send in your work."}
+              ? `${who} selects and trains its own volunteers. After you sign up here, you'll receive a link to its application. Signing up doesn't guarantee a placement.`
+              : "Next, you'll find instructions and a place to submit your work."}
           </p>
           <Button size="lg" className="w-full" onClick={signUp} disabled={saving}>{saving ? "Signing you up…" : "Sign up"}</Button>
         </>}

@@ -2,6 +2,9 @@ import type { NextAuthConfig } from "next-auth";
 import { volunteerAccountOf } from "@/lib/linked-accounts";
 import { isLeaderRole } from "@/lib/roles";
 
+/** How often a signed-in person's role is looked up again, and their cookie renewed. */
+export const ROLE_CHECK_EVERY = 24 * 60 * 60 * 1000;
+
 /** Pages people may return to after signing in. */
 const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs"];
 /** No account needed. */
@@ -27,7 +30,7 @@ export const authConfig = {
   },
   session: {
     strategy: "jwt",
-    maxAge: 180 * 24 * 60 * 60, // 180 days, starting over with every visit
+    maxAge: 180 * 24 * 60 * 60, // 180 days, starting over each day they visit
   },
   callbacks: {
     /**

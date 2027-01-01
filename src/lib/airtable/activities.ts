@@ -12,6 +12,7 @@ export interface ActivityFields {
   Type?: string;
   Description?: string;
   Instructions?: string;
+  Location?: string;
   "Hours Value"?: number;
   "Submission Target"?: number;
   /** Whether Bridge should collect written text or a PDF for each submission. */

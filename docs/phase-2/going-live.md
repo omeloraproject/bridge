@@ -37,9 +37,38 @@ then set `LEADER_STINTS=1`.
 - The computer lab's `Campaign End` in Airtable is 2027-03-31 (changed December 27, 2026), so clubs can pick March.
 - Directors see a card for every open project on Home, with its clubs and money. `/admin/clubs/projects` has every project.
   The rules for green, orange and red are in `src/lib/clubs/health.ts`: 90% of the plan or more, 60% or more, and less.
-- Projects that are Active but not taking sign-ups are "closing out". `/admin/clubs/track?project=…` shows what each club
+- Clubs from before Bridge still have to settle their holiday fundraisers, even when their project is taking new clubs.
+  They're the Teams History rows whose Key starts with `phase1:`. A project that is Active but not taking sign-ups lists every club it had. `/admin/clubs/track?project=…` shows what each club
   owes, a message to send, and a place for its answer. Saving writes `Event Date`, `Reported Cents` and `Funds Submitted`
   in Teams History, and `Next Action` and `Next Action Date` in Teams. The rules are in `src/lib/clubs/close-out.ts`.
+- Only a project with a `Club Target` counts toward the February and March plan.
+- Each shared fundraiser can have its own Instagram group chat, chosen under Fundraising, Chats. Without one, its clubs get the
+  high school chat, then the project's chat, then `GROUP_CHAT_URL`. This adds one migration, `20261231010000_event_chat`.
+- The Executive Director can assign an application to a director from its window. It writes `Assignee` in Applications.
+- New volunteer applications go to one person, the Volunteer Director. After launch, the Executive Director enters that person's
+  email at the top of Review Applications. They need one of the director roles in Airtable. Waiting applications with nobody
+  assigned become theirs, and they get one email asking for a review within a week. `vercel.json` runs `/api/cron/applications`
+  once a day at 13:00 UTC for new ones, with the same `CRON_SECRET`. Nothing is assigned until someone is chosen. This adds one
+  migration, `20270101000000_volunteer_director`: a small settings table, and the total ticket goal on a shared event.
+- The Ice Skating Fundraiser is on Saturday, January 30, 2027. It aims for about $2,000 from 200 tickets, and isn't part of
+  February's $10,000. The live event was moved to January 30 on January 1, 2027, with 20 tickets per club. After launch, set
+  "Total ticket goal" to 200. It supports the two holiday projects. 200 is a goal ($2,000 after the venue, or 233 tickets to cover the 7% as well), and the event goes ahead either way, so leave "Minimum tickets needed" empty. Its web address keeps "january-26". The day is locked once a club has joined.
+- Its clubs aim for 20 tickets each, so 10 clubs reach 200. A Team Fundraiser counts when it reaches the ticket goal set on its
+  Fundraiser. There's no separate number. Each club is reserved 25 tickets, so a 300-person rink fits 12 clubs.
+- While a Fundraiser's registration is open, invited clubs are due a follow-up after 3 days instead of 7. Clubs are asked for
+  their first five tickets within two days of going live, and the chat's Monday post asks officers to sell 5 each.
+- A new Fundraiser's dates come from `startingDates` in `src/lib/clubs/event-rules.ts`: registration closes 11 days before,
+  advisor details are due 7 days before, and the deposit 3 days before. It can't open with those out of order.
+- Once Bridge is live, club follow-ups stay in Bridge only. Close the holiday follow-up task in Notion then, not before.
+- Both public forms save answers on the person's device until the form goes through (tickets: until they've paid), for up to
+  seven days. It's in Sunrise, `src/forms/draft.tsx`. Bridge and Fundraise need Sunrise 0.11.41, which is in each `vendor` folder.
+- The handbook is a page on the website, `/handbook`, and it's public. Keep names, private contacts and chat links out of it.
+- To do also lists invited clubs that haven't joined a week after their link was sent (`src/lib/clubs/invites.ts`), and proceeds
+  that clubs in completed projects reported but we haven't received (`src/lib/clubs/numbers.ts`).
+- To do and Home count the same things, from `src/lib/clubs/todo.ts`. Add anything new that waits on staff there.
+- Approving or rejecting an application is one request. The volunteer's record and email follow on the server, so closing the
+  page can't lose them. Pages opened before the deploy still send two requests, and both still work.
+- Contacts can fall back to `Club Instagram` in Teams, which already exists in Airtable.
 - The dated plan on To do and Home comes from `src/lib/clubs/plan.ts`. We ask clubs in the first week of the month before.
 - `VIEW_AS_VOLUNTEER="director@…=volunteer@…"` in Bridge lets that director open their own volunteer account without
   signing out. Without it, nobody sees the button. It only works from the director's side. Anything done in that view
@@ -71,9 +100,10 @@ then set `LEADER_STINTS=1`.
 In `bridge`, each in its own terminal: `node sandbox/services.mjs`, `node sandbox/run.mjs bridge`,
 `node sandbox/run.mjs fundraise`, `node sandbox/run.mjs site`. Open http://localhost:4010 for a pretend inbox, Airtable
 and Givebutter. `node sandbox/journeys.mjs` clicks through everything; restart `services.mjs` first so it starts clean.
+`node sandbox/event.mjs` walks through one shared fundraiser, and `node sandbox/forms.mjs` tries to break the two public forms, then
+leaves them open to try.
 
 ## Known, not changed
 
-- Fundraise reads an Airtable table called "Group Chats" (`src/lib/fundraise/tables.ts`). The live base calls it "Team Chats".
 - Apple Pay inside the donation form needs our domain registered with Givebutter.
 - Bridge is on React 18. The next major Next.js version drops it.

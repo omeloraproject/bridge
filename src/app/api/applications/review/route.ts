@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { recordAcceptance } from "@/lib/acceptance";
 import {
@@ -9,7 +9,8 @@ import {
   type ReviewUpdateMeta,
 } from "@/lib/airtable";
 import { currentDirector } from "@/lib/directorAuth";
-import { isAssignedToReviewer } from "@/lib/reviewAssignee";
+import { canReviewApplication } from "@/lib/reviewAssignee";
+import { volunteerDirectorOrNone, withDirector } from "@/lib/volunteerDirector";
 import {
   sendCommentReplyEmail,
   sendVolunteerAcceptanceEmail,
@@ -26,18 +27,17 @@ type ActionBody = {
   choice?: string;
   note?: string;
   /**
-   * Split a decision into two requests so the UI can confirm as soon as the
-   * Airtable status lands, without waiting on mail + CRM writes:
+   * Only sent by pages opened before this route finished approvals by itself. They ask in two requests:
    *   "status"   — set Status/Reviewer/Review Notes, then return.
-   *   "followup" — send the email and create the Person/History records.
-   * Omitted runs both in one request (unchanged behaviour for other callers).
+   *   "followup" — create the Person/History records and send the email.
    */
   phase?: "status" | "followup";
 };
 
 /**
  * POST /api/applications/review
- * Background (non-optimistic) steps after the UI already updated.
+ * Answers as soon as the decision is saved. The volunteer's record and email follow here on the server, so closing the
+ * page can't leave someone accepted without them.
  */
 export async function POST(request: NextRequest) {
   const session = await auth();
@@ -61,9 +61,10 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const [reviewer, found] = await Promise.all([currentDirector({ fresh: true }), fetchApplicationById(applicationId)]);
+    const [reviewer, stored, volunteers] = await Promise.all([currentDirector({ fresh: true }), fetchApplicationById(applicationId), volunteerDirectorOrNone()]);
+    const [found] = stored ? withDirector([stored], volunteers) : [];
     if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const app = found && isAssignedToReviewer(found.assigneeIds, reviewer) ? found : null;
+    const app = found && canReviewApplication(found.assigneeIds, reviewer) ? found : null;
     if (!app) {
       return NextResponse.json(
         { error: "Application not found" },
@@ -101,16 +102,18 @@ export async function POST(request: NextRequest) {
         rejectionReason: approving ? undefined : body.choice?.trim() || undefined,
         reviewNote: body.note?.trim() || undefined,
         reviewerId: reviewer.personId ?? undefined,
+        assigneeId: stored?.assigneeIds.length ? undefined : app.assigneeIds[0],
       };
 
       if (body.phase !== "followup") {
+        // Someone else may have decided while this page was open. Deciding twice would email the applicant twice.
+        if (app.status !== "Submitted") return NextResponse.json({ error: "This application has already been reviewed. Please refresh the page." }, { status: 409 });
         await writeDecisionStatus(app, approving ? "Accepted" : "Rejected", meta);
         if (body.phase === "status") return NextResponse.json({ ok: true });
       }
 
       const replyText = body.replyText?.trim() || undefined;
-      if (approving) await runApproveFollowup(app, replyText);
-      else await runRejectFollowup(app, replyText);
+      after(() => (approving ? runApproveFollowup(app, replyText) : runRejectFollowup(app, replyText)));
       return NextResponse.json({ ok: true });
     }
 
@@ -151,10 +154,10 @@ async function noteOnboardingFailure(app: Application, err: unknown) {
   try {
     const existing = app.fields["Onboarding Details"]?.trim();
     const note = `[${new Date().toISOString()}] ${message}`;
-    await updateApplicationOnboardingDetails(
-      app.id,
-      existing ? `${existing}\n${note}` : note
-    );
+    const details = existing ? `${existing}\n${note}` : note;
+    await updateApplicationOnboardingDetails(app.id, details);
+    // A second failure adds to this note instead of replacing it.
+    app.fields["Onboarding Details"] = details;
   } catch (writeErr) {
     console.error(
       "[applications/review] failed to record onboarding-details note:",
@@ -193,12 +196,22 @@ async function sendReplyIfProvided(app: Application, replyText?: string) {
 }
 
 /**
- * Phase 2 — acceptance email, optional comment reply, then Person/History. Runs
+ * Phase 2 — Person/History, then the acceptance email and optional comment reply. Runs
  * after the status is already committed, so nothing here rethrows: a failure is
  * logged and written to the application's Onboarding Details rather than
  * surfaced to the reviewer.
  */
 async function runApproveFollowup(app: Application, replyText?: string) {
+  try {
+    await recordAcceptance(app);
+  } catch (err) {
+    console.error(
+      "[applications/review] Person/History after approve failed (the email is still sent):",
+      err
+    );
+    await noteOnboardingFailure(app, `History/Person sync failed: ${err}`);
+  }
+
   if (app.email) {
     console.log(
       "[applications/review] calling sendVolunteerAcceptanceEmail →",
@@ -225,16 +238,6 @@ async function runApproveFollowup(app: Application, replyText?: string) {
   }
 
   await sendReplyIfProvided(app, replyText);
-
-  try {
-    await recordAcceptance(app);
-  } catch (err) {
-    console.error(
-      "[applications/review] Person/History after approve failed (email already attempted):",
-      err
-    );
-    await noteOnboardingFailure(app, `History/Person sync failed: ${err}`);
-  }
 }
 
 /**

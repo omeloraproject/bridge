@@ -2,7 +2,7 @@ import { auth } from "@/auth";
 import { getPersonById } from "@/lib/airtable/people";
 import { recentPerson } from "@/lib/recentPerson";
 import type { ReviewerIdentity } from "@/lib/reviewAssignee";
-import { isAdminDirectorRole, isLeaderRole } from "@/lib/roles";
+import { isAdminDirectorRole, isExecutiveDirector, isLeaderRole } from "@/lib/roles";
 
 export { isAdminDirectorRole };
 
@@ -27,5 +27,5 @@ export async function currentDirector({ fresh = false, admin = false } = {}): Pr
   if (!email) return null;
   const person = await recentPerson(email, { fresh });
   if (!person || !(admin ? isAdminDirectorRole : isLeaderRole)(person.role)) return null;
-  return { email, personId: person.id };
+  return { email, personId: person.id, seesAll: isExecutiveDirector(person.role) };
 }

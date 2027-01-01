@@ -27,7 +27,7 @@ function stripe() {
 }
 Object.assign(env, {
   NODE_ENV: mode === "dev" ? "development" : "production", SANDBOX: "1", CLUBS_ENABLED: "1",
-  AIRTABLE_API_URL: "http://localhost:4010/v0", AIRTABLE_API_KEY: "sandbox", AIRTABLE_BASE_ID: "appSandbox",
+  AIRTABLE_API_URL: "http://localhost:4010/v0", AIRTABLE_UPLOAD_URL: "http://localhost:4010/upload", AIRTABLE_API_KEY: "sandbox", AIRTABLE_BASE_ID: "appSandbox",
   GIVEBUTTER_API_URL: "http://localhost:4010/gb/v1", GIVEBUTTER_API_KEY: "sandbox", GIVEBUTTER_WEBHOOK_SECRET: "sandbox-webhook-secret",
   GIVEBUTTER_CHECKOUT_URL: "http://localhost:4010/pay",
   ...stripe(),

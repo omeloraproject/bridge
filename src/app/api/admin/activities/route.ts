@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     const input = await request.json() as Record<string, unknown>;
     const read = (key: string, max: number, required = true) => {
       const value = input[key] ?? (required ? undefined : "");
-      if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new Error(`Check ${key}.`);
+      if (typeof value !== "string" || value.length > max || (required && !value.trim())) throw new Error(`Please check ${key}.`);
       return value.trim();
     };
     const name = read("name", 200), track = read("track", 30), category = read("category", 50) as ProjectActivityCategory;
@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     const startDate = read("startDate", 10), endDate = read("endDate", 10, false);
     const source = read("source", 30, false) || (projectId ? "Project" : "Internal");
     const partnerId = read("partnerId", 50, false);
+    const location = read("location", 200, false), time = read("time", 100, false);
     const applicationUrl = read("applicationUrl", 2000, false);
     const applicationCredit = input.applicationCredit === true;
 
@@ -97,7 +98,7 @@ export async function POST(request: Request) {
     if ((projectId && !/^rec[a-zA-Z0-9]+$/.test(projectId)) || !/^\d{4}-\d{2}-\d{2}$/.test(startDate) || (endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate))) throw new Error("Check the project and activity dates.");
     if (projectId) {
       const project = await getRecord<Record<string, unknown>>(
-        "tbl8zopFSkXIzDKpQ", projectId
+        "Projects", projectId
       );
 
       if (!project) throw new Error("Choose an existing project.");
@@ -123,10 +124,12 @@ export async function POST(request: Request) {
       "Completion Workflow": category === "Letters"
         ? "Letters" : category === "Service evidence" ? "Service Evidence" : "Photo Proof",
       Description: description,
+      ...(location ? { Location: location } : {}),
       Instructions: [
+        [time && `Time: ${time}`, location && `Location: ${location}`].filter(Boolean).join("\n"),
         instructions,
         template.guideUrl ? "Project guide: " + template.guideUrl : "",
-      ].filter(Boolean).join("\\n\\n"),
+      ].filter(Boolean).join("\n\n"),
       "Hours Value": hoursValue,
       "Slots Max": capacity as number,
       "Start Date": startDate,

@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ComponentProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { AppShell as SunriseShell } from "@omelora/sunrise";
 import { SwitchView } from "@/components/SwitchView";
-import { LOGO_URL, clubNav, leaderNav, staffNav, volunteerNav, yourClubsNav } from "@/components/navigation";
+import { LOGO_URL, clubNav, mainNav, staffNav } from "@/components/navigation";
 import { prefetchDirectorPages } from "@/lib/directorResources";
 import { isAdminDirectorRole, isLeaderRole } from "@/lib/roles";
+
+/** Loads the page behind each menu link ahead of time, so opening it is instant. */
+const MenuLink = (props: ComponentProps<typeof Link>) => <Link prefetch {...props} />;
 
 /** Sunrise's app shell, filled in with Bridge's pages and the signed-in person. */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -27,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Inside a club, the menu is that club's. Outside it, whatever this person does here.
   const navItems = teamId
     ? [...clubNav(teamId, !staff && advises), ...(staff ? staffNav : [])]
-    : [...(personId ? (isLeader ? leaderNav : volunteerNav) : []), ...(clubs ? yourClubsNav : []), ...(staff ? staffNav : [])];
+    : mainNav({ member: !!personId, leader: isLeader, clubs: !!clubs, staff: !!staff });
 
   return (
     <SunriseShell
@@ -36,13 +39,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       logoUrl={LOGO_URL}
       pathname={pathname}
       navItems={navItems}
-      link={Link}
+      link={MenuLink}
       displayName={[firstName, lastName].filter(Boolean).join(" ") || email?.split("@")[0] || "Member"}
       email={email ?? ""}
       initials={`${firstName?.[0] ?? ""}${lastName?.[0] ?? ""}`.toUpperCase() || email?.[0]?.toUpperCase() || "?"}
       onSignOut={() => void signOut({ callbackUrl: "/signin" })}
     >
-      {session?.user?.viewingFrom ? <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-primary-soft px-5 py-3 text-base sm:px-10"><span>You&apos;re in your volunteer account, {email}. Anything you do here counts as that account.</span><SwitchView to="director" size="sm">Back to director</SwitchView></div> : null}
+      {session?.user?.viewingFrom ? <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-primary-soft px-5 py-3 text-base sm:px-10"><span>You&apos;re in your volunteer account, {email}. Any activity here will be recorded under that account.</span><SwitchView to="director" size="sm">Return to director view</SwitchView></div> : null}
       {children}
     </SunriseShell>
   );

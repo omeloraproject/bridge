@@ -1,5 +1,6 @@
 import { roleNow } from "../roles";
 import { asStringArray, escapeFormulaString, getRecord, listAllRecords, snapshotRecords, updateRecord } from "./client";
+import { isLeaderRole } from "../roles";
 
 export interface PersonFields {
   Email?: string;
@@ -83,6 +84,11 @@ export async function fetchAllPeople(): Promise<Person[]> {
 /** Everyone, with only what the volunteer list shows. The whole table is over 3,000 rows and 34 requests. */
 export async function fetchPeopleDirectory(): Promise<Person[]> {
   return (await snapshotRecords<PersonFields>("People", ["First Name", "Last Name", "Latest Role", "Current Roles", "Status", "Country"], 10 * 60)).map(mapPersonRecord);
+}
+
+/** Everyone who can be given applications to review, by name. */
+export async function fetchDirectors(): Promise<{ id: string; name: string }[]> {
+  return (await fetchPeopleDirectory()).filter((p) => isLeaderRole(p.role)).map((p) => ({ id: p.id, name: [p.fields["First Name"], p.fields["Last Name"]].map((x) => x?.trim()).filter(Boolean).join(" ") || "Unnamed director" })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getPersonByEmailDirect(email: string): Promise<Person | null> {

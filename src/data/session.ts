@@ -30,20 +30,17 @@ export const volunteerStats = {
 export const volunteerQuickLinks = [
   {
     title: "Volunteer Activities Board",
-    description: "Find something new to do",
+    description: "Find new volunteer opportunities",
     href: CLAIM_ACTIVITIES_URL,
-    icon: "zap" as const,
   },
   {
     title: "Discord Community",
-    description: "Connect with more volunteers",
+    description: "Connect with other volunteers",
     href: DISCORD_INVITE_URL,
-    icon: "discord" as const,
   },
   {
     title: "Volunteer Starter Guide",
-    description: "Guidelines, policies & FAQs",
+    description: "Guidelines, policies and FAQs",
     href: "https://docs.google.com/document/d/13IkUv86rqqOoMiHfIYpD14Gnfx3fIHxws4kL3N7ywqw/edit?usp=sharing",
-    icon: "book" as const,
   },
 ];

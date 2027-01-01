@@ -9,6 +9,8 @@ export function isLeaderRole(role: string | null | undefined): boolean {
   return !!role && DIRECTOR_ROLES.includes(role.trim());
 }
 
+export const isExecutiveDirector = (role: string | null | undefined) => role?.trim() === "Executive Director";
+
 export function isAdminDirectorRole(role: string | null | undefined): boolean {
   return role === "Executive Director" || role === "Track Director";
 }

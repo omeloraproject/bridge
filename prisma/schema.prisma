@@ -172,7 +172,7 @@ model ClubFundraiser {
   /// Set when this is a club's page for a shared event. The event owns its date, place and price.
   sharedEventId   String?
   unitCostCents   Int       @default(0) // what the venue charges us for each ticket
-  advisorBy      String? // the day the event needs its advisor or group leader by
+  advisorBy       String? // the day the event needs its advisor or group leader by
   chaperoneName   String?
   chaperonePhone  String?
 
@@ -182,6 +182,7 @@ model ClubFundraiser {
   cover     ClubFundraiserCover?
   payments  ClubPayment[]
   checkouts ClubCheckout[]
+  signups   ClubSignup[]
   costs     ClubCost[]
 
   @@index([teamId])
@@ -190,7 +191,7 @@ model ClubFundraiser {
 }
 
 /// A ticket type or a product.
-/// One event we run that many clubs sell tickets to, like a skate night. Each club has its own ClubFundraiser under it.
+/// One event we run that many clubs sell tickets to, like a ice skating fundraiser. Each club has its own ClubFundraiser under it.
 model SharedEvent {
   id             String   @id @default(cuid())
   slug           String   @unique
@@ -209,13 +210,16 @@ model SharedEvent {
   capacity       Int? // how many people the venue holds for us
   ticketsPerClub Int // the most one club can sell
   ticketGoal     Int // what we ask each club to aim for
+  ticketTarget   Int? // what we hope to sell across every club
   minTickets     Int? // fewest tickets we need to go ahead
   joinBy         String // last day a club can join
   advisorBy      String // the day each club\'s advisor details are due
   decideBy       String? // the day we go ahead or cancel
   depositDue     String? // the day the venue wants its deposit
   waiverUrl      String?
+  waiverGroup    String? // the group name to type on the venue's form
   cancellation   String   @default("")
+  chatUrl        String? // the Instagram chat for its clubs. Empty means the project's chat, or everyone's
   createdBy      String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -278,13 +282,55 @@ model ClubPayment {
   paidAt        DateTime
   payoutId      String?
   settledAt     DateTime?
+  signupId      String?
   createdAt     DateTime  @default(now())
 
   fundraiser ClubFundraiser  @relation(fields: [fundraiserId], references: [id], onDelete: Restrict)
+  signup     ClubSignup?     @relation(fields: [signupId], references: [id], onDelete: SetNull)
   lines      ClubOrderLine[]
   refunds    ClubRefund[]
 
   @@index([fundraiserId])
+  @@index([signupId])
+}
+
+/// The form someone fills in before paying for a shared event. One form can cover a few people.
+model ClubSignup {
+  id           String   @id @default(cuid()) // goes to Givebutter with the payment, so the payment finds its form
+  token        String   @unique // the private end of this order's address
+  fundraiserId String
+  email        String?
+  phone        String?
+  createdAt    DateTime @default(now())
+
+  fundraiser ClubFundraiser @relation(fields: [fundraiserId], references: [id], onDelete: Restrict)
+  guests     ClubGuest[]
+  payments   ClubPayment[]
+
+  @@index([fundraiserId])
+}
+
+/// One person coming. They only have a ticket once their form's payment arrives.
+model ClubGuest {
+  id           String    @id @default(cuid())
+  signupId     String
+  firstName    String
+  lastName     String
+  grade        String?
+  member       Boolean? // null when nobody asked
+  withMember   String? // the member they're coming with, when they aren't one
+  minor        Boolean?
+  sort         Int       @default(0)
+  /// The venue keeps the signed form. This is who told us it's done.
+  formSignedAt DateTime?
+  formSignedBy String?
+  arrivedAt    DateTime?
+  arrivedBy    String?
+  createdAt    DateTime  @default(now())
+
+  signup ClubSignup @relation(fields: [signupId], references: [id], onDelete: Cascade)
+
+  @@index([signupId])
 }
 
 model ClubRefund {
@@ -347,6 +393,14 @@ model ClubInvite {
 }
 
 /// Staff's changes to the fundraiser catalog. An idea with no row uses its defaults.
+/// One choice staff made for everyone, such as who new volunteer applications go to.
+model StaffSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String
+}
+
 model ClubCatalogSetting {
   key         String   @id
   enabled     Boolean  @default(true)

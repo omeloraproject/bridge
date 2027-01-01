@@ -113,7 +113,7 @@ export async function POST(
       }
       const submittedHours = await fetchHoursForClaim(personId, claim);
       if (submittedHours.some((row) => row.status === "Submitted" || row.status === "Approved")) {
-        return NextResponse.json({ error: "Your work is already submitted; saved evidence cannot be changed while it is reviewed" }, { status: 409 });
+        return NextResponse.json({ error: "Your work has been submitted, so its evidence can't be changed during review." }, { status: 409 });
       }
       const isPdf = uploadedFile instanceof File && uploadedFile.size > 0;
       if (isPdf && (uploadedFile.type !== "application/pdf" || uploadedFile.size > 10 * 1024 * 1024)) return NextResponse.json({ error: "Upload a PDF smaller than 10 MB" }, { status: 400 });

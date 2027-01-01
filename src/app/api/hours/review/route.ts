@@ -215,7 +215,7 @@ async function runReject(row: HoursRequest, meta: ReviewUpdateMeta) {
   await updateHoursStatus(row.id, "Rejected", meta);
 
   const emailReason =
-    [meta.rejectionReason, meta.reviewNote].filter(Boolean).join(" — ") ||
+    [meta.rejectionReason, meta.reviewNote].filter(Boolean).join(": ") ||
     DEFAULT_REJECT_REASON;
   try {
     const { email, firstName } = await resolveVolunteerEmail(row);
