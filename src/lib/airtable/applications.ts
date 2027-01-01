@@ -22,6 +22,8 @@ export interface ApplicationFields {
   Discovery?: string;
   "Interest Statement"?: string;
   Comments?: string;
+  /** Airtable numbers applications as they arrive. */
+  "Application ID"?: number;
   "Application Date"?: string;
   "Review Date"?: string;
   "Review Notes"?: string;

@@ -67,7 +67,7 @@ export default function ReviewApplicationsPage() {
     if (!next) return;
     let here = true;
     loadApplications(status, next).then(
-      (more) => { if (here) setData((current) => (current.next === next ? { rows: join(current.rows, more.rows), next: more.next, directors: current.directors, volunteerDirector: current.volunteerDirector, assignees: more.assignees && { ...current.assignees, ...more.assignees } } : current)); },
+      (more) => { if (here) setData((current) => (current.next === next ? { rows: join(current.rows, more.rows), next: more.next, directors: current.directors, volunteerDirectors: current.volunteerDirectors, assignees: more.assignees && { ...current.assignees, ...more.assignees } } : current)); },
       () => { if (here) setStoppedAt(next); }
     );
     return () => { here = false; };
@@ -167,7 +167,7 @@ export default function ReviewApplicationsPage() {
           </Button>
       } />
       <div>
-        {data?.volunteerDirector !== undefined ? <VolunteerDirector name={data.volunteerDirector?.name ?? null} onSaved={refresh} /> : null}
+        {data?.volunteerDirectors ? <VolunteerDirector names={data.volunteerDirectors.map((d) => d.name)} onSaved={refresh} /> : null}
         <ReviewToolbar options={STATUS_OPTIONS} value={status} onValueChange={show(setStatus)} search={search} onSearchChange={show(setSearch)} searchLabel="search-applications" />
         {assignees ? <div className="mb-4 flex flex-wrap items-end gap-4"><div className="w-full sm:w-64"><Select label="Assigned to" id="assigned-to" value={assignee} onChange={(event) => show(setAssignee)(event.target.value)}>
           <option value="">Everyone</option>
@@ -177,7 +177,7 @@ export default function ReviewApplicationsPage() {
           {chosen.length && data?.directors?.length ? <div className="flex w-full items-end gap-3 sm:w-auto"><div className="min-w-0 flex-1 sm:w-64"><Select label={`Assign ${chosen.length} selected to`} id="assign-selected" value={assignTo} onChange={(event) => setAssignTo(event.target.value)}>
             <option value="" disabled>Select a director</option>
             {data.directors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            {data.volunteerDirector ? null : <option value={NO_ONE}>No one</option>}
+            {data.volunteerDirectors?.length ? null : <option value={NO_ONE}>No one</option>}
           </Select></div><Button type="button" className="mb-0.5" disabled={!assignTo} onClick={() => { assign(chosen, assignTo === NO_ONE ? "" : assignTo); setAssignTo(""); }}>Assign</Button></div> : null}
         </div> : null}
         <ApplicationsTable loading={loading} rows={pageRows} showStatus={status === "All"} assignedTo={assignees && assignedTo} picked={data?.directors?.length ? picked : undefined} onPick={setPicked} onOpen={openDialog} />
@@ -186,7 +186,7 @@ export default function ReviewApplicationsPage() {
       </div>
 
       {selected ? (
-        <ApplicationDialog application={selected} assignedTo={assignees && assignedTo(selected)} directors={data?.directors} keepsSomeone={!!data?.volunteerDirector} onAssign={(personId) => assign([selected], personId)} decision={decision} replyOpen={replyOpen} reply={reply} onDecisionChange={setDecision} onReplyOpenChange={setReplyOpen} onReplyChange={setReply} onConfirm={confirmReview} onClose={closeDialog} />
+        <ApplicationDialog application={selected} assignedTo={assignees && assignedTo(selected)} directors={data?.directors} keepsSomeone={!!data?.volunteerDirectors?.length} onAssign={(personId) => assign([selected], personId)} decision={decision} replyOpen={replyOpen} reply={reply} onDecisionChange={setDecision} onReplyOpenChange={setReplyOpen} onReplyChange={setReply} onConfirm={confirmReview} onClose={closeDialog} />
       ) : null}
     </ReviewPage>
   );

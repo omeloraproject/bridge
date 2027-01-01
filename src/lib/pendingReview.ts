@@ -1,7 +1,7 @@
 import { getApplications } from "@/lib/applicationsCache";
 import { fetchAllActivities } from "@/lib/airtable/activities";
 import { fetchWaitingHoursBasics } from "@/lib/airtable/hours";
-import { volunteerDirectorOrNone, withDirector } from "@/lib/volunteerDirector";
+import { volunteerDirectorsOrNone, withDirector } from "@/lib/volunteerDirector";
 import { peopleNames } from "@/lib/recentPerson";
 import type { PendingReviewCounts } from "@/lib/airtable";
 import { canReviewApplication, canReviewHoursAssignment, NO_ONE, type ReviewerIdentity } from "@/lib/reviewAssignee";
@@ -12,7 +12,7 @@ import { canReviewApplication, canReviewHoursAssignment, NO_ONE, type ReviewerId
  */
 export async function getPendingReviewCounts(who: Promise<ReviewerIdentity | null>): Promise<PendingReviewCounts | null> {
   const [reviewer, inbox, hours, activities, volunteers] = await Promise.all([
-    who, getApplications("Submitted"), fetchWaitingHoursBasics(), fetchAllActivities(), volunteerDirectorOrNone(),
+    who, getApplications("Submitted"), fetchWaitingHoursBasics(), fetchAllActivities(), volunteerDirectorsOrNone(),
   ]);
   if (!reviewer) return null;
   const applications = withDirector(inbox, volunteers);
