@@ -45,8 +45,8 @@ then set `LEADER_STINTS=1`.
 - Each shared fundraiser can have its own Instagram group chat, chosen under Fundraising, Chats. Without one, its clubs get the
   high school chat, then the project's chat, then `GROUP_CHAT_URL`. This adds one migration, `20261231010000_event_chat`.
 - The Executive Director can assign an application to a director from its window. It writes `Assignee` in Applications.
-- New volunteer applications go to one person, the Volunteer Director. After launch, the Executive Director enters that person's
-  email at the top of Review Applications. They need one of the director roles in Airtable. Waiting applications with nobody
+- New volunteer applications go to the Volunteer Director. When there are several, they take turns by application number. After launch, the Executive Director enters that person's
+  email at the top of Review Applications, or several separated by commas. They need one of the director roles in Airtable. Waiting applications with nobody
   assigned become theirs, and they get one email asking for a review within a week. `vercel.json` runs `/api/cron/applications`
   once a day at 13:00 UTC for new ones, with the same `CRON_SECRET`. Nothing is assigned until someone is chosen. This adds one
   migration, `20270101000000_volunteer_director`: a small settings table, and the total ticket goal on a shared event.

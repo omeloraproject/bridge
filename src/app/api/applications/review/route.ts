@@ -10,7 +10,7 @@ import {
 } from "@/lib/airtable";
 import { currentDirector } from "@/lib/directorAuth";
 import { canReviewApplication } from "@/lib/reviewAssignee";
-import { volunteerDirectorOrNone, withDirector } from "@/lib/volunteerDirector";
+import { volunteerDirectorsOrNone, withDirector } from "@/lib/volunteerDirector";
 import {
   sendCommentReplyEmail,
   sendVolunteerAcceptanceEmail,
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const [reviewer, stored, volunteers] = await Promise.all([currentDirector({ fresh: true }), fetchApplicationById(applicationId), volunteerDirectorOrNone()]);
+    const [reviewer, stored, volunteers] = await Promise.all([currentDirector({ fresh: true }), fetchApplicationById(applicationId), volunteerDirectorsOrNone()]);
     const [found] = stored ? withDirector([stored], volunteers) : [];
     if (!reviewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     const app = found && canReviewApplication(found.assigneeIds, reviewer) ? found : null;
