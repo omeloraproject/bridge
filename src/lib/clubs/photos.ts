@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getRecord, updateRecord, uploadAttachment } from "@/lib/airtable/client";
 import { prisma } from "@/lib/prisma";
+import { keepEventRecord } from "./event-record";
 import { log } from "./db";
 import { canSendPhotos, isJpeg, MAX_FEEDBACK, MAX_PHOTO_BYTES, MAX_PHOTOS } from "./photo-rules";
 import { str, today, type Fields } from "./records";
@@ -9,7 +10,7 @@ import { ClubError } from "./registration";
 
 /** What a club sends us after its event. It's all kept on the club's Team Fundraisers record in Airtable. */
 const TABLE = "Team Fundraisers", SENT = "photos_sent";
-type Page = { id: string; teamId: string; projectId: string; status: string; eventDate: string | null; slug: string | null; airtableId: string | null };
+type Page = { id: string; teamId: string; projectId: string; status: string; eventDate: string | null; slug: string | null; airtableId: string | null; sharedEventId: string | null };
 
 function recordOf(f: Page) {
   if (!canSendPhotos(f, today())) throw new ClubError("You can send photos once your event has taken place.");
@@ -43,8 +44,8 @@ export async function savePhoto(f: Page, bytes: Buffer) {
 export async function finishSending(f: Page, feedback: string, actor: "leader" | "staff") {
   const id = recordOf(f), text = feedback.trim().slice(0, MAX_FEEDBACK), row = await getRecord<Fields>(TABLE, id);
   if (!text && !filesOn(row?.fields).length) throw new ClubError("Add a photo or tell us one thing you would change.");
-  // Everyone checked in at the door, so the club doesn't have to count.
-  const came = await prisma.clubGuest.count({ where: { arrivedAt: { not: null }, signup: { fundraiserId: f.id } } });
-  await updateRecord(TABLE, id, { ...(text ? { "What They'd Change": text } : {}), ...(came ? { "People Who Came": came } : {}), "Results Sent": str(row?.fields["Results Sent"]) || today() });
+  await updateRecord(TABLE, id, { ...(text ? { "What They'd Change": text } : {}), "Results Sent": str(row?.fields["Results Sent"]) || today() });
   if (!(await whoSent([f.id])).size) await log({ kind: SENT, actor, teamId: f.teamId, projectId: f.projectId, fundraiserId: f.id });
+  // Everyone checked in at the door, so the club doesn't have to count.
+  if (f.sharedEventId) await keepEventRecord(f.sharedEventId);
 }

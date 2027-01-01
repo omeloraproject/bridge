@@ -53,7 +53,8 @@ export const projectCards = cache(async (day = today()): Promise<ProjectCard[]> 
   // Pages made here are paid through Bridge, so their donations are already in `payments`.
   const verified = donations.filter((d) => str(d.fields.Status) === "Verified" && !str(d.fields["Refunded At"]) && !links(d.fields["Linked Team Project"]).some((id) => pagesHere.has(id)));
   return projects.map((project): ProjectCard => {
-    const own = all.filter((f) => f.projectId === project.id), payments = own.flatMap((f) => f.payments), bridge = moneyFor(payments, own.flatMap(costsOf));
+    // A cancelled page's money goes back to its buyers, so it was never raised.
+    const own = all.filter((f) => f.projectId === project.id), counted = own.filter(isIn), payments = counted.flatMap((f) => f.payments), bridge = moneyFor(payments, counted.flatMap(costsOf));
     const pageOf = (d: (typeof verified)[number]) => links(d.fields["Linked Team Project"]).map((id) => older.get(id)).find(Boolean);
     const gifts = verified.filter((d) => links(d.fields["Linked Project"]).includes(project.id) || links(pageOf(d)?.fields["Linked Project"]).includes(project.id)).map((d) => ({ date: dayOf(new Date(str(d.fields["Donation Date"]) || d.createdTime))!, cents: Math.round(num(d.fields.Value) * 100), row: links(pageOf(d)?.fields["Teams History"])[0] }));
 

@@ -56,7 +56,7 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
     const slug = [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find((s) => !taken.has(s))!;
     return prisma.sharedEvent.create({ data: { ...facts, slug, createdBy: by } });
   }
-  const { saved, moved, was } = await withLock(`event:${id}`, async (tx) => {
+  const { saved, moved } = await withLock(`event:${id}`, async (tx) => {
     const before = await tx.sharedEvent.findUnique({ where: { id }, include: { fundraisers: { where: { status: { in: ["approved", "published"] } } } } });
     if (!before || !["draft", "open"].includes(before.status)) throw new ClubError("This event has ended and can't be edited.");
     const clubs = before.fundraisers;
@@ -70,9 +70,9 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
       await tx.clubFundraiser.updateMany({ where: { sharedEventId: id }, data: { unitCostCents: facts.costCents, advisorBy: facts.advisorBy } });
       await tx.clubFundraiser.updateMany({ where: { id: { in: clubs.map((c) => c.id) } }, data: { startTime: facts.startTime, endTime: facts.endTime, location: facts.location } });
     }
-    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), was: before, moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
+    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
   });
-  if (saved.status === "open") await keepEventRecord(saved.id, was);
+  if (saved.status === "open") await keepEventRecord(saved.id);
   // The people who agreed to the old time and place have to hear about the new one.
   for (const f of moved) {
     const now = `The event will now take place on ${longDate(saved.eventDate)} at ${saved.location}, starting at ${clock(saved.startTime!)}.`, mail = { subject: `${saved.title} has been updated`, heading: "The time or place changed", label: "See the plan" };

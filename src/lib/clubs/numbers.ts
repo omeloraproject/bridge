@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { costsOf, median, moneyFor } from "./domain";
+import { isIn } from "./event-rules";
 import { clubsNamed, allProjects, links, num, read, str } from "./records";
 
 const DAY = 86_400_000;
@@ -12,10 +13,12 @@ export async function seasonNumbers() {
     prisma.clubEvent.findMany({ select: { kind: true, actor: true, teamId: true, fundraiserId: true } }),
     prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"),
   ]);
+  // A cancelled page's money goes back to its buyers, so it was never raised.
+  const counted = fundraisers.filter(isIn);
   const teams = (kind: string) => new Set(events.filter((e) => e.kind === kind && e.teamId).map((e) => e.teamId!));
   const activated = teams("club_activated"), launched = fundraisers.filter((f) => f.publishedAt), launchedTeams = new Set(launched.map((f) => f.teamId));
   const verified = registrations.filter((r) => r.verifiedAt), registeredTeams = new Set(verified.filter((r) => r.status === "approved").map((r) => r.teamId));
-  const collected = launched.map((f) => ({ teamId: f.teamId, cents: moneyFor(f.payments).collected }));
+  const collected = launched.filter(isIn).map((f) => ({ teamId: f.teamId, cents: moneyFor(f.payments).collected }));
   const total = collected.reduce((n, c) => n + c.cents, 0), earning = new Set(collected.filter((c) => c.cents > 0).map((c) => c.teamId));
   const firstLaunch = new Map<string, number>();
   for (const f of launched) firstLaunch.set(f.teamId, Math.min(firstLaunch.get(f.teamId) ?? Infinity, f.publishedAt!.getTime()));
@@ -26,7 +29,7 @@ export async function seasonNumbers() {
   const inPast = new Set(history.filter((h) => !open.has(links(h.fields.Project)[0])).flatMap((h) => links(h.fields.Team)));
   const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–"), days = (list: number[]) => { const m = median(list); return m === null ? "–" : m < 1 ? "Under a day" : `${Math.round(m)} ${Math.round(m) === 1 ? "day" : "days"}`; };
   return {
-    money: moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap(costsOf)),
+    money: moneyFor(counted.flatMap((f) => f.payments), counted.flatMap(costsOf)),
     projected: fundraisers.filter((f) => ["in_review", "approved", "published"].includes(f.status)).reduce((n, f) => n + f.goalCents, 0),
     averagePerClub: earning.size ? Math.round(total / earning.size) : null,
     rows: [
@@ -38,7 +41,7 @@ export async function seasonNumbers() {
       ["Unable to join due to online payments", events.filter((e) => e.kind === "policy_declined").length],
       ["Clubs in an open project that have taken part before", share([...inOpen].filter((t) => inPast.has(t)).length, inOpen.size)],
     ].filter(([, value]) => value && value !== "–" && value !== "0%") as [string, string | number][],
-    byProject: projects.map((p) => { const own = fundraisers.filter((f) => f.projectId === p.id); return { project: p, clubs: new Set(history.filter((h) => links(h.fields.Project).includes(p.id)).flatMap((h) => links(h.fields.Team))).size, live: own.filter((f) => f.status === "published").length, money: moneyFor(own.flatMap((f) => f.payments), own.flatMap(costsOf)) }; }),
+    byProject: projects.map((p) => { const own = counted.filter((f) => f.projectId === p.id); return { project: p, clubs: new Set(history.filter((h) => links(h.fields.Project).includes(p.id)).flatMap((h) => links(h.fields.Team))).size, live: own.filter((f) => f.status === "published").length, money: moneyFor(own.flatMap((f) => f.payments), own.flatMap(costsOf)) }; }),
   };
 }
 

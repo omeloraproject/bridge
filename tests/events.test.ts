@@ -1,11 +1,11 @@
 import { heads, roster, sheet } from "../src/lib/clubs/guest-rules.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clubSpots, clubTrouble, eventProblems, eventSteps, extraForFee, goalLine, goNoGo, joinState, perTicket, startingDates, type EventFacts } from "../src/lib/clubs/event-rules.ts";
+import { clubSpots, collectedBy, clubTrouble, eventProblems, eventSteps, extraForFee, goalLine, goNoGo, joinState, perTicket, startingDates, type EventFacts } from "../src/lib/clubs/event-rules.ts";
 import { costsOf, moneyFor, nextStep, ticketsSold } from "../src/lib/clubs/domain.ts";
 import { due, personalMessage, position, type ClubState, type FundraiserState } from "../src/lib/clubs/follow-up.ts";
 import { canSendPhotos, isJpeg } from "../src/lib/clubs/photo-rules.ts";
-import { eventFields, pageFields, whatChanged } from "../src/lib/clubs/event-record-rules.ts";
+import { eventRecords, SAVED, whatChanged, type Fields } from "../src/lib/clubs/event-record-rules.ts";
 import { groupPosts } from "../src/lib/clubs/group-posts.ts";
 import { commitment } from "../src/lib/clubs/commit.ts";
 
@@ -30,18 +30,39 @@ test("the rink's price comes off each club's own total, and refunded tickets cos
   assert.equal(ticketsSold(f.payments), 5); assert.equal(m.collected, 10000); assert.equal(m.costs, 5500); assert.equal(m.net, 10000 - 700 - 5500);
   assert.equal(moneyFor(f.payments, costsOf({ ...f, unitCostCents: 0 })).costs, 500, "a club's own fundraiser is unchanged");
 });
+const afterwards = { ...skate, status: "ended", eventDate: "2027-01-30", ticketTarget: 200 }, part = (n: number, more = {}) => ({ teamId: `team${n}`, projectId: "a", airtableId: `page${n}` as string | null, status: "ended", unitCostCents: 1000, payments: [paid(5)], costs: [], came: 4, ...more });
 test("Airtable gets the same totals as the event's page, and keeps what people added", () => {
-  const e = { ...skate, status: "ended", eventDate: "2027-01-30", ticketTarget: 200 }, part = (n: number, more = {}) => ({ teamId: `team${n}`, projectId: "a", airtableId: `page${n}`, status: "ended", unitCostCents: 1000, payments: [paid(5)], costs: [], came: 4, ...more });
   const clubs = [part(1), part(2), part(3, { status: "cancelled", came: 1 }), part(4, { airtableId: null, payments: [], came: 0 })];
-  const was = { ...e, title: "Skating", projectIds: ["a", "gone"] }, renamed = (name: string) => eventFields(e, clubs, { "Fundraiser Name": name, Projects: ["gone", "byHand"] }, was);
-  assert.equal(renamed("Skating 2027")["Fundraiser Name"], `${e.title} 2027`); assert.ok(!("Fundraiser Name" in renamed("Our own name")), "a name someone typed stays"); assert.deepEqual(renamed("x").Projects, ["byHand", "a"], "a project taken off the event comes off the record");
-  const next = eventFields(e, clubs, { Clubs: ["team3", "byHand"], "Team Fundraisers": ["page3"], Projects: ["other"] });
+  const { event: next, pages } = eventRecords(afterwards, clubs, { Clubs: ["team3", "byHand"], "Team Fundraisers": ["page3"], Projects: ["other"] });
   assert.equal(next["Money Raised"], 200); assert.equal(next["Money Spent"], 114); assert.equal(Number(next["Money Raised"]) - Number(next["Money Spent"]), moneyFor([paid(10)], [{ amountCents: 10000, status: "approved" }]).net / 100);
-  assert.equal(next.Goal, 2000); assert.equal(next.Status, "Completed"); assert.equal(next["People Who Came"], 8);
+  assert.equal(next.Goal, 2000); assert.equal(next.Status, "Completed"); assert.equal(next["People Who Came"], 8); assert.equal(next["Fundraiser Name"], `${skate.title} 2027`);
   assert.deepEqual(next.Clubs, ["byHand", "team1", "team2"], "a cancelled club comes off, and one linked by hand stays"); assert.deepEqual(next["Team Fundraisers"], ["page1", "page2"]); assert.deepEqual(next.Projects, ["other", "a"]);
   assert.deepEqual(whatChanged({ ...next, Clubs: ["team2", "team1", "byHand"] }, next), {}, "the same clubs in another order isn't a change"); assert.deepEqual(whatChanged({ ...next, "Money Raised": 180 }, next), { "Money Raised": 200 });
-  assert.ok(!("People Who Came" in eventFields(e, [part(1, { came: 0 })]))); for (const k of ["Summary", "Photos", "Photo Permission", "Notes", "Other Costs", "Fundraiser Name"]) assert.ok(!(k in next), k);
-  assert.deepEqual(pageFields(2000, 0), { "Collected Online": 20 }); assert.equal(eventFields({ ...e, status: "cancelled" }, clubs.map((c) => ({ ...c, status: "cancelled" }))).Status, "Canceled");
+  for (const k of ["Summary", "Photos", "Photo Permission", "Notes", "Other Money", "Other Costs"]) assert.ok(!(k in next), k);
+  assert.deepEqual(pages.get("page1"), { "Collected Online": 100, "People Who Came": 4 }); assert.equal(pages.get("page3")!["Collected Online"], 0, "a cancelled club's money goes back");
+  assert.equal(eventRecords({ ...afterwards, status: "cancelled" }, clubs.map((c) => ({ ...c, status: "cancelled" }))).event.Status, "Canceled");
+});
+test("an edit Airtable missed is finished later, and names people chose stay", () => {
+  const before = { ...afterwards, title: "Skating", projectIds: ["old"] }, first = eventRecords(before, []).event, later = { ...before, title: "Ice Night", projectIds: ["new"] };
+  const caught = eventRecords(later, [], { ...first, Projects: ["old", "byHand"] }).event; assert.equal(caught["Fundraiser Name"], "Ice Night 2027"); assert.deepEqual(caught.Projects, ["byHand", "new"]);
+  assert.ok(!("Fundraiser Name" in eventRecords(later, [], { ...first, "Fundraiser Name": "Our own name" }).event));
+  assert.equal(eventRecords({ ...before, ticketTarget: null }, [], first).event.Goal, null); assert.ok(!("Goal" in eventRecords({ ...before, ticketTarget: null }, [], { ...first, Goal: 750 }).event), "a goal someone typed stays");
+  assert.deepEqual(whatChanged(first, eventRecords(before, [], first).event), {}, "nothing to write the second time"); assert.ok(eventRecords(before, [], { [SAVED]: "not json" }).event.Status, "a damaged note doesn't stop it");
+});
+test("a club's total leaves out a page that was cancelled", () => {
+  const payments = [paid(2)]; assert.equal(collectedBy([{ status: "ended", payments }, { status: "cancelled", payments }]), 4000); assert.equal(collectedBy([{ status: "cancelled", payments }]), 0);
+});
+test("the money is marked as received once every payment reaches the bank", () => {
+  const settled = { ...paid(5), settledAt: new Date() }, status = (payments: unknown[], more = {}, now: Fields = {}) => eventRecords({ ...afterwards, ...more }, [part(1, { payments })], now).event["Money Status"];
+  assert.equal(status([settled]), "Received"); assert.equal(status([settled, { ...paid(1), settledAt: null }]), undefined, "one is still on its way"); assert.equal(status([settled], { status: "open" }), undefined); assert.equal(status([]), undefined, "nothing was sold");
+  assert.equal(status([settled], {}, { "Money Status": "Reported" }), undefined, "a person's answer stays");
+});
+test("a head count someone typed stays until the door list passes it", () => {
+  const run = (came: number, now: Fields, page: Fields = {}) => { const { event, pages } = eventRecords(afterwards, [part(1, { came })], now, new Map([["page1", page]])); return { now: { ...now, ...event }, page: { ...page, ...pages.get("page1") } }; };
+  const typed = run(1, { "People Who Came": 45 }); assert.equal(typed.now["People Who Came"], 45); assert.equal(run(1, typed.now, typed.page).now["People Who Came"], 45, "the next day too"); assert.equal(run(50, typed.now, typed.page).now["People Who Came"], 50);
+  const club = run(1, {}, { "People Who Came": 30 }); assert.equal(club.page["People Who Came"], 30); assert.equal(club.now["People Who Came"], 30, "the event uses the club's own count");
+  const five = run(5, {}), four = run(4, five.now, five.page); assert.equal(four.now["People Who Came"], 4, "a check-in undone comes off"); assert.equal(four.page["People Who Came"], 4); assert.equal(run(0, four.now, four.page).now["People Who Came"], null);
+  assert.ok(!("People Who Came" in eventRecords(afterwards, [part(1, { came: 0 })]).event), "nobody checked in doesn't mean nobody came");
 });
 test("clubs can't oversell the rink between them", () => {
   assert.equal(clubSpots(skate, 5), 1); assert.equal(clubSpots(skate, 6), 0); assert.equal(clubSpots({ ...skate, capacity: null }, 50), null);

@@ -89,7 +89,8 @@ export async function askForPhotos(teamId: string, fundraiserId: string): Promis
     if (await prisma.clubEvent.findFirst({ where: { kind, teamId } })) throw new ClubError("This club has already received a reminder today.");
     const mail = photosPlease(f.title, `/clubs/${teamId}/fundraisers/${f.id}`);
     await Promise.all(leaders.map((l) => sendMail({ to: l.email, subject: mail.subject, heading: mail.heading, body: mail.body, action: { label: mail.label, url: BRIDGE_URL + mail.path } })));
-    await prisma.clubEvent.create({ data: { kind, actor: "staff", teamId } });
+    // It counts as the second ask too, so the same email doesn't follow a day or two later.
+    await prisma.clubEvent.createMany({ data: [kind, `reminder:${f.id}:photos`].map((kind) => ({ kind, actor: "staff", teamId })) });
     return { ok: `Sent to ${leaders.length === 1 ? leaders[0].name : `${leaders.length} leaders`}.` };
   });
 }

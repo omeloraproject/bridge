@@ -28,8 +28,13 @@ Summaries flow one way, from Postgres to Airtable:
 | A payment succeeds | a Donations row, exactly as in Phase 1, so public totals keep working |
 | A shared event opens, changes, gains a club or closes, and once a day | one Fundraisers row, found by `Bridge Event` (the event's slug): dates, place, status, clubs, goal, money and attendance. Each club's Team Fundraisers row gets `Collected Online` and `People Who Came` |
 
-Bridge never writes a Fundraisers row's Summary, Photos, Photo Permission, Notes or Other Costs. Those belong to people
-(`src/lib/clubs/event-record.ts`).
+Bridge never writes a Fundraisers row's Summary, Photos, Photo Permission, Notes, Other Money or Other Costs. Those belong
+to people (`src/lib/clubs/event-record.ts`). Cash taken at the door goes in Other Money, because Bridge replaces Money
+Raised with what was paid online. Bridge fills in Money Status only when it's blank and every online payment has reached
+the bank. A name someone typed stays, and so does a head count that's higher than the door list.
+
+`Bridge Last Saved` is a note Bridge keeps for itself on the row. It records what Bridge wrote last time, so a later run
+can tell its own values from a person's and finish an edit that was made while Airtable was down. Please don't edit it.
 
 ## The journey
 

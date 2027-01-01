@@ -1,4 +1,4 @@
-import { dollars, isDate, isTime, longDate, SPONSOR_SHARE, BUTTON_MAX } from "./domain.ts";
+import { dollars, isDate, isTime, longDate, moneyFor, SPONSOR_SHARE, BUTTON_MAX, type PaymentRow } from "./domain.ts";
 import { addDays, daysBetween, type FundraiserState, type Position } from "./follow-up.ts";
 
 /**
@@ -23,6 +23,8 @@ export const goalLine = (e: Goal) => { const more = extraForFee(e), all = e.tick
 
 /** A club leaves the event when its page is cancelled, and its tickets go back. */
 export const isIn = (f: { status: string }) => f.status !== "cancelled";
+/** What a club's fundraisers have collected. A cancelled page's money goes back to its buyers, so it was never raised. */
+export const collectedBy = (fundraisers: { status: string; payments: PaymentRow[] }[]) => moneyFor(fundraisers.filter(isIn).flatMap((f) => f.payments)).collected;
 /** Every club in the event is promised its full number of tickets, so clubs can't oversell the place between them. */
 export const clubSpots = (e: Pick<EventFacts, "capacity" | "ticketsPerClub">, clubsIn: number) => (e.capacity === null ? null : Math.max(0, Math.floor(e.capacity / e.ticketsPerClub) - clubsIn));
 

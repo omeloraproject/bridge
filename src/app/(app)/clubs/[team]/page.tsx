@@ -66,7 +66,8 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
     teamId: team, name: me.club.name, projectEnd: current.end, highSchool: profile?.schoolType === "high-school", advisorEmail: profile?.advisorEmail ?? null, advisorDecision: answer ?? null, advisorDecidedOn: null,
     advisorChecks: !!advisorChecks(profile), schoolOk: profile?.schoolPermission === "yes", joinedOn: current.start, activatedOn: null, remindersOff: false, fundraisers: fundraisers.filter((f) => f.projectId === current.id).map((f) => fundraiserState(f)),
   }, leaders.length, daysFor(current), signUp) : null;
-  const money = moneyFor(fundraisers.flatMap((f) => f.payments), fundraisers.flatMap(costsOf));
+  // A cancelled page's money goes back to its buyers.
+  const counted = fundraisers.filter((f) => f.status !== "cancelled"), money = moneyFor(counted.flatMap((f) => f.payments), counted.flatMap(costsOf));
 
   // The chat for the fundraiser they're in. Otherwise the one for a project they're in.
   const theirs = participations.filter((p) => (going ? p.project.id === going.projectId : p.project.open && p.project.chatUrl))[0]?.project;

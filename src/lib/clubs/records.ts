@@ -20,7 +20,7 @@ const NEEDED = {
   "Advisors History": ["Advisor", "Team", "Start Date", "End Date", "Verification"],
   "Teams History": ["Key", "Team", "Project", "Stage", "Registered Date", "Reported Cents", "Goal Cents", "Funds Submitted", "Cancelled", "Fundraiser Idea", "Meeting Completed", "Event Date"],
   "Team Fundraisers": ["Name", "Slug", "Linked Team", "Linked Project", "Teams History", "Fundraising Goal", "Givebutter Code", "Givebutter Campaign ID", "Money Collected", "Money Spent", "Results Sent", "Payment Reported", "Collected Online", "People Who Came"],
-  Fundraisers: ["Fundraiser Name", "Bridge Event", "Status", "Start Date", "End Date", "Location", "Projects", "Clubs", "Team Fundraisers", "Goal", "Money Raised", "Money Spent", "People Who Came"],
+  Fundraisers: ["Fundraiser Name", "Bridge Event", "Bridge Last Saved", "Status", "Start Date", "End Date", "Location", "Projects", "Clubs", "Team Fundraisers", "Goal", "Money Raised", "Money Spent", "Money Status", "People Who Came"],
   Recruitments: ["Key", "Project", "Team", "Club Name", "Club Location", "Liaison Term", "Distribution Date"],
   "Team Chats": ["Name", "Region", "School Year", "Link", "Notes"],
   Liaisons: ["Name", "Email"],

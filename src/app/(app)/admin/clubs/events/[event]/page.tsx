@@ -29,7 +29,7 @@ export default async function EventBoardPage({ params, searchParams }: { params:
   const [, e, { today }] = await Promise.all([staffPage(), params.then((p) => findEvent(p.event)), searchParams]);
   if (!e) notFound();
   const day = pretendToday(today ?? null), [b, lists, chats] = await Promise.all([eventBoard(e, day), guestLists({ sharedEventId: e.id }), e.status === "open" ? groupChats().then((x) => x.chats.filter((c) => c.sentTo.includes(e.title)).map((c) => c.name)) : []]), days = daysBetween(day, e.eventDate), problems = e.status === "draft" ? eventProblems(e, day) : [], state = joinState(e, b.clubs.length, day);
-  const push = e.status === "open" ? b.clubs.filter((c) => c.trouble) : [], n = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`, isLive = e.status === "open";
+  const push = e.status === "open" ? b.clubs.filter((c) => c.trouble) : [], n = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`, isLive = e.status === "open", over = days < 0;
   const coming = lists.reduce((x, l) => x + heads(l), 0), forms = lists.reduce((x, l) => x + unsigned(l), 0), blank = lists.flatMap((l) => l.unnamed).reduce((x, u) => x + u.quantity, 0), waiting = lists.reduce((x, l) => x + l.unpaid.length, 0);
   // Once the day has come, every club whose page went live. The ones we're still waiting on come first.
   const could = days <= 0 && e.status !== "cancelled" ? b.clubs.filter((c) => c.f.airtableId && canSendPhotos(c.f, day)) : [], [sent, record] = could.length ? await Promise.all([whoSent(could.map((c) => c.f.id)), eventRecordUrl(e.slug)]) : [new Set<string | null>(), null];
@@ -49,13 +49,13 @@ export default async function EventBoardPage({ params, searchParams }: { params:
       {e.status === "cancelled" ? <Figures large items={[{ label: "Left to refund", value: dollars(b.owed.reduce((n, o) => n + o.cents, 0)) }, { label: "Payments", value: String(b.owed.length) }, { label: "Registered clubs", value: String(b.left) }]} /> : null}
       {isLive || e.status === "ended" ? <section className="flex flex-col gap-5">
         <Figures large items={[{ label: e.ticketTarget ? `Tickets sold, of ${e.ticketTarget}` : "Tickets sold", value: String(b.sold) }, { label: "For the projects", value: dollars(b.money.net) }, { label: b.clubs.length && b.live < b.clubs.length ? `Clubs, ${b.live} live` : "Clubs", value: String(b.clubs.length) }, { label: days > 0 ? "Days left" : days === 0 ? "It's today" : "Days ago", value: String(Math.abs(days)) }]} />
-        {goal && isLive && b.sold < goal.ticketTarget + extraForFee(goal) ? <p className="text-base font-medium">{goalLine(goal)}</p> : null}
-        {e.minTickets && b.goNoGo && isLive ? <><ProgressBar value={Math.min(b.sold, e.minTickets)} max={e.minTickets} label={`${b.sold} of ${e.minTickets} tickets needed`} /><p className="text-base font-medium">{b.goNoGo.line}</p></> : null}
-        {e.depositDue && isLive && e.depositDue >= day ? <p className="text-base font-medium">Deposit due {longDate(e.depositDue)}{daysBetween(day, e.depositDue) <= 3 ? `. ${["That's today", "That's tomorrow"][daysBetween(day, e.depositDue)] ?? `${daysBetween(day, e.depositDue)} days left`}.` : "."}</p> : null}
+        {goal && isLive && !over && b.sold < goal.ticketTarget + extraForFee(goal) ? <p className="text-base font-medium">{goalLine(goal)}</p> : null}
+        {e.minTickets && b.goNoGo && isLive && !over ? <><ProgressBar value={Math.min(b.sold, e.minTickets)} max={e.minTickets} label={`${b.sold} of ${e.minTickets} tickets needed`} /><p className="text-base font-medium">{b.goNoGo.line}</p></> : null}
+        {e.depositDue && isLive && !over && e.depositDue >= day ? <p className="text-base font-medium">Deposit due {longDate(e.depositDue)}{daysBetween(day, e.depositDue) <= 3 ? `. ${["That's today", "That's tomorrow"][daysBetween(day, e.depositDue)] ?? `${daysBetween(day, e.depositDue)} days left`}.` : "."}</p> : null}
         <p className="text-base text-muted-foreground">{dollars(b.money.collected)} collected, less {dollars(b.money.costs)} for the venue at {dollars(e.costCents)} per ticket, {dollars(b.money.sponsor)} for our fiscal sponsor and {dollars(b.money.fees)} in payment processing fees.{b.spots && state === "open" ? ` Room for ${n(b.spots, "more club")}.` : ""}{b.left ? ` ${n(b.left, "club")} left.` : ""}</p>
       </section> : null}
 
-      {isLive ? <section className="flex flex-col gap-3">
+      {isLive && !over ? <section className="flex flex-col gap-3">
         <div><SectionTitle>Club registration link</SectionTitle><p className="mt-1 text-base text-muted-foreground">{state === "open" ? `Share this link with any club. New clubs complete one short form and join the fundraiser once you approve them from To do. Registration is open until ${longDate(e.joinBy)}.` : JOIN_CLOSED[state as "late"]}</p></div>
         {state === "open" ? <><CopyText text={`${BRIDGE_URL}/join?event=${e.slug}`} single />
           <details><summary className="cursor-pointer text-base font-medium text-link">Create a pre-approved link</summary>
@@ -63,7 +63,7 @@ export default async function EventBoardPage({ params, searchParams }: { params:
         <p className="text-base text-muted-foreground">{chats.length ? <>Registered clubs are invited to the {new Intl.ListFormat("en-US").format(chats)} group chat. <Link className={textLink} href="/admin/clubs/chats">Change the chat</Link></> : <>This fundraiser doesn&apos;t have a group chat. <Link className={textLink} href="/admin/clubs/chats">Add one</Link></>}</p>
       </section> : null}
 
-      {isLive && b.clubs.length ? <section className="flex flex-col gap-4">
+      {isLive && b.clubs.length && (push.length || !over) ? <section className="flex flex-col gap-4">
         <SectionTitle>{push.length ? `${n(push.length, "club")} to message` : "No clubs need follow-up"}</SectionTitle>
         {push.length ? <ul className="sr-rows">{push.map((c) => <li key={c.f.id}><details>
           <summary className="sr-row w-full cursor-pointer list-none"><span className="sr-row-main"><span className="sr-row-title">{c.f.teamName}</span><span className="sr-row-text">{c.trouble}</span></span><span className="sr-row-side">{c.contactedOn === day ? "Messaged today" : `${c.sold} sold`}</span></summary>
@@ -83,9 +83,9 @@ export default async function EventBoardPage({ params, searchParams }: { params:
       </section> : null}
 
       {(isLive || e.status === "ended") && b.clubs.length ? <section className="flex flex-col gap-4">
-        <div><SectionTitle>Who&apos;s coming</SectionTitle><p className="mt-1 text-base text-muted-foreground">{coming ? [`${n(coming, "person").replace("persons", "people")} with a ticket`, e.waiverUrl && forms ? `${n(forms, "waiver")} not yet signed` : "", blank ? `${n(blank, "ticket")} without a guest name` : "", waiting ? `${n(waiting, "person").replace("persons", "people")} registered but ${waiting === 1 ? "hasn't" : "haven't"} paid` : ""].filter(Boolean).join(". ") + "." : "Guests will appear here as they register and pay."}</p></div>
+        <div><SectionTitle>{over ? "Who had a ticket" : "Who's coming"}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{coming ? [`${n(coming, "person").replace("persons", "people")} with a ticket`, e.waiverUrl && forms ? `${n(forms, "waiver")} not yet signed` : "", blank ? `${n(blank, "ticket")} without a guest name` : "", waiting ? `${n(waiting, "person").replace("persons", "people")} registered but ${waiting === 1 ? "hasn't" : "haven't"} paid` : ""].filter(Boolean).join(". ") + "." : "Guests will appear here as they register and pay."}</p></div>
         <p><Link className={buttonClasses({ variant: "outline", size: "lg" })} href={`/admin/clubs/events/${e.slug}/door`}>Guest list</Link></p>
-        {isLive && b.live ? <div className="flex flex-col gap-2"><p className="text-base font-medium">Ticket link for all clubs</p><p className="text-base text-muted-foreground">Supporters select their club from a list, and their purchase is credited to that club.</p><CopyText text={ticketPage(e.slug)} single /></div> : null}
+        {isLive && !over && b.live ? <div className="flex flex-col gap-2"><p className="text-base font-medium">Ticket link for all clubs</p><p className="text-base text-muted-foreground">Supporters select their club from a list, and their purchase is credited to that club.</p><CopyText text={ticketPage(e.slug)} single /></div> : null}
       </section> : null}
       {b.owed.length ? <section className="flex flex-col gap-3"><Notice tone="warning">These supporters purchased from a cancelled page and haven&apos;t been refunded yet. Once you refund them in Givebutter, they&apos;ll be removed from this list.</Notice><Rows>{b.owed.map((o) => <Row key={o.id} title={o.buyer} text={o.club} side={dollars(o.cents)} />)}</Rows></section> : null}
 

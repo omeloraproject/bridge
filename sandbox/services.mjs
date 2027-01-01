@@ -42,7 +42,10 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const SLOW = Number(process.env.SANDBOX_AIRTABLE_MS) || 0;
 for (let n = 0; n < (Number(process.env.SANDBOX_CLUBS) || 0); n++) { const rid = `recExtra${String(n).padStart(9, "0")}`; tables.get("Teams").set(rid, { id: rid, createdTime: started, fields: { "Team Name": `Extra Club ${n + 1}`, Status: "Prospect" } }); }
 
+/** Set with /fail/airtable/writes, /fail/airtable/all and /fail/airtable/off, to test an outage. */
+let airtableDown = "";
 async function airtable(req, res, url) {
+  if (airtableDown === "all" || (airtableDown === "writes" && req.method !== "GET")) return json(res, 503, { error: "Sandbox outage" });
   if (SLOW) await new Promise((done) => setTimeout(done, SLOW));
   const [, , , table, rid] = url.pathname.split("/").map(decodeURIComponent);
   if (!tables.has(table)) return json(res, 404, { error: `No table ${table}` });
@@ -145,6 +148,7 @@ createServer(async (req, res) => {
     if (top === "tables.json") return json(res, 200, Object.fromEntries([...tables].map(([t, rows]) => [t, [...rows.values()]])));
     if (top === "campaigns.json") return json(res, 200, [...campaigns.values()]);
     if (top === "transactions.json") return json(res, 200, [...transactions.values()]);
+    if (top === "fail" && a === "airtable") { airtableDown = b === "off" ? "" : b; return json(res, 200, { airtableDown }); }
     if (top === "fail" && a === "uploads") { uploadFailures = Number(b); return json(res, 200, { uploadFailures }); }
     if (top === "fail" && a === "givebutter") { givebutterFailures = Number(b); return json(res, 200, { givebutterFailures }); }
     if (top === "refund") { const t = transactions.get(a); const amount = b ? Number(b) : t.amount; if (!b) t.refunded = true; return page(res, esc(await webhook("refund.created", { id: id("ref_", 6), transaction_id: a, amount, type: b ? "partial" : "full" }))); }
