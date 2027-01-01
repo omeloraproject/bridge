@@ -107,6 +107,7 @@ export const seed = {
   },
   Donations: {
     recDonationPhase1: { Value: 120, Status: "Verified", "Donor Name": "Pat Parent", "Donation Date": "2026-11-20T15:00:00.000Z", "Linked Project": [GIFTS], "Linked Team Project": ["recFundReturn0001"], "Givebutter Transaction ID": "phase1-1" },
+    recDonationAnyone: { Value: 42, Status: "Verified", "Donor Name": "Gil Giver", "Donation Date": "2026-11-22T15:00:00.000Z", "Givebutter Transaction ID": "general-1" },
   },
   Recruitments: {
     recInviteLakeside: { Project: [LAB], Team: ["recTeamInvited001"], "Club Name": "Lakeside Circle K", "Club Location": "Ann Arbor, MI", "Recruitment Status": "Contacted", "Liaison Term": ["recLiaisonTerm001"] },

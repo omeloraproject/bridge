@@ -64,7 +64,7 @@ export function ProjectSummary({ card: c, links }: { card: ProjectCard; links?: 
 /** One project at a glance: how it's going, the money by date, and the fundraisers behind it. */
 export function ProjectHealth({ card: c, links }: { card: ProjectCard; /** Only for people who can open the clubs pages. */ links?: boolean }) {
   const look = LOOK[c.light], over = c.project.status === "Completed", unknown = over && !c.raisedCents && !c.finished && !c.reportedCents, goal = c.project.goal * 100, notes = [
-    c.reportedCents ? `Another ${dollars(c.reportedCents)} has been reported, and we haven't confirmed that it arrived.` : "",
+    c.reportedCents ? `Another ${dollars(c.reportedCents)} has been reported, and we haven't confirmed that it arrived.${c.reportedUncostedCents ? ` ${dollars(c.reportedUncostedCents)} of it has no costs on Airtable yet.` : ""}` : "",
     c.uncosted.count ? `${dollars(c.uncosted.cents)} isn't in the total after costs, because ${c.uncosted.count === 1 ? "one fundraiser doesn't" : `${c.uncosted.count} fundraisers don't`} have Money Spent filled in on Airtable.` : "",
     c.small ? `${c.small} closed without enough tickets or payments to count, so ${c.small === 1 ? "it isn't" : "they aren't"} counted.` : "",
     c.quiet ? `${c.quiet} ${c.quiet === 1 ? "club" : "clubs"} registered but never submitted a result.` : "",
@@ -75,7 +75,7 @@ export function ProjectHealth({ card: c, links }: { card: ProjectCard; /** Only 
 
         {goal && !unknown ? <div className="flex flex-col gap-2">
           <div role="progressbar" aria-label={`${dollars(Math.max(0, c.netCents))} of ${dollars(goal)}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(100, Math.max(0, (c.netCents / goal) * 100)))} className={`h-2 overflow-hidden rounded-full ${look.track}`}><div className={`h-full rounded-full ${look.bar}`} style={{ width: `${Math.min(100, Math.max(0, (c.netCents / goal) * 100))}%` }} /></div>
-          <p className="text-base text-muted-foreground">{whole(Math.max(0, c.netCents))} after fees and costs, of the {dollars(goal)} goal</p>
+          <p className="text-base text-muted-foreground">{c.netCents <= 0 && c.uncosted.cents + c.reportedUncostedCents ? `Costs are needed to show progress toward the ${dollars(goal)} goal` : `${whole(Math.max(0, c.netCents))} after fees and costs, of the ${dollars(goal)} goal`}</p>
         </div> : null}
 
         {c.rounds.length ? <ul className="flex flex-col gap-3 text-base">{c.rounds.map((r) => <li key={r.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3"><span><strong className="font-medium">{r.name}</strong> <span className="text-muted-foreground"><Facts items={[`${r.committed} of ${r.target} committed`, `${r.finished} finished`, c.day <= r.by && `Dates due ${longDate(r.by)}`]} /></span></span>{r.light === "early" ? null : <Pill light={r.light} />}</li>)}</ul> : null}

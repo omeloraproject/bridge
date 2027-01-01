@@ -119,7 +119,8 @@ export default async function FundraiserHome({ params }: { params: Promise<{ tea
         {shared ? <details><summary className="cursor-pointer text-base font-medium text-link">Need to change your advisor?</summary><div className="mt-4">{person}</div></details> : null}
       </section> : null}
 
-      {f.publishedAt ? <section className="flex flex-col gap-5">
+      {/* A cancelled page's money goes back to its buyers, so none of it was raised. */}
+      {f.publishedAt && f.status !== "cancelled" ? <section className="flex flex-col gap-5">
         <SectionTitle>Money</SectionTitle>
         <Figures items={[{ label: `Collected of ${dollars(f.goalCents)}`, value: dollars(money.collected) }, { label: "Payment processing fees", value: dollars(money.fees) }, { label: "Fiscal sponsor fee (7%)", value: dollars(money.sponsor) }, { label: "Event costs", value: dollars(money.costs) }, { label: "To the project", value: dollars(money.net) }, { label: "Deposited", value: dollars(money.settled) }]} />
         <p className="text-base text-muted-foreground">These figures include confirmed online payments only. Our fiscal sponsor, The Hack Foundation, retains 7% of the funds raised. We estimate that fee after payment processing fees, so it may differ by a few cents. The deposited amount is shown before the 7% fee.{money.refunds ? ` ${dollars(money.refunds)} has been refunded.` : ""}</p>

@@ -2,21 +2,25 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { median, moneyFor } from "./domain";
 import { isIn } from "./event-rules";
-import { isVerified, otherMoney } from "./other-money";
-import { addUp, keptById } from "./project-money";
+import { bothSides, isVerified, otherMoney } from "./other-money";
+import { addUp, giftProject, keptById } from "./project-money";
 import { clubsNamed, allProjects, links, num, read, str } from "./records";
 
 const DAY = 86_400_000;
 
 /** How the season is going. Counts clubs and dollars, never people. */
 export async function seasonNumbers() {
-  const [registrations, events, fundraisers, projects, history, lines] = await Promise.all([
+  const [registrations, events, fundraisers, projects, history, { lines, onlyHere, untotaled }, pages, donations] = await Promise.all([
     prisma.clubRegistration.findMany({ select: { status: true, teamId: true, verifiedAt: true } }),
     prisma.clubEvent.findMany({ select: { kind: true, actor: true, teamId: true, fundraiserId: true } }),
-    prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"), otherMoney(),
+    prisma.clubFundraiser.findMany({ include: { payments: { include: { lines: true } }, costs: true } }), allProjects(), read("Teams History"), bothSides(), read("Team Fundraisers"), read("Donations"),
   ]), kept = keptById(fundraisers);
   // A cancelled page's money goes back to its buyers, so it was never raised.
   const counted = fundraisers.filter(isIn);
+  // Donations for no project in particular. One made on a Bridge page is already in its payments.
+  const known = new Set(projects.map((p) => p.id)), here = new Set(fundraisers.map((f) => f.airtableId).filter(Boolean)), pagesById = new Map(pages.map((p) => [p.id, p]));
+  const general = donations.filter((d) => isVerified(d.fields) && !links(d.fields["Linked Team Project"]).some((id) => here.has(id)) && !giftProject(d, pagesById, known)).reduce((n, d) => n + Math.round(num(d.fields.Value) * 100), 0);
+  const loose = addUp(lines.filter((l) => !known.has(l.projectId ?? "")));
   const teams = (kind: string) => new Set(events.filter((e) => e.kind === kind && e.teamId).map((e) => e.teamId!));
   const activated = teams("club_activated"), launched = fundraisers.filter((f) => f.publishedAt), launchedTeams = new Set(launched.map((f) => f.teamId));
   const verified = registrations.filter((r) => r.verifiedAt), registeredTeams = new Set(verified.filter((r) => r.status === "approved").map((r) => r.teamId));
@@ -32,7 +36,8 @@ export async function seasonNumbers() {
   const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "–"), days = (list: number[]) => { const m = median(list); return m === null ? "–" : m < 1 ? "Under a day" : `${Math.round(m)} ${Math.round(m) === 1 ? "day" : "days"}`; };
   return {
     /** Paid through Bridge. The net adds up to the clubs' own, to the cent. */ money: { ...moneyFor(counted.flatMap((f) => f.payments)), net: counted.reduce((n, f) => n + (kept.get(f.id) ?? 0), 0) },
-    /** From fundraisers for several projects, or none, so no one project can be credited with it. */ shared: addUp(lines.filter((l) => !projects.some((p) => p.id === l.projectId))),
+    /** From fundraisers for several projects, or none, and donations for no project in particular, so no one project can be credited with it. */ shared: { ...loose, raised: loose.raised + general, kept: loose.kept + general },
+    /** Counted here and missing from Airtable's fundraiser totals. */ onlyHere: projects.flatMap((p) => (onlyHere.get(p.id) ? [{ name: p.name, cents: onlyHere.get(p.id)! }] : [])), untotaled,
     projected: fundraisers.filter((f) => ["in_review", "approved", "published"].includes(f.status)).reduce((n, f) => n + f.goalCents, 0),
     averagePerClub: earning.size ? Math.round(total / earning.size) : null,
     rows: [

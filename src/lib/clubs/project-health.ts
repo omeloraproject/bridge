@@ -6,8 +6,8 @@ import { byUrgency, closing, type Closing } from "./close-out";
 import { inDays, roundsFor } from "./commit";
 import { longDate, moneyFor, ticketsSold } from "./domain";
 import { counts, position, reached, shortBy, STAGE_LABEL } from "./follow-up";
-import { otherMoney } from "./other-money";
-import { addUp, keptById } from "./project-money";
+import { isVerified, otherMoney } from "./other-money";
+import { addUp, giftProject, keptById } from "./project-money";
 import { healthOf, moneyByDay, roundHealth, type Health, type MoneyDay, type RoundHealth } from "./health";
 import { planSteps, type Shared } from "./plan";
 import { isIn } from "./event-rules";
@@ -17,7 +17,7 @@ import { dayOf, lastContact, season } from "./reminders";
 /** One club on a project's card. */
 export type CardClub = { teamId: string; name: string; line: string; cents: number; done: boolean; late: boolean };
 export type ProjectCard = Health & {
-  project: Project; raisedCents: number; netCents: number; /** What clubs say they raised, or someone entered in Airtable, that we haven't confirmed. */ reportedCents: number; /** Received, but with no costs in Airtable yet, so it isn't in `netCents`. */ uncosted: { count: number; cents: number }; money: MoneyDay[];
+  project: Project; raisedCents: number; netCents: number; /** What clubs say they raised, or someone entered in Airtable, that we haven't confirmed. */ reportedCents: number; /** Received, but with no costs in Airtable yet, so it isn't in `netCents`. */ uncosted: { count: number; cents: number }; /** Part of `reportedCents` with no costs in Airtable yet. */ reportedUncostedCents: number; money: MoneyDay[];
   finished: number; inProgress: number; committed: number; target: number; /** Closed, but too few people paid to count. */ small: number; /** Signed up on the older site, with no result. */ quiet: number; rounds: RoundHealth[]; day: string;
   clubs: CardClub[]; /** Everything about each club, when the project is closing and not taking sign-ups. */ closing: Closing[]; /** Clubs in a completed project that reported money we haven't matched. */ owing: Closing[];
 };
@@ -53,14 +53,14 @@ export const projectCards = cache(async (day = today()): Promise<ProjectCard[]> 
   const teams = new Map((await teamRows(rows.filter((h) => { const p = byId.get(links(h.fields.Project)[0]); return !!p && (settling(h, p) || owes(h, p)); }).flatMap((h) => links(h.fields.Team)))).map((t) => [t.id, t.fields]));
   const pagesHere = new Set(all.map((f) => f.airtableId).filter(Boolean)), older = new Map(pages.filter((p) => !pagesHere.has(p.id)).map((p) => [p.id, p]));
   // Pages made here are paid through Bridge, so their donations are already in `payments`.
-  const verified = donations.filter((d) => str(d.fields.Status) === "Verified" && !str(d.fields["Refunded At"]) && !links(d.fields["Linked Team Project"]).some((id) => pagesHere.has(id)));
+  const verified = donations.filter((d) => isVerified(d.fields) && !links(d.fields["Linked Team Project"]).some((id) => pagesHere.has(id))), known = new Set(byId.keys());
   return projects.map((project): ProjectCard => {
     // A cancelled page's money goes back to its buyers, so it was never raised.
     const own = all.filter((f) => f.projectId === project.id), counted = own.filter(isIn), payments = counted.flatMap((f) => f.payments), collected = moneyFor(payments).collected, net = counted.reduce((n, f) => n + (kept.get(f.id) ?? 0), 0);
     // Fundraisers entered by hand, and cash added to ours. Only Airtable has these.
     const typed = lines.filter((l) => l.projectId === project.id), extra = addUp(typed);
     const pageOf = (d: (typeof verified)[number]) => links(d.fields["Linked Team Project"]).map((id) => older.get(id)).find(Boolean);
-    const gifts = verified.filter((d) => links(d.fields["Linked Project"]).includes(project.id) || links(pageOf(d)?.fields["Linked Project"]).includes(project.id)).map((d) => ({ date: dayOf(new Date(str(d.fields["Donation Date"]) || d.createdTime))!, cents: Math.round(num(d.fields.Value) * 100), row: links(pageOf(d)?.fields["Teams History"])[0] }));
+    const gifts = verified.filter((d) => giftProject(d, older, known) === project.id).map((d) => ({ date: dayOf(new Date(str(d.fields["Donation Date"]) || d.createdTime))!, cents: Math.round(num(d.fields.Value) * 100), row: links(pageOf(d)?.fields["Teams History"])[0] }));
 
     // Clubs from the older site. One that has joined a new fundraiser since still has to settle its last one.
     const past = rows.filter((h) => links(h.fields.Project).includes(project.id) && (fromBefore(h) || !own.some((f) => f.participationId === h.id))).map((h) => {
@@ -92,7 +92,7 @@ export const projectCards = cache(async (day = today()): Promise<ProjectCard[]> 
     const rounds = project.open && project.clubTarget ? roundsFor(project) : [], dates = mine.flatMap((t) => t.commitment.dates);
     const goalCents = project.goal * 100, target = rounds.reduce((n, r) => n + r.target, 0) || project.clubTarget;
     return {
-      project, raisedCents, netCents: net + given + extra.kept, reportedCents: extra.reported + past.reduce((n, p) => n + (p.arrivedOn ? 0 : Math.max(0, p.said - p.got)), 0), uncosted: { count: extra.uncosted.length, cents: extra.uncosted.reduce((n, l) => n + l.cents, 0) }, day,
+      project, raisedCents, netCents: net + given + extra.kept, reportedCents: extra.reported + past.reduce((n, p) => n + (p.arrivedOn ? 0 : Math.max(0, p.said - p.got)), 0), uncosted: { count: extra.uncosted.length, cents: extra.uncosted.reduce((n, l) => n + l.cents, 0) }, reportedUncostedCents: extra.reportedUncosted.reduce((n, l) => n + l.cents, 0), day,
       money: moneyByDay([...payments.map((p) => ({ date: dayOf(p.paidAt)!, cents: p.grossCents - p.refundedCents })), ...gifts, ...seen, ...typed.filter((l) => l.received && l.cents && l.date).map((l) => ({ date: l.date, cents: l.cents }))]),
       // The club target is about clubs, so a project with one doesn't count ours.
       finished: finished + (rounds.length ? 0 : typed.filter((l) => l.finished && !l.bridge).length), small: ended.length - done.length, inProgress: own.filter((f) => !["ended", "cancelled"].includes(f.status)).length + closingClubs.filter((c) => !c.settled && !c.reportedCents).length, quiet: project.open || closingClubs.length ? 0 : past.filter((p) => !p.said && !p.got).length,

@@ -69,7 +69,8 @@ export async function savePhoto(f: Page, bytes: Buffer) {
 export async function takeBack(f: Page, photoId: string) {
   const id = recordOf(f), files = filesOn((await getRecord<Fields>(TABLE, id))?.fields), rest = files.filter((x) => x.id !== photoId);
   if (rest.length === files.length) return;
-  await updateRecord(TABLE, id, { Photos: rest.map((x) => ({ id: x.id })) });
+  // Permission was given for the photos, so it goes with the last one.
+  await updateRecord(TABLE, id, { Photos: rest.map((x) => ({ id: x.id })), ...(rest.length ? {} : { "Photo Sharing Consent": false }) });
   // With none left, the club hasn't sent photos, and we can ask again.
   if (!rest.length) await prisma.clubEvent.deleteMany({ where: { kind: SENT, fundraiserId: f.id } });
 }

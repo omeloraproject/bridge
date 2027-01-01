@@ -63,9 +63,13 @@ export function eventRecords(e: Event, clubs: Club[], now: Fields = {}, pagesNow
 const COMMON = ["the", "and", "for", "our", "with", "fundraiser", "fundraisers", "fundraising", "event", "night", "day", "sale", "club", "clubs"];
 const nameWords = (s: unknown) => [...new Set(String(s ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w) && !COMMON.includes(w)))];
 const alike = (a: unknown, b: unknown) => { const [x, y] = [nameWords(a), nameWords(b)], shared = x.filter((w) => y.includes(w)).length; return shared > 0 && shared * 2 >= Math.min(x.length, y.length); };
-/** A record someone made by hand for what looks like the same event. With both, its money would be counted twice. The same day and a similar name is enough, because a hurried row often has no club or project. */
-export const twinOf = <R extends { fields: Fields }>(rows: R[], e: { title: string; eventDate: string; projectIds: string[] }, teamIds: string[]) => rows.find(({ fields: f }) => !f["Bridge Event"] && f["Start Date"] === e.eventDate && f.Status !== "Canceled"
-  && (list(f.Projects).some((p) => e.projectIds.includes(p)) || list(f.Clubs).some((c) => teamIds.includes(c)) || alike(f["Fundraiser Name"], e.title))) ?? null;
+/** A record someone made by hand for what looks like the same event. With both, its money would be counted twice. The likeliest comes first, but any other row that day is worth a look, because a hurried one often has an unrelated name and no club or project. One that names other projects and other clubs is someone else's. */
+export function twinOf<R extends { fields: Fields }>(rows: R[], e: { title: string; eventDate: string; projectIds: string[] }, teamIds: string[]): { row: R; likely: boolean } | null {
+  const sameDay = rows.filter(({ fields: f }) => !f["Bridge Event"] && f["Start Date"] === e.eventDate && f.Status !== "Canceled");
+  const likely = sameDay.find(({ fields: f }) => list(f.Projects).some((p) => e.projectIds.includes(p)) || list(f.Clubs).some((c) => teamIds.includes(c)) || alike(f["Fundraiser Name"], e.title));
+  const row = likely ?? sameDay.find(({ fields: f }) => !list(f.Projects).length || !list(f.Clubs).length);
+  return row ? { row, likely: !!likely } : null;
+}
 
 /** Whether Airtable is missing something staff would act on. Online sales reach it once a day, so while an event is selling only its details are compared. */
 export const isBehind = (e: Pick<Event, "title" | "status" | "eventDate" | "location" | "projectIds">, /** Clubs in it with a record of their own. */ teamIds: string[], collectedCents: number, row: Fields) => row.Status !== (STATUS[e.status] ?? "Active") || row["Start Date"] !== e.eventDate || (!!e.location && row.Location !== e.location)

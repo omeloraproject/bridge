@@ -53,7 +53,7 @@ test("the plan follows each Fundraiser's own dates", () => {
   const e: Shared = { slug: "skate", title: "Ice Skating Fundraiser", status: "open", createdOn: "2026-12-30", eventDate: "2027-01-26", joinBy: "2027-01-23", advisorBy: "2027-01-19", depositDue: "2027-01-23", clubs: 3, named: 1, sold: 40, reached: 1 };
   const at = (day: string, more: Partial<Shared> = {}) => sharedSteps([{ ...e, ...more }], day), state = (day: string, more?: Partial<Shared>) => at(day, more).map((s) => s.state);
   assert.deepEqual(state("2026-12-30"), ["now", "next", "next", "next"]); assert.deepEqual(state("2027-01-20"), ["now", "late", "now", "next"], "a club without an adult stays on the list");
-  assert.deepEqual(state("2027-01-20", { named: 3 }), ["now", "done", "now", "next"]); assert.equal(state("2027-01-27")[3], "late", "until it's finished"); assert.equal(at("2027-01-26")[3].count, "1 of 3 clubs reached the ticket goal");
+  assert.deepEqual(state("2027-01-20", { named: 3 }), ["now", "done", "now", "next"]); assert.deepEqual(at("2027-01-27", { named: 1 }).map((s) => [s.title, s.state]), [["Finish Ice Skating Fundraiser", "late"]], "once it's over, only finishing it is left"); assert.equal(at("2027-01-26")[3].count, "1 of 3 clubs reached the ticket goal");
   assert.deepEqual(at("2026-12-31", { status: "draft" }).map((s) => s.title), ["Open registration for Ice Skating Fundraiser"]); assert.equal(at("2027-01-01", { status: "ended" }).length, 0);
   assert.equal(at("2027-01-22", { createdOn: "2027-01-22" }).every((s) => s.from <= s.to), true, "one made late still has dates that make sense");
 });

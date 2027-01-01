@@ -28,7 +28,7 @@ export default async function ToDoPage({ searchParams }: { searchParams: Promise
   const { today, plan } = await searchParams, day = pretendToday(today ?? null);
   const [, cards, shared, { registrations, fundraisers, costs, ask, quiet, photos, count: todo }] = await Promise.all([staffPage(), projectCards(day), sharedFundraisers(), staffTodo(day)]);
   // Clubs in each one that you'd want to message today, by the same rule as its own page.
-  const follow = await Promise.all(shared.map(async (x) => { const e = x.status === "open" ? await findEvent(x.slug) : null; return e ? (await eventBoard(e, day)).clubs.filter((c) => c.trouble).length : 0; }));
+  const follow = await Promise.all(shared.map(async (x) => { const e = x.status === "open" && x.eventDate >= day ? await findEvent(x.slug) : null; return e ? (await eventBoard(e, day)).clubs.filter((c) => c.trouble).length : 0; }));
   const steps = planFor(cards, day, shared), now = upNext(steps, day), later = steps.filter((x) => !now.includes(x));
 
   return (
@@ -65,12 +65,13 @@ export default async function ToDoPage({ searchParams }: { searchParams: Promise
   );
 }
 
-/** The four things one Fundraiser needs, with how many are at each. They all open its page, where you do the work. */
+/** The four things one Fundraiser needs, with how many are at each. They all open its page, where you do the work. Once its day has passed, it only needs finishing. */
 function Standing({ e, follow, day }: { e: Awaited<ReturnType<typeof sharedFundraisers>>[number]; follow: number; day: string }) {
   const href = `/admin/clubs/events/${e.slug}`, days = daysBetween(day, e.eventDate), clubs = (n: number) => (n === 1 ? "club" : "clubs"), aim = e.minTickets ?? e.target ?? e.goal * e.clubs;
   return (
-    <section className="flex flex-col gap-4"><div><SectionTitle>{e.title}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{longDate(e.eventDate)}{days > 0 ? `, ${days === 1 ? "tomorrow" : `in ${days} days`}` : days === 0 ? ", today" : ""}</p></div>
-      {e.status === "draft" ? <p className="text-base">Clubs can&apos;t join yet. <Link className={textLink} href={href}>Complete the details and open registration</Link></p> : <ul className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">{[
+    <section className="flex flex-col gap-4"><div><SectionTitle>{e.title}</SectionTitle><p className="mt-1 text-base text-muted-foreground">{longDate(e.eventDate)}{days > 0 ? `, ${days === 1 ? "tomorrow" : `in ${days} days`}` : days === 0 ? ", today" : `, ${days === -1 ? "yesterday" : `${-days} days ago`}`}</p></div>
+      {e.status === "draft" ? <p className="text-base">Clubs can&apos;t join yet. <Link className={textLink} href={href}>Complete the details and open registration</Link></p>
+        : days < 0 ? <><p className="max-w-[60ch] text-base">{e.clubs} {clubs(e.clubs)} sold {e.sold} {e.sold === 1 ? "ticket" : "tickets"}, and {e.reached || "none"} reached the goal of {e.goal}. Once the photos are in, please finish the fundraiser to close every club&apos;s page.</p><p><Link className={buttonClasses({})} href={href}>Finish the fundraiser</Link></p></> : <ul className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">{[
         { title: "Invite clubs", n: e.clubs, text: `${clubs(e.clubs)} joined` },
         { title: "Follow up", n: follow, text: `${clubs(follow)} to message` },
         { title: "Sell tickets", n: e.sold, text: aim ? `sold, of ${aim} ${e.minTickets ? "needed" : "to aim for"}` : "sold" },

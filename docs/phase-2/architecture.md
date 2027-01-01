@@ -26,6 +26,7 @@ Summaries flow one way, from Postgres to Airtable:
 | The registration is approved | Teams (if new), Captains, Captains History, Teams History |
 | A fundraiser is published | a Team Fundraisers row with its slug and Givebutter campaign ID |
 | A payment succeeds | a Donations row, exactly as in Phase 1, so public totals keep working |
+| Staff save what a club from the older site raised | its Teams History row, and Money Collected on its one Team Fundraisers row, unless someone typed a different amount there |
 | A shared event opens, changes, gains a club or closes, and once a day | one Fundraisers row, found by `Bridge Event` (the event's slug): dates, place, status, clubs, goal, money and attendance. Each club's Team Fundraisers row gets `Collected Online`, `Kept Online` and `People Who Came`. Solo fundraisers get the two money fields once a day |
 
 Bridge never writes a Fundraisers row's Summary, Photos, Photo Permission, Notes, Other Money or Other Costs. Those belong
@@ -65,14 +66,18 @@ Other Money, Other Costs and fundraisers entered by hand (`otherMoney` in `src/l
 apply as in Airtable's formulas. A canceled row doesn't count. A row with one project counts in full, less what Bridge already
 has for its clubs. With several projects, each club counts toward its own, and anything left over is shown as not credited to
 one project. Money counts as raised when Money Status is Received, and as reported until then. Airtable's project totals
-include both. Like Money Kept, nothing counts as kept until Money Spent is filled in. Edits made in Airtable take up to a
-minute to show.
+include both. Like Money Kept, nothing counts as kept until Money Spent is filled in, and an unknown cost or total is
+named instead of shown as $0. Costs on an event come out of its unconfirmed cash first. A donation for no project in
+particular is added to the amount not credited to one project. Airtable's own totals leave out donations made outside a
+fundraiser, so Results says so, along with anything clubs reported that isn't on their Team Fundraisers rows
+(`onlyInBridge`). Edits made in Airtable take up to a minute to show.
 
 **Photo Permission** left blank means nobody has asked yet, so the photo must not be posted. That's true in every table.
 Programs also has an optional End Date, for programs longer than a day.
 
 If Airtable is down when an event changes, the change is still saved in Bridge. The event's page says Airtable is behind and
-has a button to update it. The daily run catches up too.
+has a button to update it. The daily run catches up too. If Airtable can't be read at all, the event's page still opens with
+what Bridge has, and says what it can't show.
 
 **After an event.** Once the day has passed, only the venue's cost per ticket can still change, from the event's page. Each
 club's total and both Airtable tables follow. Photos and feedback are logged apart (`photos_sent`, `feedback_sent`), so a

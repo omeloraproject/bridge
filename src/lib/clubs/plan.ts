@@ -19,6 +19,8 @@ export function sharedSteps(all: Shared[], day: string): PlanStep[] {
     const href = `/admin/clubs/events/${e.slug}`, clubs = `${e.clubs} ${e.clubs === 1 ? "club" : "clubs"}`, before = (d: string, n: number) => [addDays(d, -n), e.createdOn].sort().pop()!;
     const step = (key: string, from: string, to: string, title: string, text: string, count: string, done: boolean, must = true): PlanStep => ({ key: `${key}-${e.slug}`, from: from > to ? to : from, to, title, text, href, count, state: done ? "done" : day < from ? "next" : day <= to ? "now" : must ? "late" : "done" });
     if (e.status === "draft") return [step("open", e.createdOn, e.joinBy, `Open registration for ${e.title}`, "Complete its details so that clubs can join.", "Not open yet", false)];
+    // Once the day has passed, all that's left is to finish it.
+    if (day > e.eventDate) return [step("hold", e.eventDate, e.eventDate, `Finish ${e.title}`, "Check that clubs have sent their photos, then finish the event to close every club's page.", `${e.reached} of ${clubs} reached the ticket goal`, false)];
     return [
       step("invite", e.createdOn, e.joinBy, `Invite clubs to ${e.title}`, "Send clubs the registration link. Each one that joins gets its own Team Fundraiser.", `${clubs} joined`, false, false),
       step("people", before(e.advisorBy, 7), e.advisorBy, `Confirm who's attending ${e.title}`, "Each club needs an advisor or group lead.", `${e.named} of ${clubs} confirmed`, e.clubs > 0 && e.named === e.clubs, e.clubs > 0),
@@ -41,7 +43,7 @@ export function planSteps(stints: Stint[], wraps: Wrap[], day: string, shared: S
       return [
         step({ key: `ask-${r.name}`, from: r.asking, to: week, title: `Plan ${r.name}'s fundraiser`, text: set ? `${set.title} is set for ${longDate(set.eventDate)}.` : "Set its date and venue, then invite clubs to run a Team Fundraiser in it.", href: set ? `/admin/clubs/events/${set.slug}` : "/admin/clubs/events/new", count: set ? shortDate(set.eventDate) : committed }, !!set || full, false),
         step({ key: `prep-${r.name}`, from: prep, to: eve, title: `Get clubs ready for ${r.name}`, text: `Complete calls and school approvals, with every club confirmed by ${date(r.by)}.`, href: "/admin/clubs/track", count: committed }, full, false),
-        step({ key: `run-${r.name}`, from: r.from, to: r.closed, title: `Run ${r.name}'s Team Fundraisers`, text: `Clubs sell their tickets, with every page closed by ${date(r.closed)}.`, href: "/admin/clubs/track", count: `${r.finished} of ${r.target} finished` }, r.finished >= r.target),
+        step({ key: `run-${r.name}`, from: r.from, to: r.closed, title: `Run ${r.name}'s Team Fundraisers`, text: `Clubs hold their fundraisers, with every page closed by ${date(r.closed)}.`, href: "/admin/clubs/track", count: `${r.finished} of ${r.target} finished` }, r.finished >= r.target),
       ];
     }),
   ].sort((a, b) => a.from.localeCompare(b.from));

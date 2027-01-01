@@ -71,7 +71,7 @@ export async function saveEveryRecord(day: string) {
 export async function eventInAirtable(e: { title: string; slug: string; status: string; eventDate: string; location: string | null; projectIds: string[] }, clubs: { teamId: string; airtableId: string | null }[], collectedCents: number) {
   const rows = await read(TABLE).catch((error) => { console.error("[events] reading Airtable", error); return null; }), own = rows && rowFor(rows, e.slug), twin = rows && e.status !== "cancelled" ? twinOf(rows, e, clubs.map((c) => c.teamId)) : null;
   const url = (id: string) => `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/tblGgAVot8EiPcAm5/${id}`, cents = (name: string) => Math.round(num(own?.fields[name]) * 100);
-  return { reached: !!rows, own: own ? { url: url(own.id), otherMoney: cents("Other Money"), otherCosts: cents("Other Costs"), received: own.fields["Money Status"] === "Received", behind: isBehind(e, clubs.filter((c) => c.airtableId).map((c) => c.teamId), collectedCents, own.fields) } : null, twin: twin ? { name: str(twin.fields["Fundraiser Name"]) || "Untitled", url: url(twin.id) } : null };
+  return { reached: !!rows, own: own ? { url: url(own.id), otherMoney: cents("Other Money"), otherCosts: cents("Other Costs"), received: own.fields["Money Status"] === "Received", behind: isBehind(e, clubs.filter((c) => c.airtableId).map((c) => c.teamId), collectedCents, own.fields) } : null, twin: twin ? { name: str(twin.row.fields["Fundraiser Name"]) || "Untitled", url: url(twin.row.id), likely: twin.likely } : null };
 }
 /** Where to see a club's part of it. */
 export const pageRecordUrl = (airtableId: string) => `https://airtable.com/${process.env.AIRTABLE_BASE_ID}/tblIXMl1ohhY7tnp6/${airtableId}`;

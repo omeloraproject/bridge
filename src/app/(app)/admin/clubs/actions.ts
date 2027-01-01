@@ -15,7 +15,7 @@ import { approve, finishOne, getFundraiser, refreshSettlements, requestChanges }
 import { personalMessage, photosPlease, position } from "@/lib/clubs/follow-up";
 import { canSendPhotos } from "@/lib/clubs/photo-rules";
 import { sentSoFar } from "@/lib/clubs/photos";
-import { getClub, isRecordId, links, openProjects, participationsOf, readFresh, str, today } from "@/lib/clubs/records";
+import { getClub, isRecordId, links, num, openProjects, participationsOf, readFresh, str, today } from "@/lib/clubs/records";
 import { nudgeAdvisor, season, seasonOf } from "@/lib/clubs/reminders";
 import { approveRegistration, ClubError, declineRegistration } from "@/lib/clubs/registration";
 import { BRIDGE_URL } from "@/lib/urls";
@@ -140,6 +140,13 @@ export async function markContact(teamId: string, done: boolean): Promise<FormSt
   });
 }
 
+/** What a club reported also goes on its Team Fundraisers record, so Airtable's totals have it. A different amount someone typed there stays. */
+async function keepReport(participationId: string, before: number, now: number) {
+  const [pages, ours] = await Promise.all([readFresh("Team Fundraisers"), prisma.clubFundraiser.findMany({ where: { airtableId: { not: null } }, select: { airtableId: true } })]), here = new Set(ours.map((f) => f.airtableId));
+  const mine = pages.filter((p) => !here.has(p.id) && links(p.fields["Teams History"]).includes(participationId)); if (mine.length !== 1) return;
+  const typed = mine[0].fields["Money Collected"], was = typeof typed === "number" ? Math.round(typed * 100) : null;
+  if ((was === null || (before > 0 && was === before)) && (was ?? 0) !== now) await updateRecord("Team Fundraisers", mine[0].id, { "Money Collected": now ? now / 100 : null });
+}
 /** What a club in a closing project told you, and what to do next. Uses the Airtable fields that are already there. */
 export async function saveUpdate(participationId: string, _: FormState, form: FormData): Promise<FormState> {
   return attempt(async () => {
@@ -154,6 +161,7 @@ export async function saveUpdate(participationId: string, _: FormState, form: Fo
     if (sent && !cents) throw new ClubError("Enter the amount raised first.");
     const change = { "Event Date": date || null, "Reported Cents": cents || null, "Funds Submitted": sent ? str(row.fields["Funds Submitted"]) || today() : null };
     if (Object.entries(change).some(([k, v]) => (row.fields[k] ?? null) !== v)) await updateRecord("Teams History", row.id, change);
+    await keepReport(row.id, num(row.fields["Reported Cents"]), cents);
     // Only when it was edited, so a suggested step never replaces a note you wrote in Airtable.
     if (next !== field(form, "wasNext", 300) || on !== field(form, "wasOn", 10)) await updateRecord("Teams", teamId, { "Next Action": next || null, "Next Action Date": next ? on : null });
     const last = (await prisma.clubEvent.findFirst({ where: { teamId, projectId, kind: { in: ["money_arrived", "money_undone"] } }, orderBy: { at: "desc" } }))?.kind === "money_arrived";
