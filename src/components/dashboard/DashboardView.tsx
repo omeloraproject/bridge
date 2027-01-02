@@ -14,9 +14,11 @@ type DashboardViewProps = {
   summary: HoursSummary | null;
   activities: ClaimedActivity[];
   onRefresh: () => void;
+  /** Shown under the totals. */
+  children?: React.ReactNode;
 };
 
-export function DashboardView({ firstName, loading, refreshing, summary, activities, onRefresh }: DashboardViewProps) {
+export function DashboardView({ firstName, loading, refreshing, summary, activities, onRefresh, children }: DashboardViewProps) {
   return (
     <DashboardPage>
       <DashboardHeader title={`Hello, ${firstName}!`} actions={
@@ -25,6 +27,7 @@ export function DashboardView({ firstName, loading, refreshing, summary, activit
         </Button>
       } />
       <VolunteerSummary loading={loading} summary={summary} activityCount={activities.length} />
+      {children}
       <ActivityList loading={loading} activities={activities} />
       <QuickLinks />
     </DashboardPage>

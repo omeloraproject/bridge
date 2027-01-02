@@ -444,3 +444,206 @@ model FundraisePendingRegistration {
 
   @@index([expiresAt])
 }
+
+// ── Volunteer work (ongoing opportunities) ──
+// Airtable keeps people, activities, sign-ups and hours. These hold the work itself, because drafts, versions and reviews
+// need transactions. personId, activityId, claimId, hoursId and submissionId are Airtable record IDs.
+
+/// Someone who registered from an opportunity. Kept until their code proves the email, then used to make their People record.
+model VolunteerRegistration {
+  email       String    @id
+  firstName   String
+  lastName    String
+  ageGroup    String // teen | adult
+  country     String
+  state       String?
+  school      String?
+  activityId  String?
+  personId    String?
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+}
+
+/// A piece of work someone can pick. `capacity` people can hold it at once.
+model WorkTopic {
+  id         String   @id @default(cuid())
+  code       String?  @unique
+  activityId String
+  title      String
+  detail     String   @default("")
+  preset     Json     @default("{}") // answers a new draft starts with
+  capacity   Int      @default(1)
+  open       Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  createdBy  String
+
+  works Work[]
+
+  @@index([activityId, open])
+}
+
+/// One assignment: a story, a lesson, a week of tutoring. Resubmitting keeps the same row and adds a version.
+model Work {
+  id              String    @id @default(cuid())
+  personId        String
+  personName      String
+  claimId         String
+  activityId      String
+  workflow        String
+  title           String    @default("")
+  topicId         String?
+  status          String    @default("draft") // draft | submitted | in_review | changes | approved | rejected
+  data            Json      @default("{}")
+  saves           Int       @default(0) // goes up with every save, so an old tab can't overwrite a newer one
+  version         Int       @default(0) // the last one sent in
+  approvedVersion Int? // cleared by any later change, so only approved words are ever published
+  materialHash    String?
+  collection      String? // where it belongs in our library
+  reviewerId      String?
+  reviewerName    String?
+  hoursId         String?
+  hoursVersion    Int? // the version its hours request was made for
+  hoursAsked      Float?
+  submissionId    String?
+  share           String? // yes | no, once sent in. Empty when the work isn't published
+  ageGroup        String? // adult | minor
+  credit          String?
+  guardianToken   String?   @unique
+  guardianName    String?
+  guardianAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  submittedAt     DateTime?
+  decidedAt       DateTime?
+
+  topic      WorkTopic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  versions   WorkVersion[]
+  files      WorkFile[]
+  events     WorkEvent[]
+  deliveries WorkDelivery[]
+  batches    DistributionItem[]
+  usage      WorkUsage[]
+
+  @@index([personId, activityId])
+  @@index([status, submittedAt])
+  @@index([topicId])
+  @@index([materialHash])
+}
+
+/// What was sent in, exactly as it was. Never changed.
+model WorkVersion {
+  workId      String
+  version     Int
+  title       String
+  data        Json
+  submittedAt DateTime @default(now())
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@id([workId, version])
+}
+
+/// A file in someone's work, up to 4 MB. Only its owner and directors can open it.
+model WorkFile {
+  id        String   @id @default(cuid())
+  workId    String
+  name      String
+  type      String
+  size      Int
+  sha256    String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId])
+  @@index([sha256])
+}
+
+/// The history of a piece of work. `internal` ones are never shown to the volunteer.
+model WorkEvent {
+  id        String   @id @default(cuid())
+  workId    String
+  at        DateTime @default(now())
+  kind      String
+  version   Int?
+  actorId   String?
+  actorName String
+  note      String?
+  internal  Boolean  @default(false)
+  data      Json?
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId, at])
+}
+
+/// One organization one approved version went to. Each stage is its own date, because being published isn't being accepted.
+model WorkDelivery {
+  id           String    @id @default(cuid())
+  workId       String
+  version      Int
+  organization String
+  reference    String? // a receipt number or our contact's reply
+  url          String?
+  submittedAt  DateTime?
+  publishedAt  DateTime?
+  acceptedAt   DateTime?
+  declinedAt   DateTime?
+  resolvedAt   DateTime? // the organization fixed what we reported
+  note         String?
+  createdAt    DateTime  @default(now())
+  createdBy    String
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@unique([workId, organization])
+}
+
+model DistributionBatch {
+  id          String    @id @default(cuid())
+  name        String
+  destination String // kolibri | another organization's name
+  createdAt   DateTime  @default(now())
+  createdBy   String
+  exportedAt  DateTime?
+  uploadedAt  DateTime? // a director said they uploaded it. Nothing here uploads by itself
+  publishedAt DateTime? // the channel was published
+  communityAt DateTime? // it was sent to the Community Library
+  acceptedAt  DateTime? // and they approved it
+  channelUrl  String?
+  note        String?
+
+  items DistributionItem[]
+}
+
+model DistributionItem {
+  batchId    String
+  workId     String
+  version    Int
+  collection String?
+  addedAt    DateTime @default(now())
+
+  batch DistributionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  work  Work              @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, workId])
+}
+
+/// Totals a school or organization told us. Never about one student.
+model WorkUsage {
+  id           String   @id @default(cuid())
+  workId       String? // empty when it's about the whole library
+  organization String
+  kind         String // installs | students | completions
+  count        Int
+  basis        String // confirmed | estimated
+  source       String
+  from         String? // YYYY-MM-DD
+  to           String?
+  note         String?
+  createdAt    DateTime @default(now())
+  createdBy    String
+
+  work Work? @relation(fields: [workId], references: [id], onDelete: SetNull)
+}

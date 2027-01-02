@@ -65,6 +65,14 @@ async function airtable(req, res, url) {
     const row = { id: id("rec"), createdTime: new Date().toISOString(), fields: clean(body.fields) };
     rows.set(row.id, row); return json(res, 200, row);
   }
+  if (req.method === "PATCH" && !rid && body.performUpsert && Array.isArray(body.records)) {
+    const keys = body.performUpsert.fieldsToMergeOn;
+    return json(res, 200, { records: body.records.map((r) => {
+      let row = [...rows.values()].find((x) => keys.every((k) => x.fields[k] === r.fields[k]));
+      if (!row) rows.set((row = { id: id("rec"), createdTime: new Date().toISOString(), fields: {} }).id, row);
+      row.fields = clean({ ...row.fields, ...r.fields }); return row;
+    }) });
+  }
   if (req.method === "PATCH" && !rid && Array.isArray(body.records) && body.records.length <= 10) {
     if (body.records.some((r) => !rows.has(r.id))) return json(res, 422, {});
     return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...keep(row.fields, r.fields) }); return row; }) });

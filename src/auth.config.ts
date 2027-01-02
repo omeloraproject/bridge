@@ -6,10 +6,12 @@ import { isLeaderRole } from "@/lib/roles";
 export const ROLE_CHECK_EVERY = 24 * 60 * 60 * 1000;
 
 /** Pages people may return to after signing in. */
-const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs"];
+const RETURN_TO = ["/start", "/signin", "/clubs", "/welcome", "/invite", "/join", "/admin/clubs", "/activities", "/register", "/review-resources"];
 /** No account needed. */
 const PUBLIC = [
   "/signin", "/auth", "/api/auth", "/join", "/invite", "/api/clubs/search",
+  // New volunteers, and a parent or guardian with a private link.
+  "/register", "/permission",
   // These check the raw body's Monsoon signature themselves.
   "/api/hours/external", "/api/contributions/external",
   // Checks its own secret.
@@ -69,7 +71,7 @@ export const authConfig = {
       if (pathname === "/" || under(PUBLIC)) return true;
       if (!auth?.user) return false;
       // Someone who leads a club but never applied to volunteer only gets the club side.
-      if (!auth.user.personId && !under(CLUB_PAGES)) {
+      if (!auth.user.personId && !under(CLUB_PAGES) && !under(["/start"])) {
         return pathname.startsWith("/api/")
           ? Response.json({ error: "Forbidden" }, { status: 403 })
           : Response.redirect(new URL("/clubs", request.nextUrl));

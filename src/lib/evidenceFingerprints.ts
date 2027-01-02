@@ -10,7 +10,8 @@ export async function fingerprintEvidence(files: File[]): Promise<string[]> {
 
 export function readFingerprints(value: unknown): string[] {
   if (typeof value !== "string") return [];
-  return value.split(/\\s+/).filter(hash => /^[a-f0-9]{64}$/.test(hash));
+  // Older records are joined by the two characters \n instead of a line break, so split on anything that isn't part of a hash.
+  return value.split(/[^a-f0-9]+/).filter(hash => /^[a-f0-9]{64}$/.test(hash));
 }
 
 export function containsDuplicateEvidence(

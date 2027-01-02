@@ -14,7 +14,7 @@ const ROLES = [
   { id: "club", title: "Club leader or advisor", text: "Plan fundraisers and track your club's progress", home: "/clubs" },
 ] as const;
 type Role = (typeof ROLES)[number]["id"];
-const roleFor = (path: string): Role => /^\/(dashboard|start|activities|summary)\b/.test(path) ? "volunteer" : "club";
+const roleFor = (path: string): Role => /^\/(dashboard|start|activities|summary|register|review-resources)\b/.test(path) ? "volunteer" : "club";
 
 const ERRORS: Record<string, string> = {
   Verification: "That code has expired or has already been used. Enter your email address to receive a new one.",
@@ -28,7 +28,7 @@ function returnTo(raw: string | null) {
   return /^\/(?![/\\])/.test(path) && path !== "/" && !path.startsWith("/signin") ? path : "/dashboard";
 }
 
-export function SignIn() {
+export function SignIn({ canRegister }: { canRegister: boolean }) {
   const query = useSearchParams();
   const asked = returnTo(query.get("callbackUrl"));
   const [role, setRole] = useState<Role>(roleFor(asked));
@@ -49,11 +49,12 @@ export function SignIn() {
     <AuthCard title="Sign in to Bridge" description="We'll email you a sign-in code, so there's no password to remember."
       footer={<div className="text-center">
         {role === "volunteer"
-          ? <p>New volunteer? <a className={textLink} href={JOIN_URL}>Apply here</a>.</p>
+          ? canRegister && asked.startsWith("/start/") ? <p>New here? <Link className={textLink} href={`/register?next=${encodeURIComponent(asked)}`}>Create an account</Link> to join this activity.</p>
+            : <p>New volunteer? <a className={textLink} href={JOIN_URL}>Apply here</a>.</p>
           : <p>New club? <Link className={textLink} href="/join">Register here</Link>.</p>}
         <p className="mt-1"><a className={textLink} href={`${BRAND.siteUrl}/bridge`}>What is Bridge?</a></p>
       </div>}>
-      <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(""); const r = await sendCode(email, next); if (r.error) setError(r.error); else setSent(true); }); }}>
+      <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); start(async () => { setError(""); const r = await sendCode(email, next); if (r.error) return setError(r.error); try { sessionStorage.setItem("bridge:next", next); } catch { /* Storage is off. */ } setSent(true); }); }}>
         <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">How do you use Bridge?</legend>
           {ROLES.map((r) => (

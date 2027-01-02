@@ -29,6 +29,7 @@ function load(path, mocks = {}) {
 }
 
 const rules = load("src/lib/activityCompletion.ts");
+const roles = load("src/lib/opportunities/catalog.ts");
 const partnerRules = load("src/lib/partnerProgress.ts");
 const fingerprints = load("src/lib/evidenceFingerprints.ts", {
   "node:crypto": require("node:crypto"),
@@ -55,6 +56,7 @@ const claim = {
 };
 function route({ previousHours = [], sessionPerson = "person", claims = [claim], onReserve = () => {}, onUpdate = () => {}, onCreate = () => ({ id: "hours", status: "Submitted" }), onGetRecord = async () => null, onUpload = async () => {}, onFetchHourById = async () => null } = {}) {
   return load("src/app/api/person-activities/[claimId]/complete/route.ts", {
+    "@/lib/opportunities/catalog": roles,
     "next/server": { NextResponse: { json: (body, options) => Response.json(body, options) } },
     "@/auth": { auth: async () => sessionPerson ? { user: { personId: sessionPerson } } : null },
     "@/lib/activitiesCache": { getPersonActivities: async () => claims },
@@ -91,6 +93,12 @@ test("completion requires sign-in and claim ownership before any write", async (
   const otherOwner = route({ claims: [], onReserve: () => writes++ });
   assert.equal((await otherOwner.POST(letterRequest(), context)).status, 404);
   assert.equal(writes, 0);
+});
+
+test("ongoing roles can't be sent in through the older form", async () => {
+  let writes = 0;
+  const api = route({ claims: [{ ...claim, activityId: roles.OPPORTUNITIES[0].activityId }], onReserve: () => writes++ });
+  assert.equal((await api.POST(letterRequest(), context)).status, 410); assert.equal(writes, 0);
 });
 
 test("invalid letter count and mismatched workflow never reserve a batch", async () => {

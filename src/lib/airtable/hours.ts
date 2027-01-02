@@ -227,7 +227,7 @@ export function mapHoursRecord(
     reviewNotes: record.fields["Review Notes"]?.trim() || null,
     reviewedAt: record.fields["Reviewed Date"] || null,
     platform: record.fields.Platform || linkedActivity?.platform || null,
-    workType: record.fields["Work Type"]?.trim() || (record.fields["Work Reference"]?.startsWith("BridgeBatch:")
+    workType: record.fields["Work Type"]?.trim() || (record.fields["Work Reference"]?.startsWith("BridgeWork:") ? (details?.startsWith("Service evidence:") ? "Service Evidence" : "Resource") : record.fields["Work Reference"]?.startsWith("BridgeBatch:")
       ? (asStringArray(record.fields["Linked Submissions"]).length > 0
           ? "Letter Writing"
           : details?.startsWith("Service evidence:") ? "Service Evidence" : "Photo Proof")
@@ -242,7 +242,7 @@ export function mapHoursRecord(
     proofUrl: record.fields["Proof Link"]?.trim() || proofFromAttachment,
     // Airtable defaults new Hours rows to Submitted. A Bridge batch is only
     // reviewable after its evidence and submitted timestamp are finalized.
-    status: record.fields["Work Reference"]?.startsWith("BridgeBatch:") && !record.fields["Submitted Date"]
+    status: /^Bridge(Batch|Work):/.test(record.fields["Work Reference"] ?? "") && !record.fields["Submitted Date"]
       ? "Draft"
       : (record.fields.Status?.trim() as HoursStatus) || "Draft",
     track: trackFromField || linkedActivity?.track || null,
