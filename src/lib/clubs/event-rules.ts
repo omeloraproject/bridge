@@ -1,4 +1,4 @@
-import { dollars, isDate, isTime, longDate, SPONSOR_SHARE, BUTTON_MAX } from "./domain.ts";
+import { dollars, isDate, isTime, longDate, moneyFor, SPONSOR_SHARE, BUTTON_MAX, type PaymentRow } from "./domain.ts";
 import { addDays, daysBetween, type FundraiserState, type Position } from "./follow-up.ts";
 
 /**
@@ -23,8 +23,13 @@ export const goalLine = (e: Goal) => { const more = extraForFee(e), all = e.tick
 
 /** A club leaves the event when its page is cancelled, and its tickets go back. */
 export const isIn = (f: { status: string }) => f.status !== "cancelled";
+/** What a club's fundraisers have collected. A cancelled page's money goes back to its buyers, so it was never raised. */
+export const collectedBy = (fundraisers: { status: string; payments: PaymentRow[] }[]) => moneyFor(fundraisers.filter(isIn).flatMap((f) => f.payments)).collected;
 /** Every club in the event is promised its full number of tickets, so clubs can't oversell the place between them. */
 export const clubSpots = (e: Pick<EventFacts, "capacity" | "ticketsPerClub">, clubsIn: number) => (e.capacity === null ? null : Math.max(0, Math.floor(e.capacity / e.ticketsPerClub) - clubsIn));
+
+/** Once the day has passed, only the venue's cost can still change, because the final bill often comes later. */
+export const costOpen = (e: { status: string; eventDate: string }, today: string) => e.status === "ended" || (e.status === "open" && e.eventDate < today);
 
 export type JoinState = "open" | "draft" | "late" | "full" | "over";
 export function joinState(e: Pick<EventFacts, "capacity" | "ticketsPerClub" | "joinBy" | "eventDate"> & { status: string }, clubsIn: number, today: string): JoinState {
@@ -37,8 +42,8 @@ export const JOIN_CLOSED: Record<Exclude<JoinState, "open">, string> = {
   draft: "This event isn't open to clubs yet.", late: "Registration for this event has closed.", full: "All club spots have been filled.", over: "This event has ended.",
 };
 
-/** What has to be fixed before clubs can join. */
-export function eventProblems(e: EventFacts, today: string): string[] {
+/** What has to be fixed before clubs can join. Pass the event as it was when it's already open: a registration deadline that has passed since then is fine, as long as nobody moves it. */
+export function eventProblems(e: EventFacts, today: string, was?: Pick<EventFacts, "joinBy">): string[] {
   const out: string[] = [], need = (ok: unknown, message: string) => { if (!ok) out.push(message); };
   need(e.title.trim().length >= 4 && e.title.length <= 90, "Enter a name between 4 and 90 characters.");
   need(e.description.trim().length >= 40, "Add a sentence or two about the event.");
@@ -55,7 +60,7 @@ export function eventProblems(e: EventFacts, today: string): string[] {
   need(e.capacity === null || e.capacity >= e.ticketsPerClub, "The venue's capacity must cover at least one club's tickets.");
   need(e.capacity === null || !e.minTickets || e.minTickets <= e.capacity, "The minimum number of tickets is higher than the venue's capacity.");
   need(e.capacity === null || !e.ticketTarget || e.ticketTarget <= e.capacity, "The total ticket goal is higher than the venue's capacity.");
-  need(isDate(e.joinBy) && e.joinBy >= today && e.joinBy <= e.eventDate, "The registration deadline must be before the event.");
+  need(isDate(e.joinBy) && (e.joinBy >= today || e.joinBy === was?.joinBy) && e.joinBy <= e.eventDate, "The registration deadline must be before the event.");
   need(isDate(e.advisorBy) && e.advisorBy <= e.eventDate, "The advisor details deadline must be before the event.");
   need(!isDate(e.advisorBy) || !isDate(e.joinBy) || e.joinBy <= e.advisorBy, "Advisor details can't be due before registration closes. Please choose an earlier registration deadline.");
   need(!e.decideBy || (isDate(e.decideBy) && e.decideBy <= e.eventDate), "The decision date must be before the event.");
@@ -103,15 +108,15 @@ export const startingDates = (eventDate: string) => ({ joinBy: addDays(eventDate
 export const APPROVAL: Record<string, string> = { yes: "School approved", asking: "Seeking school approval", "not-asked": "Hasn't requested advisor approval yet" };
 
 /** Everything one club does for the event, in order, with what's already done. */
-export function eventSteps(f: Pick<FundraiserState, "status" | "eventDate" | "event" | "photosSent">, club: { highSchool: boolean; /** We know who's coming with them. */ named: boolean; block: "school" | "advisor" | "stopped" | null }, today: string): { title: string; text: string; done: boolean }[] {
+export function eventSteps(f: Pick<FundraiserState, "status" | "eventDate" | "event" | "photosSent" | "feedbackSent">, club: { highSchool: boolean; /** We know who's coming with them. */ named: boolean; block: "school" | "advisor" | "stopped" | null }, today: string): { title: string; text: string; done: boolean; /** Shown instead of "Done". */ side?: string }[] {
   const live = f.status === "published" || f.status === "ended", over = f.status === "ended" || (!!f.eventDate && f.eventDate < today), { sold, goal, where, advisorBy } = f.event ?? { sold: 0, goal: 0, where: "", advisorBy: "" }, hs = club.highSchool, by = advisorBy ? `By ${longDate(advisorBy)}.` : "";
   const named = { title: hs ? "Add your advisor" : "Add your group lead", text: club.named ? "We have their details." : `${by} We're happy to help if you're still looking.`.trim(), done: club.named };
   return [
     { title: "Sign up", text: "Your spot is saved.", done: true },
     ...(hs ? [named, { title: "Get advisor approval", text: "It takes about a minute, and your page will open automatically once they approve.", done: live || !["advisor", "stopped"].includes(club.block ?? "") }]
       : [{ title: "Open your page", text: club.block === "school" ? "Let us know once your school approves." : "Publish your page when you're ready.", done: live }, named]),
-    { title: `Sell ${goal} tickets`, text: over ? `Your club sold ${sold}.` : `${sold} sold so far.`, done: over || sold >= goal },
+    { title: `Sell ${goal} tickets`, text: over ? `Your club sold ${sold}.` : `${sold} sold so far.`, done: over || sold >= goal, ...(over && sold < goal ? { side: "Ended" } : {}) },
     { title: "Bring your group", text: [f.eventDate && longDate(f.eventDate), where].filter(Boolean).join(", "), done: over },
-    { title: "Share your photos", text: f.photosSent ? "We've received them. Thank you!" : "We'll email you a link the day after the event.", done: !!f.photosSent },
+    { title: "Share your photos", text: f.photosSent ? "We've received them. Thank you!" : f.feedbackSent ? "Thank you for your feedback. We'd love to see a photo as well." : "We'll email you a link the day after the event.", done: !!f.photosSent },
   ];
 }

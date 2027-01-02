@@ -90,10 +90,12 @@ export const requireClub = cache(async (teamId: string): Promise<ClubSession> =>
   if (!session) notFound();
   return session;
 });
+/** Someone asked to change a club that isn't theirs. */
+export class NotAllowed extends Error {}
 /** For anything that saves. Reads access straight from Airtable, so a removed leader is stopped at once. */
 export async function requireClubEditor(teamId: string): Promise<ClubSession> {
   const session = await clubSession(teamId, true);
-  if (!session?.canEdit) throw new Error("You don't have permission to edit this club.");
+  if (!session?.canEdit) throw new NotAllowed("You don't have permission to edit this club.");
   return session;
 }
 /** For the one thing an advisor can decide. Staff can record it for them. */

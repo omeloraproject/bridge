@@ -8,9 +8,10 @@ import { leadersOf } from "./access";
 import { clock, costsOf, isEmail, longDate, moneyFor, slugify, ticketsSold } from "./domain";
 import { log, withLock } from "./db";
 import { keepEventRecord } from "./event-record";
-import { clubSpots, clubTrouble, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
+import { clubSpots, clubTrouble, costOpen, eventProblems, goNoGo, isIn, JOIN_CLOSED, joinState, type EventFacts } from "./event-rules";
 import { directMessage, position } from "./follow-up";
-import { finish, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
+import { keptById, withKept } from "./project-money";
+import { finish, finishOne, getFundraiser, getProfile, isActivated, tellAdvisor, tellLeaders } from "./fundraisers";
 import { findProject, participationsOf, today } from "./records";
 import { POLICY } from "./policy";
 import { checkAgreement, ClubError, joinProject, planOf } from "./registration";
@@ -56,11 +57,11 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
     const slug = [base, ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)].find((s) => !taken.has(s))!;
     return prisma.sharedEvent.create({ data: { ...facts, slug, createdBy: by } });
   }
-  const { saved, moved, was } = await withLock(`event:${id}`, async (tx) => {
+  const { saved, moved } = await withLock(`event:${id}`, async (tx) => {
     const before = await tx.sharedEvent.findUnique({ where: { id }, include: { fundraisers: { where: { status: { in: ["approved", "published"] } } } } });
     if (!before || !["draft", "open"].includes(before.status)) throw new ClubError("This event has ended and can't be edited.");
     const clubs = before.fundraisers;
-    if (before.status === "open") { const [first] = eventProblems(facts, today()); if (first) throw new ClubError(first); }
+    if (before.status === "open") { const [first] = eventProblems(facts, today(), before); if (first) throw new ClubError(first); }
     if (clubs.length) {
       // Schools said yes to these, and Givebutter is already selling at this price.
       const fixed = (["title", "description", "buttonText", "eventDate", "ticketName", "priceCents", "ticketsPerClub", "ticketGoal", "cancellation", "waiverUrl"] as const).filter((k) => facts[k] !== before[k]);
@@ -70,9 +71,9 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
       await tx.clubFundraiser.updateMany({ where: { sharedEventId: id }, data: { unitCostCents: facts.costCents, advisorBy: facts.advisorBy } });
       await tx.clubFundraiser.updateMany({ where: { id: { in: clubs.map((c) => c.id) } }, data: { startTime: facts.startTime, endTime: facts.endTime, location: facts.location } });
     }
-    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), was: before, moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
+    return { saved: await tx.sharedEvent.update({ where: { id }, data: facts }), moved: facts.startTime !== before.startTime || facts.endTime !== before.endTime || facts.location !== before.location ? clubs : [] };
   });
-  if (saved.status === "open") await keepEventRecord(saved.id, was);
+  if (saved.status === "open") await keepEventRecord(saved.id);
   // The people who agreed to the old time and place have to hear about the new one.
   for (const f of moved) {
     const now = `The event will now take place on ${longDate(saved.eventDate)} at ${saved.location}, starting at ${clock(saved.startTime!)}.`, mail = { subject: `${saved.title} has been updated`, heading: "The time or place changed", label: "See the plan" };
@@ -81,6 +82,26 @@ export async function saveEvent(id: string | null, facts: EventFacts, by: string
     if (advisor) await trySendMail({ to: advisor, subject: mail.subject, heading: mail.heading, body: [`${f.teamName} is part of ${saved.title}. ${now}`, "If this doesn't work for your school, you can withdraw your approval from the club's page."], action: { label: mail.label, url: `${BRIDGE_URL}/clubs/${f.teamId}/fundraisers/${f.id}` } });
   }
   return saved;
+}
+
+/** Put in what the venue really charged for each ticket, after the event. Every total that depends on it follows. */
+export async function correctCost(id: string, costCents: number) {
+  await withLock(`event:${id}`, async (tx) => {
+    const e = await tx.sharedEvent.findUnique({ where: { id } });
+    if (!e || !costOpen(e, today())) throw new ClubError("The venue cost can be updated here once the event has taken place.");
+    await tx.sharedEvent.update({ where: { id }, data: { costCents } });
+    await tx.clubFundraiser.updateMany({ where: { sharedEventId: id }, data: { unitCostCents: costCents } });
+  });
+  await keepEventRecord(id);
+}
+
+/** Take one club out of an event that's going ahead. Its page closes, its leaders hear about it, and its buyers join the list to refund. */
+export async function removeClub(fundraiserId: string) {
+  const f = await getFundraiser(fundraiserId), e = f?.sharedEventId ? await prisma.sharedEvent.findUnique({ where: { id: f.sharedEventId } }) : null;
+  if (!f || !e || e.status !== "open" || !["approved", "published"].includes(f.status)) throw new ClubError("This fundraiser has been updated since you opened it. Please refresh the page.");
+  await finishOne(f, "cancelled", "staff");
+  const paid = f.payments.some((p) => p.refundedCents < p.grossCents);
+  await tellLeaders(f, { subject: `${f.teamName} has been removed from ${e.title}`, heading: `Your club is no longer part of ${e.title}`, body: ["Your club's page for this event is closed and is no longer accepting payments.", paid ? "Everyone who purchased a ticket from your club will be refunded in full. Please let your guests know." : "No tickets had been purchased, so there are no refunds to process.", "If you have any questions, or if you believe this is a mistake, please reply to this email."], label: "Open your club's page" });
 }
 
 export async function openEvent(id: string) {
@@ -204,19 +225,19 @@ export async function changeChaperone(teamId: string, id: string, input: { chape
 /** Everything staff need to run one event: the totals, each club's part, and the clubs that need a push. */
 export async function eventBoard(e: SharedEvent, day: string) {
   const [pages, seasons] = await Promise.all([
-    prisma.clubFundraiser.findMany({ where: { sharedEventId: e.id }, include: { payments: { include: { lines: true } }, costs: true } }), Promise.all(e.projectIds.map(seasonOf)),
+    prisma.clubFundraiser.findMany({ where: { sharedEventId: e.id }, include: { payments: { include: { lines: true } }, costs: true } }), Promise.all(e.projectIds.map(seasonOf)).catch((error) => { console.error("[events] reading clubs", error); return null; }),
   ]);
   const approvals = new Map((await prisma.clubProfile.findMany({ where: { teamId: { in: pages.map((f) => f.teamId) } }, select: { teamId: true, schoolPermission: true } })).map((p) => [p.teamId, p.schoolPermission]));
-  const tracked = seasons.flatMap((s) => s?.clubs ?? []), inIt = pages.filter(isIn);
+  const tracked = (seasons ?? []).flatMap((s) => s?.clubs ?? []), inIt = pages.filter(isIn), kept = keptById(pages);
   const clubs = inIt.map((f) => {
-    const t = tracked.find((x) => x.state.fundraisers.some((y) => y.id === f.id)), sold = ticketsSold(f.payments), money = moneyFor(f.payments, costsOf(f));
+    const t = tracked.find((x) => x.state.fundraisers.some((y) => y.id === f.id)), sold = ticketsSold(f.payments), money = withKept(moneyFor(f.payments, costsOf(f)), kept.get(f.id) ?? 0);
     const own = t?.state.fundraisers.find((y) => y.id === f.id), state = t && own ? { ...t.state, fundraisers: [own] } : null, p = state && position(state, day);
     const lastSale = dayOf(f.payments.filter((x) => x.refundedCents < x.grossCents).map((x) => x.paidAt).sort((a, b) => Number(b) - Number(a))[0]);
     const m = t && state && p ? directMessage(state, p, { first: t.leaders[0]?.name.split(" ")[0] ?? "", date: e.eventDate, months: "", welcomed: true }) : null;
-    return { f, sold, money, lastSale, approval: approvals.get(f.teamId) ?? "asking", stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : "Its leader or project is no longer in Airtable", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
+    return { f, sold, money, lastSale, approval: approvals.get(f.teamId) ?? "asking", stage: p?.stage ?? null, trouble: p && own ? clubTrouble(p, own, lastSale, day) : !seasons ? null : "Its leader or project is no longer in Airtable", contactedOn: t?.contactedOn ?? null, message: m ? `${m.text} ${BRIDGE_URL}${m.path}` : "" };
   }).sort((a, b) => b.sold - a.sold || a.f.teamName.localeCompare(b.f.teamName));
   // Money from a page that was cancelled goes back to its buyers, so it isn't counted as raised.
   const payments = inIt.flatMap((f) => f.payments), sold = clubs.reduce((n, c) => n + c.sold, 0);
-  return { clubs, sold, money: moneyFor(payments, inIt.flatMap(costsOf)), live: clubs.filter((c) => c.f.status === "published").length, spots: clubSpots(e, inIt.length), goNoGo: goNoGo(e, sold, day), left: pages.filter((f) => f.status === "cancelled").length,
+  return { /** False when Airtable isn't answering, so we can't say where each club stands. */ reached: !!seasons, clubs, sold, money: moneyFor(payments, inIt.flatMap(costsOf)), live: clubs.filter((c) => c.f.status === "published").length, spots: clubSpots(e, inIt.length), goNoGo: goNoGo(e, sold, day), left: pages.filter((f) => f.status === "cancelled").length,
     /** People to refund by hand in Givebutter. */ owed: pages.filter((f) => f.status === "cancelled").flatMap((f) => f.payments.filter((p) => p.refundedCents < p.grossCents).map((p) => ({ id: p.id, buyer: p.buyerName, club: f.teamName, cents: p.grossCents - p.refundedCents }))) };
 }

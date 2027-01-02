@@ -42,7 +42,10 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const SLOW = Number(process.env.SANDBOX_AIRTABLE_MS) || 0;
 for (let n = 0; n < (Number(process.env.SANDBOX_CLUBS) || 0); n++) { const rid = `recExtra${String(n).padStart(9, "0")}`; tables.get("Teams").set(rid, { id: rid, createdTime: started, fields: { "Team Name": `Extra Club ${n + 1}`, Status: "Prospect" } }); }
 
+/** Set with /fail/airtable/writes, /fail/airtable/all and /fail/airtable/off, to test an outage. */
+let airtableDown = "";
 async function airtable(req, res, url) {
+  if (airtableDown === "all" || (airtableDown === "writes" && req.method !== "GET")) return json(res, 503, { error: "Sandbox outage" });
   if (SLOW) await new Promise((done) => setTimeout(done, SLOW));
   const [, , , table, rid] = url.pathname.split("/").map(decodeURIComponent);
   if (!tables.has(table)) return json(res, 404, { error: `No table ${table}` });
@@ -55,6 +58,8 @@ async function airtable(req, res, url) {
     return json(res, 200, { records: all.slice(at, at + 100), ...(all.length > at + 100 ? { offset: String(at + 100) } : {}) });
   }
   const body = JSON.parse(await read(req));
+  // Like the real one: files sent back by ID stay, and the rest are deleted.
+  const keep = (now, next) => Object.fromEntries(Object.entries(next).map(([k, v]) => [k, k === "Photos" && Array.isArray(v) ? v.map((x) => now.Photos?.find((y) => y.id === x.id) ?? x) : v]));
   const clean = fields => Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== null && v !== undefined));
   if (req.method === "POST") {
     const row = { id: id("rec"), createdTime: new Date().toISOString(), fields: clean(body.fields) };
@@ -70,22 +75,24 @@ async function airtable(req, res, url) {
   }
   if (req.method === "PATCH" && !rid && Array.isArray(body.records) && body.records.length <= 10) {
     if (body.records.some((r) => !rows.has(r.id))) return json(res, 422, {});
-    return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...r.fields }); return row; }) });
+    return json(res, 200, { records: body.records.map((r) => { const row = rows.get(r.id); row.fields = clean({ ...row.fields, ...keep(row.fields, r.fields) }); return row; }) });
   }
   if (req.method === "PATCH" && rid) {
     const row = rows.get(rid); if (!row) return json(res, 404, {});
-    row.fields = clean({ ...row.fields, ...body.fields }); return json(res, 200, row);
+    row.fields = clean({ ...row.fields, ...keep(row.fields, body.fields) }); return json(res, 200, row);
   }
   return json(res, 400, { error: "Not in the sandbox" });
 }
 
 /** Files for a record, kept in memory. Set /fail/uploads/<count> to test recovery. */
 let uploadFailures = 0;
+const files = new Map();
 async function upload(req, res, url) {
   if (uploadFailures > 0) { uploadFailures--; return json(res, 503, { error: "Sandbox outage" }); }
   const [, , , rid, field] = url.pathname.split("/").map(decodeURIComponent), body = JSON.parse(await read(req)), row = [...tables.values()].map((t) => t.get(rid)).find(Boolean);
   if (!row) return json(res, 404, {}); if (Buffer.byteLength(body.file, "base64") > 5 * 1024 * 1024) return json(res, 413, {});
-  (row.fields[field] ??= []).push({ id: id("att"), url: `http://localhost:${PORTS.web}/photos/uganda.jpg`, filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
+  const key = id("att"), link = `http://localhost:4010/attachments/${key}`; files.set(key, { type: body.contentType, bytes: Buffer.from(body.file, "base64") });
+  (row.fields[field] ??= []).push({ id: key, url: link, thumbnails: { large: { url: link } }, filename: body.filename, type: body.contentType, size: Buffer.byteLength(body.file, "base64") }); return json(res, 200, row);
 }
 
 async function givebutter(req, res, url) {
@@ -145,6 +152,7 @@ createServer(async (req, res) => {
     if (top.startsWith("stripe")) return await till(req, res, url);
     if (top === "v0") return await airtable(req, res, url);
     if (top === "upload") return await upload(req, res, url);
+    if (top === "attachments") { const f = files.get(a); if (!f) return json(res, 404, {}); res.writeHead(200, { "content-type": f.type }); return res.end(f.bytes); }
     if (top === "gb") return await givebutter(req, res, url);
     if (top === "pay") return await checkout(req, res, url);
     if (top === "photos") { const file = join(here, "../../omelora-v2/public/imgs", a.replace(/[^\w.-]/g, "")); if (!existsSync(file)) return json(res, 404, {}); res.writeHead(200, { "content-type": extname(file) === ".png" ? "image/png" : "image/jpeg" }); return res.end(readFileSync(file)); }
@@ -153,6 +161,7 @@ createServer(async (req, res) => {
     if (top === "tables.json") return json(res, 200, Object.fromEntries([...tables].map(([t, rows]) => [t, [...rows.values()]])));
     if (top === "campaigns.json") return json(res, 200, [...campaigns.values()]);
     if (top === "transactions.json") return json(res, 200, [...transactions.values()]);
+    if (top === "fail" && a === "airtable") { airtableDown = b === "off" ? "" : b; return json(res, 200, { airtableDown }); }
     if (top === "fail" && a === "uploads") { uploadFailures = Number(b); return json(res, 200, { uploadFailures }); }
     if (top === "fail" && a === "givebutter") { givebutterFailures = Number(b); return json(res, 200, { givebutterFailures }); }
     if (top === "refund") { const t = transactions.get(a); const amount = b ? Number(b) : t.amount; if (!b) t.refunded = true; return page(res, esc(await webhook("refund.created", { id: id("ref_", 6), transaction_id: a, amount, type: b ? "partial" : "full" }))); }

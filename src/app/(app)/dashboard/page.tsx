@@ -72,7 +72,7 @@ async function drawProjects(staff: boolean, today: string | null) {
       <section aria-labelledby="open-projects" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1" id="open-projects"><SectionTitle>Open projects</SectionTitle>{staff ? <Link className={`${textLink} text-base`} href="/admin/clubs/projects">View all projects</Link> : null}</div>
         {cards.length ? <div className="grid items-start gap-6 lg:grid-cols-3">{cards.map((c) => <ProjectSummary key={c.project.id} card={c} links={staff} />)}</div> : <p className="text-base text-muted-foreground">There are no open projects at the moment.</p>}
-        {missing.length ? <p className="text-base">Clubs have reported {dollars(owedCents(missing))} that we haven&apos;t received yet. <Link className={textLink} href="/admin/clubs/numbers#owed">View proceeds</Link></p> : null}
+        {missing.length ? <p className="text-base">Another {dollars(owedCents(missing))} has been reported, and we haven&apos;t confirmed that it arrived. <Link className={textLink} href="/admin/clubs/numbers#owed">View proceeds</Link></p> : null}
       </section>
       {next.length ? <section className="flex flex-col gap-2"><div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1"><SectionTitle>{upNextTitle(next)}</SectionTitle><Link className={`${textLink} text-base`} href="/admin/clubs?plan=all#plan">View the full plan</Link></div><Plan steps={next} /></section> : null}
     </>

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { attempt, field } from "@/lib/clubs/action";
 import { requireStaff } from "@/lib/clubs/access";
 import { isDate, isTime, parseDollars } from "@/lib/clubs/domain";
-import { closeEvent, openEvent, saveEvent } from "@/lib/clubs/events";
+import { retryEventRecord } from "@/lib/clubs/event-record";
+import { closeEvent, correctCost, openEvent, removeClub, saveEvent } from "@/lib/clubs/events";
 import type { FormState } from "@/lib/clubs/form";
 import { applyChange, type GuestChange } from "@/lib/clubs/guests";
 import { ClubError } from "@/lib/clubs/registration";
@@ -31,5 +32,16 @@ export async function save(id: string | null, _: FormState, form: FormData): Pro
 }
 export async function open(id: string): Promise<FormState> { return attempt(async () => { await requireStaff(); await openEvent(id); }); }
 export async function close(id: string, to: "ended" | "cancelled"): Promise<FormState> { return attempt(async () => { await requireStaff(); await closeEvent(id, to === "ended" ? "ended" : "cancelled"); }); }
+/** What the venue charged in the end, once the event is over. */
+export async function saveCost(id: string, _: FormState, form: FormData): Promise<FormState> {
+  return attempt(async () => {
+    await requireStaff();
+    const cents = parseDollars(field(form, "cost", 12)); if (cents === null) throw new ClubError("Check what the venue charged, and enter it as a number, such as 10.");
+    await correctCost(id, cents); return { done: "Venue cost saved." };
+  });
+}
+/** Try Airtable again, after it was down when something changed. */
+export async function saveToAirtable(id: string): Promise<FormState> { return attempt(async () => { await requireStaff(); await retryEventRecord(id); return { done: "Airtable is up to date." }; }); }
+export async function remove(fundraiserId: string): Promise<FormState> { return attempt(async () => { await requireStaff(); await removeClub(fundraiserId); return { done: "The club has been removed, and its leaders have been emailed." }; }); }
 /** Check someone in at the door, or undo it. */
 export async function guest(eventId: string, change: GuestChange): Promise<FormState> { return attempt(async () => { const by = await requireStaff(); await applyChange({ sharedEventId: eventId }, change, by); }); }

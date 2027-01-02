@@ -9,8 +9,9 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Solo fundraisers" };
 
+/** Only the ones clubs plan themselves. A club's part of a shared event is on that event's page. */
 export default async function FundraisersPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
-  const [, all, { show = "" }] = await Promise.all([staffPage(), prisma.clubFundraiser.findMany({ include: { payments: true }, orderBy: { updatedAt: "desc" } }), searchParams]);
+  const [, all, { show = "" }] = await Promise.all([staffPage(), prisma.clubFundraiser.findMany({ where: { sharedEventId: null }, include: { payments: true }, orderBy: { updatedAt: "desc" } }), searchParams]);
   return (
     <DashboardPage width="lg">
       <p className="-mb-6 text-base"><Link className="font-medium text-link" href="/admin/clubs/events">Fundraisers</Link></p>

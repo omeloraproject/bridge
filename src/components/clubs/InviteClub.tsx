@@ -6,7 +6,10 @@ import { ClubSearch } from "./ClubSearch";
 
 /** Makes a link for one club, with a message ready to send. Its first leader is approved automatically. */
 export async function InviteClub({ id, event, projects }: { id: string; event: { id: string; projectIds: string[] } | null; projects: Project[] }) {
-  const clubs = (await allClubs()).map((c) => ({ id: c.id, name: c.name, location: c.location }));
+  const known = await allClubs().catch((error) => { console.error("[clubs] list", error); return null; });
+  // Without the list, a club we already know could be added twice.
+  if (!known) return <p className="text-base">We couldn&apos;t load the list of clubs from Airtable. Please try again in a few minutes.</p>;
+  const clubs = known.map((c) => ({ id: c.id, name: c.name, location: c.location }));
   return (
     <ActionForm action={inviteClub}>
       <div className="grid gap-4 sm:grid-cols-2">

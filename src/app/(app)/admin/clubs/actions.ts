@@ -10,11 +10,12 @@ import { log, withLock } from "@/lib/clubs/db";
 import { dollars, isDate } from "@/lib/clubs/domain";
 import type { FormState } from "@/lib/clubs/form";
 import { clubMessage, inviteUrl } from "@/lib/clubs/invites";
+import { removeClub } from "@/lib/clubs/events";
 import { approve, finishOne, getFundraiser, refreshSettlements, requestChanges } from "@/lib/clubs/fundraisers";
 import { personalMessage, photosPlease, position } from "@/lib/clubs/follow-up";
 import { canSendPhotos } from "@/lib/clubs/photo-rules";
-import { whoSent } from "@/lib/clubs/photos";
-import { getClub, isRecordId, links, openProjects, participationsOf, readFresh, str, today } from "@/lib/clubs/records";
+import { sentSoFar } from "@/lib/clubs/photos";
+import { getClub, isRecordId, links, num, openProjects, participationsOf, readFresh, str, today } from "@/lib/clubs/records";
 import { nudgeAdvisor, season, seasonOf } from "@/lib/clubs/reminders";
 import { approveRegistration, ClubError, declineRegistration } from "@/lib/clubs/registration";
 import { BRIDGE_URL } from "@/lib/urls";
@@ -82,14 +83,16 @@ export async function askForPhotos(teamId: string, fundraiserId: string): Promis
     await requireStaff();
     const day = today(), f = await prisma.clubFundraiser.findFirst({ where: { id: fundraiserId, teamId, sharedEventId: { not: null } } });
     if (!f || !canSendPhotos(f, day)) throw new ClubError("This club can share photos once its event has taken place.");
-    if ((await whoSent([f.id])).size) throw new ClubError("This club has already shared its photos or feedback.");
+    const sent = await sentSoFar(f);
+    if (sent.photos) throw new ClubError("This club has already shared its photos.");
     const leaders = await leadersOf(teamId);
     if (!leaders.length) throw new ClubError("This club doesn't currently have a leader.");
     const kind = `reminder:by-hand:${day}`;
     if (await prisma.clubEvent.findFirst({ where: { kind, teamId } })) throw new ClubError("This club has already received a reminder today.");
-    const mail = photosPlease(f.title, `/clubs/${teamId}/fundraisers/${f.id}`);
+    const mail = photosPlease(f.title, `/clubs/${teamId}/fundraisers/${f.id}`, !!sent.feedback);
     await Promise.all(leaders.map((l) => sendMail({ to: l.email, subject: mail.subject, heading: mail.heading, body: mail.body, action: { label: mail.label, url: BRIDGE_URL + mail.path } })));
-    await prisma.clubEvent.create({ data: { kind, actor: "staff", teamId } });
+    // It counts as the second ask too, so the same email doesn't follow a day or two later.
+    await prisma.clubEvent.createMany({ data: [kind, `reminder:${f.id}:photos`].map((kind) => ({ kind, actor: "staff", teamId })) });
     return { ok: `Sent to ${leaders.length === 1 ? leaders[0].name : `${leaders.length} leaders`}.` };
   });
 }
@@ -137,6 +140,13 @@ export async function markContact(teamId: string, done: boolean): Promise<FormSt
   });
 }
 
+/** What a club reported also goes on its Team Fundraisers record, so Airtable's totals have it. A different amount someone typed there stays. */
+async function keepReport(participationId: string, before: number, now: number) {
+  const [pages, ours] = await Promise.all([readFresh("Team Fundraisers"), prisma.clubFundraiser.findMany({ where: { airtableId: { not: null } }, select: { airtableId: true } })]), here = new Set(ours.map((f) => f.airtableId));
+  const mine = pages.filter((p) => !here.has(p.id) && links(p.fields["Teams History"]).includes(participationId)); if (mine.length !== 1) return;
+  const typed = mine[0].fields["Money Collected"], was = typeof typed === "number" ? Math.round(typed * 100) : null;
+  if ((was === null || (before > 0 && was === before)) && (was ?? 0) !== now) await updateRecord("Team Fundraisers", mine[0].id, { "Money Collected": now ? now / 100 : null });
+}
 /** What a club in a closing project told you, and what to do next. Uses the Airtable fields that are already there. */
 export async function saveUpdate(participationId: string, _: FormState, form: FormData): Promise<FormState> {
   return attempt(async () => {
@@ -151,6 +161,7 @@ export async function saveUpdate(participationId: string, _: FormState, form: Fo
     if (sent && !cents) throw new ClubError("Enter the amount raised first.");
     const change = { "Event Date": date || null, "Reported Cents": cents || null, "Funds Submitted": sent ? str(row.fields["Funds Submitted"]) || today() : null };
     if (Object.entries(change).some(([k, v]) => (row.fields[k] ?? null) !== v)) await updateRecord("Teams History", row.id, change);
+    await keepReport(row.id, num(row.fields["Reported Cents"]), cents);
     // Only when it was edited, so a suggested step never replaces a note you wrote in Airtable.
     if (next !== field(form, "wasNext", 300) || on !== field(form, "wasOn", 10)) await updateRecord("Teams", teamId, { "Next Action": next || null, "Next Action Date": next ? on : null });
     const last = (await prisma.clubEvent.findFirst({ where: { teamId, projectId, kind: { in: ["money_arrived", "money_undone"] } }, orderBy: { at: "desc" } }))?.kind === "money_arrived";
@@ -184,7 +195,7 @@ export async function review(id: string, _: FormState, form: FormData): Promise<
   });
 }
 export async function cancelLive(id: string): Promise<FormState> {
-  return attempt(async () => { await requireStaff(); await finishOne(await find(id), "cancelled", "staff"); return { done: "Fundraiser cancelled." }; });
+  return attempt(async () => { await requireStaff(); const f = await find(id); await (f.sharedEventId ? removeClub(f.id) : finishOne(f, "cancelled", "staff")); return { done: "Fundraiser cancelled." }; });
 }
 
 const COST_MOVES: Record<string, string[]> = { requested: ["approved", "declined"], approved: ["paid", "declined"], declined: ["approved"], paid: [] };
